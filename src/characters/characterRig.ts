@@ -5,6 +5,8 @@ import {
   OutfitConfig,
 } from '../types/character';
 import { createToonMaterial, getBlobShadowTexture } from '../engine/materials';
+import { ToolId } from '../types/townSystem';
+import { buildTool3DMesh } from '../utils/item3dPreview';
 
 function disposeGroupChildren(group: THREE.Group) {
   while (group.children.length > 0) {
@@ -59,6 +61,11 @@ export class CritterCharacterRig {
 
   // Dynamic umbrella upright pivot so umbrella never tilts into face
   private umbrellaStemGroup: THREE.Group | null = null;
+  private activeToolGroup: THREE.Group | null = null;
+  private equippedToolId: ToolId | null = null;
+  private swingKind: 'chop' | 'mine' | null = null;
+  private swingElapsed = 0;
+  private readonly swingDuration = 0.62;
 
   // 3D facial expression parts
   private leftEye: Eye3DAssembly | null = null;
@@ -580,6 +587,7 @@ export class CritterCharacterRig {
     disposeGroupChildren(this.handAnchorRight);
     disposeGroupChildren(this.backAnchor);
     this.umbrellaStemGroup = null;
+    this.activeToolGroup = null;
 
     const topMat = createToonMaterial(outfit.topColor);
     const shirtUnderMat = createToonMaterial('#FAF5EB');
@@ -1052,8 +1060,15 @@ export class CritterCharacterRig {
       this.hatAnchor.add(beretGroup);
     }
 
-    // --- 4. PROPS (Held cleanly in Character's RIGHT Hand, -X side!) ---
-    if (outfit.prop === 'wooden-stick') {
+    // --- 4. PROPS & EQUIPPED TOOL (Held cleanly in Character's RIGHT Hand, -X side!) ---
+    if (this.equippedToolId) {
+      const toolGroup = buildTool3DMesh(this.equippedToolId);
+      toolGroup.position.set(-0.02, -0.01, 0.035);
+      toolGroup.rotation.set(Math.PI * 0.42, 0.16, -0.1);
+      this.activeToolGroup = toolGroup;
+      this.handAnchorRight.add(toolGroup);
+    }
+    if (outfit.prop === 'wooden-stick' && !this.equippedToolId) {
       const woodMat = createToonMaterial('#8B5E3B');
       const stickGroup = new THREE.Group();
       stickGroup.rotation.x = Math.PI * 0.35;
@@ -1078,7 +1093,7 @@ export class CritterCharacterRig {
       stickGroup.add(forkL, forkR);
 
       this.handAnchorRight.add(stickGroup);
-    } else if (outfit.prop === 'leaf-umbrella') {
+    } else if (outfit.prop === 'leaf-umbrella' && !this.equippedToolId) {
       const stemMat = createToonMaterial('#73AA5E');
       const stemRingMat = createToonMaterial('#5B8E48');
       const handleMat = createToonMaterial('#8B5E3B');
@@ -1312,7 +1327,7 @@ export class CritterCharacterRig {
       packGroup.add(handleLoop);
 
       this.backAnchor.add(packGroup);
-    } else if (outfit.prop === 'pastel-parasol') {
+    } else if (outfit.prop === 'pastel-parasol' && !this.equippedToolId) {
       const handleMat = createToonMaterial('#8B5E3B');
       const pinkMat = createToonMaterial('#F472B6', { side: THREE.DoubleSide });
       const creamMat = createToonMaterial('#FFF6FA', { side: THREE.DoubleSide });
@@ -1370,7 +1385,7 @@ export class CritterCharacterRig {
       paraGroup.add(domeGroup);
       this.umbrellaStemGroup = paraGroup;
       this.handAnchorRight.add(paraGroup);
-    } else if (outfit.prop === 'star-lantern') {
+    } else if (outfit.prop === 'star-lantern' && !this.equippedToolId) {
       const poleMat = createToonMaterial('#7C4E2E');
       const ironMat = createToonMaterial('#474D57');
       const glowMat = createToonMaterial('#FFF3A8', {
@@ -1420,6 +1435,17 @@ export class CritterCharacterRig {
     }
   }
 
+  public setEquippedTool(toolId: ToolId | null) {
+    if (this.equippedToolId === toolId) return;
+    this.equippedToolId = toolId;
+    this.applyOutfit(this.outfit);
+  }
+
+  public triggerSwing(kind: 'chop' | 'mine') {
+    this.swingKind = kind;
+    this.swingElapsed = 0;
+  }
+
   public setAction(action: ActionType) {
     if (this.currentAction === action) return;
     this.currentAction = action;
@@ -1466,16 +1492,20 @@ export class CritterCharacterRig {
       }
     }
 
+    const holdingTool = this.equippedToolId !== null;
     const holdingUmbrella =
-      this.outfit.prop === 'leaf-umbrella' ||
-      this.outfit.prop === 'pastel-parasol';
+      !holdingTool &&
+      (this.outfit.prop === 'leaf-umbrella' ||
+        this.outfit.prop === 'pastel-parasol');
     const holdingStick =
-      this.outfit.prop === 'wooden-stick' ||
-      this.outfit.prop === 'star-lantern';
+      !holdingTool &&
+      (this.outfit.prop === 'wooden-stick' ||
+        this.outfit.prop === 'star-lantern');
 
     let pelvisY = 0.36;
     let pelvisPitch = 0;
     let torsoPitch = 0;
+    let torsoYaw = 0;
     let torsoRoll = 0;
     let headPitch = 0;
     let headYaw = THREE.MathUtils.clamp(lookYaw * 0.25, -0.35, 0.35);
@@ -1497,6 +1527,14 @@ export class CritterCharacterRig {
     let squashY = 1;
     let isHappyEyes = false;
     let isSmiling = false;
+
+    if (this.swingKind) {
+      this.swingElapsed += dt;
+      if (this.swingElapsed >= this.swingDuration) {
+        this.swingKind = null;
+        this.swingElapsed = 0;
+      }
+    }
 
     if (isClimbing) {
       const climbOsc = Math.sin(climbPhase * 12);
@@ -1650,8 +1688,98 @@ export class CritterCharacterRig {
       isSmiling = true;
     }
 
-    // Proper natural arm pose when holding Umbrella or Stick in Character's Right Hand (-X)!
-    if (holdingUmbrella && effectiveAction !== 'jump' && !isClimbing) {
+    // Proper natural arm pose & swing animation when holding Tool, Umbrella or Stick
+    let toolTargetRotX = Math.PI * 0.42;
+    let toolTargetRotY = 0.16;
+    let toolTargetRotZ = -0.1;
+
+    if (this.swingKind && !isClimbing) {
+      const p = THREE.MathUtils.clamp(this.swingElapsed / this.swingDuration, 0, 1);
+      if (this.swingKind === 'chop') {
+        // Horizontal wood-chopping arc ("bổ ngang"), sweeping cleanly in front below head height
+        if (p < 0.34) {
+          const t = p / 0.34;
+          const ease = t * t;
+          armCharRightX = THREE.MathUtils.lerp(-0.42, -0.96, ease);
+          armCharRightZ = THREE.MathUtils.lerp(-0.42, -1.42, ease);
+          armCharLeftX = -0.25 * ease;
+          armCharLeftZ = 0.44;
+          torsoYaw = -0.38 * ease;
+          torsoRoll = -0.06 * ease;
+          pelvisY = 0.36 - 0.02 * ease;
+          toolTargetRotY = THREE.MathUtils.lerp(0.16, 1.38, ease);
+          toolTargetRotX = Math.PI * 0.48;
+        } else if (p < 0.66) {
+          const t = (p - 0.34) / 0.32;
+          const snap = 1 - Math.pow(1 - t, 3);
+          armCharRightX = THREE.MathUtils.lerp(-0.96, -1.16, snap);
+          armCharRightZ = THREE.MathUtils.lerp(-1.42, 0.16, snap);
+          armCharLeftX = -0.25 + 0.45 * snap;
+          armCharLeftZ = 0.52;
+          torsoYaw = THREE.MathUtils.lerp(-0.38, 0.44, snap);
+          torsoPitch = 0.14 * snap;
+          torsoRoll = 0.07 * snap;
+          pelvisY = 0.34;
+          squashY = 0.94;
+          squashX = 1.04;
+          toolTargetRotY = 1.48;
+          toolTargetRotX = Math.PI * 0.5;
+          isSmiling = true;
+        } else {
+          const t = (p - 0.66) / 0.34;
+          armCharRightX = THREE.MathUtils.lerp(-1.16, -0.36, t);
+          armCharRightZ = THREE.MathUtils.lerp(0.16, -0.38, t);
+          armCharLeftX = THREE.MathUtils.lerp(0.2, 0, t);
+          armCharLeftZ = THREE.MathUtils.lerp(0.52, 0.34, t);
+          torsoYaw = THREE.MathUtils.lerp(0.44, 0, t);
+          torsoPitch = THREE.MathUtils.lerp(0.14, 0, t);
+          toolTargetRotY = THREE.MathUtils.lerp(1.48, 0.16, t);
+        }
+      } else {
+        // Overhead downward pickaxe strike ("bổ xuống")
+        if (p < 0.36) {
+          const t = p / 0.36;
+          const ease = t * t;
+          armCharRightX = THREE.MathUtils.lerp(-0.4, -2.22, ease);
+          armCharRightZ = THREE.MathUtils.lerp(-0.38, -0.52, ease);
+          armCharLeftX = 0.28 * ease;
+          armCharLeftZ = 0.48;
+          torsoPitch = -0.14 * ease;
+          headPitch = -0.1 * ease;
+          pelvisY = 0.36 + 0.025 * ease;
+          toolTargetRotX = Math.PI * 0.36;
+          toolTargetRotY = 0.06;
+          toolTargetRotZ = -0.06;
+        } else if (p < 0.68) {
+          const t = (p - 0.36) / 0.32;
+          const snap = 1 - Math.pow(1 - t, 3);
+          armCharRightX = THREE.MathUtils.lerp(-2.22, -0.44, snap);
+          armCharRightZ = THREE.MathUtils.lerp(-0.52, -0.34, snap);
+          armCharLeftX = 0.28 - 0.48 * snap;
+          armCharLeftZ = 0.5;
+          torsoPitch = THREE.MathUtils.lerp(-0.14, 0.28, snap);
+          headPitch = 0.08 * snap;
+          pelvisY = 0.36 - 0.04 * snap;
+          squashY = 0.93;
+          squashX = 1.05;
+          toolTargetRotX = Math.PI * 0.48;
+          toolTargetRotY = 0.06;
+          isSmiling = true;
+        } else {
+          const t = (p - 0.68) / 0.32;
+          armCharRightX = THREE.MathUtils.lerp(-0.44, -0.36, t);
+          armCharRightZ = -0.38;
+          armCharLeftX = THREE.MathUtils.lerp(-0.2, 0, t);
+          armCharLeftZ = THREE.MathUtils.lerp(0.5, 0.34, t);
+          torsoPitch = THREE.MathUtils.lerp(0.28, 0, t);
+          toolTargetRotX = THREE.MathUtils.lerp(Math.PI * 0.48, Math.PI * 0.42, t);
+          toolTargetRotY = THREE.MathUtils.lerp(0.06, 0.16, t);
+        }
+      }
+    } else if (holdingTool && effectiveAction === 'idle' && !isClimbing) {
+      armCharRightX = -0.36;
+      armCharRightZ = -0.38;
+    } else if (holdingUmbrella && effectiveAction !== 'jump' && !isClimbing) {
       // Hold right arm comfortably outward & forward so umbrella stands clear of body & face!
       armCharRightX = -0.62;
       armCharRightZ = -0.48;
@@ -1660,13 +1788,14 @@ export class CritterCharacterRig {
       armCharRightZ = -0.4;
     }
 
-    const dampK = 14;
+    const dampK = this.swingKind ? 28 : 14;
     const damp = (curr: number, target: number) =>
       THREE.MathUtils.damp(curr, target, dampK, dt);
 
     this.pelvisGroup.position.y = damp(this.pelvisGroup.position.y, pelvisY);
     this.pelvisGroup.rotation.x = damp(this.pelvisGroup.rotation.x, pelvisPitch);
     this.torsoGroup.rotation.x = damp(this.torsoGroup.rotation.x, torsoPitch);
+    this.torsoGroup.rotation.y = damp(this.torsoGroup.rotation.y, torsoYaw);
     this.torsoGroup.rotation.z = damp(this.torsoGroup.rotation.z, torsoRoll);
     this.headPivot.rotation.x = damp(this.headPivot.rotation.x, headPitch);
     this.headPivot.rotation.y = damp(this.headPivot.rotation.y, headYaw);
@@ -1697,6 +1826,21 @@ export class CritterCharacterRig {
       this.armCharLeftPivot.rotation.z,
       armCharLeftZ,
     );
+
+    if (this.activeToolGroup) {
+      this.activeToolGroup.rotation.x = damp(
+        this.activeToolGroup.rotation.x,
+        toolTargetRotX,
+      );
+      this.activeToolGroup.rotation.y = damp(
+        this.activeToolGroup.rotation.y,
+        toolTargetRotY,
+      );
+      this.activeToolGroup.rotation.z = damp(
+        this.activeToolGroup.rotation.z,
+        toolTargetRotZ,
+      );
+    }
 
     // Keep Leaf Umbrella stem upright in world space regardless of arm/torso pitch!
     if (this.umbrellaStemGroup) {

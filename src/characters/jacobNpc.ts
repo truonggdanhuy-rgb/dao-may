@@ -11,6 +11,13 @@ export interface JacobPatrolWaypoint {
  * Connected lower-island dirt-path patrol loop ("Đảo nhỏ bên dưới")
  * covering the East plaza, South lookout, Portal trail, NE hill, and North trail.
  */
+export const JACOB_INITIAL_SPAWN = {
+  x: 4.65,
+  z: -3.75,
+  waypointIndex: 16,
+  rotY: 0.85,
+};
+
 const JACOB_PATH_WAYPOINTS: JacobPatrolWaypoint[] = [
   { x: 1.0, z: 1.6, pauseSec: 1.8 },
   { x: 1.15, z: 2.8 },
@@ -89,16 +96,23 @@ export class JacobBearNpc {
   private readonly openEyes: THREE.Group[] = [];
   private readonly happyEyes: THREE.Mesh[] = [];
 
-  private waypointIndex = 1;
+  private waypointIndex = JACOB_INITIAL_SPAWN.waypointIndex;
   private pauseTimer = 0.8;
   private waveTimer = 0;
   private blinkTimer = 2.6;
   private isBlinking = false;
   private walkCycle = 0;
+  private hasGroundedOnce = false;
 
-  constructor(startX = 1.0, startY = 0, startZ = 1.6) {
+  constructor(
+    startX = JACOB_INITIAL_SPAWN.x,
+    startY = 0,
+    startZ = JACOB_INITIAL_SPAWN.z,
+    initialWaypoint = JACOB_INITIAL_SPAWN.waypointIndex,
+  ) {
+    this.waypointIndex = initialWaypoint;
     this.root.position.set(startX, startY, startZ);
-    this.root.rotation.y = 0.35;
+    this.root.rotation.y = JACOB_INITIAL_SPAWN.rotY;
 
     const furMat = createToonMaterial('#7D4C2D');
     const furDarkMat = createToonMaterial('#63391E');
@@ -589,6 +603,22 @@ export class JacobBearNpc {
       currentY?: number,
     ) => { x: number; z: number },
   ) {
+    const pos = this.root.position;
+    if (!this.hasGroundedOnce) {
+      pos.y = getGroundHeight(pos.x, pos.z, 0);
+      this.hasGroundedOnce = true;
+    }
+
+    const distToPlayer = Math.hypot(playerX - pos.x, playerZ - pos.z);
+    // Distance & level culling: pause Jacob's animations & AI when player is upstairs or far away
+    if (
+      (!playerOnLowerIsland || distToPlayer > 17.5) &&
+      !isInteracting &&
+      this.waveTimer <= 0
+    ) {
+      return;
+    }
+
     const dt = Math.min(delta, 0.05);
 
     if (this.waveTimer > 0) {
@@ -607,8 +637,6 @@ export class JacobBearNpc {
       }
     }
 
-    const pos = this.root.position;
-    const distToPlayer = Math.hypot(playerX - pos.x, playerZ - pos.z);
     const shouldPauseForPlayer =
       isInteracting ||
       this.waveTimer > 0 ||

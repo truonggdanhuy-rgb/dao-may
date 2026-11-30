@@ -191,13 +191,17 @@ export function createCompatibleRenderer(
     );
   }
 
-  // Cap DPR tightly on WebGL1 / low RAM / software GL so framebuffers stay light
-  // without lowering 3D visual richness or cel-shading quality.
+  // Cap DPR cleanly across PC high-DPI & mobile screens so framebuffers stay fast
+  // while MSAA antialiasing keeps toon outlines and geometry crisp.
+  const rawDpr = window.devicePixelRatio || 1;
+  const viewW = container.clientWidth || window.innerWidth;
   const dpr = isSoftwareGl
     ? 1
-    : activeWebGL2 && !isLowMemoryDevice
-      ? Math.min(window.devicePixelRatio || 1, 1.75)
-      : Math.min(window.devicePixelRatio || 1, 1.25);
+    : isLowMemoryDevice
+      ? Math.min(rawDpr, 1.0)
+      : viewW >= 1440
+        ? Math.min(rawDpr, 1.15)
+        : Math.min(rawDpr, 1.25);
 
   renderer.setPixelRatio(dpr);
   renderer.setSize(

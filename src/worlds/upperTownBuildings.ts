@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createToonMaterial } from '../engine/materials';
-import { CircleCollider, mergeClean } from './islandFloraProps';
+import { CircleCollider, HarvestNodeHandle, mergeClean } from './islandFloraProps';
 import type { PicnicSeatInfo } from './upperTownPlateau';
 import { TOWN_SHOP_PLACEMENTS } from '../types/townSystem';
 
@@ -13,7 +13,7 @@ export interface QuestBoardAnchorInfo {
 }
 
 export interface UpperTownPlazaResult {
-  update: (elapsed: number) => void;
+  update: (elapsed: number, activeTownZone?: boolean) => void;
   diningSeats: PicnicSeatInfo[];
   tableCenters: { id: number; x: number; z: number; seatIds: number[] }[];
   questBoardAnchor: QuestBoardAnchorInfo;
@@ -222,6 +222,7 @@ function addRotatedBoxColliders(
   rotY: number,
   width: number,
   depth: number,
+  jumpTopY?: number,
 ) {
   const stepX = Math.max(1, Math.round(width / 1.25));
   const stepZ = Math.max(1, Math.round(depth / 1.25));
@@ -233,7 +234,11 @@ function addRotatedBoxColliders(
     for (let iz = 0; iz < stepZ; iz++) {
       const lz = -depth * 0.5 + (iz + 0.5) * cellD;
       const [wx, wz] = localToWorldXZ(cx, cz, rotY, lx, lz);
-      colliders.push({ x: wx, z: wz, radius: rad });
+      colliders.push(
+        jumpTopY !== undefined
+          ? { x: wx, z: wz, radius: rad, jumpTopY }
+          : { x: wx, z: wz, radius: rad },
+      );
     }
   }
 }
@@ -247,9 +252,10 @@ function addLocalBoxCollider(
   lz: number,
   width: number,
   depth: number,
+  jumpTopY?: number,
 ) {
   const [wx, wz] = localToWorldXZ(cx, cz, rotY, lx, lz);
-  addRotatedBoxColliders(colliders, wx, wz, rotY, width, depth);
+  addRotatedBoxColliders(colliders, wx, wz, rotY, width, depth, jumpTopY);
 }
 
 function createPitchedRoofPrism(width: number, height: number, depth: number): THREE.BufferGeometry {
@@ -267,24 +273,22 @@ function createPitchedRoofPrism(width: number, height: number, depth: number): T
 
 function createCobblePlazaApron(): THREE.BufferGeometry {
   const shape = new THREE.Shape();
+  // Cleanly tucked inside the courtyard & shop perimeters so zero harsh cement slab juts onto the outer grass!
   const pts: [number, number][] = [
-    [2.2, 14.4],
-    [4.4, 15.8],
-    [4.8, 17.8],
-    [3.4, 21.0],
-    [-1.2, 22.0],
-    [-1.2, 24.4],
-    [3.2, 25.0],
-    [4.8, 34.4],
+    [6.8, 16.0],
+    [5.2, 18.2],
+    [4.4, 21.8],
+    [4.4, 25.2],
+    [3.8, 28.0],
+    [5.2, 34.4],
     [10.4, 38.2],
     [19.8, 38.0],
     [26.2, 32.4],
     [27.2, 24.8],
     [25.0, 18.4],
     [19.2, 14.8],
-    [12.0, 15.6],
-    [6.6, 13.8],
-    [2.6, 13.2],
+    [14.0, 15.6],
+    [9.4, 15.6],
   ];
   shape.moveTo(pts[0][0], pts[0][1]);
   for (let i = 1; i < pts.length; i++) {
@@ -320,145 +324,357 @@ function addFlowerBox(
 
   const frameColor = style === 'stone' ? '#A69F93' : '#8A5A3B';
   const rimColor = style === 'stone' ? '#D2CABC' : '#AA744C';
+  const baseColor = style === 'stone' ? '#8D867B' : '#6E472D';
 
-  // Planter body + projecting rim + recessed soil (-0.025m inside rim -> zero Z-fighting)
-  batch.toon(frameColor, new THREE.BoxGeometry(w, h, d), localMat, 0, h * 0.5, 0);
-  batch.toon(rimColor, new THREE.BoxGeometry(w + 0.09, 0.08, d + 0.09), localMat, 0, h + 0.02, 0);
+  // Stepped base molding + planter box + projecting lip + recessed soil (zero Z-fighting)
+  batch.toon(baseColor, new THREE.BoxGeometry(w + 0.05, 0.06, d + 0.05), localMat, 0, 0.03, 0);
+  batch.toon(frameColor, new THREE.BoxGeometry(w, h - 0.06, d), localMat, 0, 0.06 + (h - 0.06) * 0.5, 0);
+  batch.toon(rimColor, new THREE.BoxGeometry(w + 0.08, 0.065, d + 0.08), localMat, 0, h + 0.015, 0);
   batch.lambert(
     '#5E3F2C',
-    new THREE.BoxGeometry(Math.max(0.18, w - 0.12), 0.05, Math.max(0.16, d - 0.12)),
+    new THREE.BoxGeometry(Math.max(0.16, w - 0.12), 0.04, Math.max(0.14, d - 0.12)),
     localMat,
     0,
-    h + 0.01,
+    h + 0.008,
     0,
   );
-  // Corner trim posts for crisp craftsmanship
-  for (const cx of [-w * 0.46, w * 0.46]) {
-    for (const cz of [-d * 0.46, d * 0.46]) {
-      batch.toon(rimColor, new THREE.BoxGeometry(0.08, h + 0.04, 0.08), localMat, cx, h * 0.5, cz);
-    }
-  }
 
-  const cols = Math.max(2, Math.round(w / 0.34));
-  const rows = Math.max(1, Math.round(d / 0.36));
+  const cols = Math.max(2, Math.round(w / 0.32));
+  const rows = Math.max(1, Math.round(d / 0.34));
+  const baseTop = h + 0.025;
 
   for (let ix = 0; ix < cols; ix++) {
-    const fx = -w * 0.36 + (cols === 1 ? 0 : (ix / (cols - 1)) * w * 0.72);
+    const fracX = cols === 1 ? 0 : ix / (cols - 1) - 0.5;
+    const fx = fracX * w * 0.7;
     for (let iz = 0; iz < rows; iz++) {
-      const fz = -d * 0.22 + (rows === 1 ? 0 : (iz / (rows - 1)) * d * 0.44);
-      const idx = seed + ix * 3 + iz * 5;
-      const baseTop = h + 0.03;
+      const fz = rows === 1 ? 0 : (iz / (rows - 1) - 0.5) * d * 0.36;
+      const idx = seed + ix * 5 + iz * 7;
 
-      // 1) Crisp radiating pointed grass / fern leaf blades
-      for (let b = 0; b < 5; b++) {
-        const ba = (b / 5) * Math.PI * 2 + idx * 0.45;
-        const bladeH = 0.19 + (b % 2) * 0.06;
-        const leafCol = b % 2 === 0 ? '#50A94E' : '#6CC862';
+      // 1) Lush layered foliage cushion + crisp fern blades (natural shrub volume, never sticks in soil)
+      const bushCol = idx % 2 === 0 ? '#4FA74D' : '#64BE5B';
+      batch.toon(
+        bushCol,
+        new THREE.SphereGeometry(0.11, 7, 5),
+        localMat,
+        fx,
+        baseTop + 0.05,
+        fz,
+        0,
+        idx * 0.6,
+        0,
+        1.15,
+        0.72,
+        1.05,
+      );
+      for (let b = 0; b < 4; b++) {
+        const ba = (b / 4) * Math.PI * 2 + idx * 0.5;
+        const bladeH = 0.16 + (b % 2) * 0.05;
         batch.toon(
-          leafCol,
-          new THREE.ConeGeometry(0.032, bladeH, 4),
+          b % 2 === 0 ? '#57B354' : '#73CE68',
+          new THREE.ConeGeometry(0.028, bladeH, 4),
           localMat,
-          fx + Math.cos(ba) * 0.055,
-          baseTop + bladeH * 0.36,
-          fz + Math.sin(ba) * 0.055,
-          Math.sin(ba) * 0.55,
+          fx + Math.cos(ba) * 0.065,
+          baseTop + bladeH * 0.38,
+          fz + Math.sin(ba) * 0.065,
+          Math.sin(ba) * 0.52,
           ba,
-          -Math.cos(ba) * 0.55,
+          -Math.cos(ba) * 0.52,
         );
       }
 
-      // 2) Detailed Floral Variety: 5-petal Cosmos, Tulip Cup, or Lavender Spike
-      const kind = idx % 3;
+      // 2) Varied-height blossoms tucked into the foliage (no stiff single-row lollipop sticks!)
       const bloomCol = FLOWER_BLOOM_COLORS[idx % FLOWER_BLOOM_COLORS.length];
-      if (kind === 0) {
-        // 5-Petal Daisy / Cosmos Blossom on slender green stem
-        const stemH = 0.22 + (ix % 2) * 0.05;
-        batch.toon('#479448', new THREE.CylinderGeometry(0.011, 0.014, stemH, 5), localMat, fx, baseTop + stemH * 0.5, fz);
-        const headY = baseTop + stemH + 0.015;
-        for (let p = 0; p < 5; p++) {
-          const pa = (p / 5) * Math.PI * 2 + idx * 0.3;
-          batch.toon(
-            bloomCol,
-            new THREE.SphereGeometry(0.042, 6, 4),
-            localMat,
-            fx + Math.cos(pa) * 0.052,
-            headY,
-            fz + Math.sin(pa) * 0.052,
-            0,
-            -pa,
-            0,
-            1.28,
-            0.38,
-            0.76,
-          );
-        }
-        batch.toon('#FACC15', new THREE.SphereGeometry(0.03, 6, 5), localMat, fx, headY + 0.012, fz);
-      } else if (kind === 1) {
-        // 3-Petal Tulip Cup on tall stem
-        const stemH = 0.25;
-        batch.toon('#479448', new THREE.CylinderGeometry(0.012, 0.015, stemH, 5), localMat, fx, baseTop + stemH * 0.5, fz);
-        for (let p = 0; p < 3; p++) {
-          const pa = (p / 3) * Math.PI * 2;
-          batch.toon(
-            bloomCol,
-            new THREE.SphereGeometry(0.045, 6, 5),
-            localMat,
-            fx + Math.cos(pa) * 0.022,
-            baseTop + stemH + 0.035,
-            fz + Math.sin(pa) * 0.022,
-            Math.sin(pa) * 0.22,
-            pa,
-            -Math.cos(pa) * 0.22,
-            0.85,
-            1.35,
-            0.75,
-          );
-        }
-      } else {
-        // Lavender / Delphinium Floret Spike
-        const stemH = 0.28;
-        batch.toon('#479448', new THREE.CylinderGeometry(0.011, 0.014, stemH, 5), localMat, fx, baseTop + stemH * 0.5, fz);
-        const spikeCol = idx % 2 === 0 ? '#A78BFA' : '#F472B6';
-        for (let k = 0; k < 4; k++) {
-          const ka = k * 1.65;
-          batch.toon(
-            spikeCol,
-            new THREE.SphereGeometry(0.032, 6, 4),
-            localMat,
-            fx + Math.cos(ka) * 0.024,
-            baseTop + 0.16 + k * 0.042,
-            fz + Math.sin(ka) * 0.024,
-          );
-        }
+      const stemH = 0.12 + ((idx % 3) * 0.045);
+      const bx = fx + ((idx % 2 === 0 ? 1 : -1) * 0.035);
+      const bz = fz + ((iz % 2 === 0 ? 1 : -1) * 0.025);
+      batch.toon('#479448', new THREE.CylinderGeometry(0.01, 0.013, stemH, 5), localMat, bx, baseTop + stemH * 0.5 + 0.04, bz);
+      const headY = baseTop + stemH + 0.05;
+      for (let p = 0; p < 5; p++) {
+        const pa = (p / 5) * Math.PI * 2 + idx * 0.35;
+        batch.toon(
+          bloomCol,
+          new THREE.SphereGeometry(0.034, 6, 4),
+          localMat,
+          bx + Math.cos(pa) * 0.04,
+          headY,
+          bz + Math.sin(pa) * 0.04,
+          0,
+          -pa,
+          0,
+          1.22,
+          0.36,
+          0.74,
+        );
       }
+      batch.toon('#FACC15', new THREE.SphereGeometry(0.024, 5, 4), localMat, bx, headY + 0.01, bz);
     }
 
-    // Trailing Ivy Vines spilling delicately over the front rim
+    // Trailing leafy sprigs hanging cleanly OUTSIDE the front lip (zero box clipping!)
     if (ix % 2 === 0) {
+      const lipFrontZ = d * 0.5 + 0.07;
       batch.toon(
         '#57B554',
-        new THREE.ConeGeometry(0.038, 0.14, 4),
+        new THREE.SphereGeometry(0.055, 6, 5),
         localMat,
         fx,
-        h - 0.03,
-        d * 0.5 + 0.055,
-        Math.PI * 0.85,
+        h - 0.01,
+        lipFrontZ,
         0,
         0,
+        0,
+        1.1,
+        0.8,
+        0.75,
       );
       batch.toon(
         '#6CD165',
-        new THREE.ConeGeometry(0.03, 0.11, 4),
+        new THREE.SphereGeometry(0.042, 6, 5),
         localMat,
-        fx + 0.06,
-        h - 0.08,
-        d * 0.5 + 0.065,
-        Math.PI * 0.9,
+        fx + 0.045,
+        h - 0.065,
+        lipFrontZ + 0.012,
         0,
-        0.18,
+        0,
+        0,
+        0.95,
+        0.85,
+        0.7,
       );
     }
   }
+}
+
+/**
+ * Detailed 5-petal flower blossom helper used on trellises, hanging baskets & floral archways.
+ */
+function addFivePetalBlossom(
+  batch: TownBatchBuilder,
+  parentMat: THREE.Matrix4,
+  x: number,
+  y: number,
+  z: number,
+  petalColor: string,
+  scale = 1,
+  rx = 0,
+  ry = 0,
+  rz = 0,
+) {
+  const fm = makeMatrix(x, y, z, ry, scale);
+  if (rx !== 0 || rz !== 0) {
+    const tilt = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, 0, rz, 'YXZ'));
+    fm.multiply(tilt);
+  }
+  fm.premultiply(parentMat);
+  for (let p = 0; p < 5; p++) {
+    const pa = (p / 5) * Math.PI * 2;
+    batch.toon(
+      petalColor,
+      new THREE.SphereGeometry(0.036, 6, 4),
+      fm,
+      Math.cos(pa) * 0.042,
+      0,
+      Math.sin(pa) * 0.042,
+      0,
+      -pa,
+      0,
+      1.25,
+      0.38,
+      0.76,
+    );
+  }
+  batch.toon('#FACC15', new THREE.SphereGeometry(0.025, 5, 4), fm, 0, 0.012, 0);
+}
+
+/**
+ * Detailed Wrought-Iron Wall Hanging Flower Basket ("Giỏ hoa treo tường"):
+ * scroll iron bracket + 3 hanging chains + woven wicker basket + trailing ivy + 5-petal flowers.
+ */
+function addHangingFlowerBasket(
+  batch: TownBatchBuilder,
+  parentMat: THREE.Matrix4,
+  x: number,
+  y: number,
+  z: number,
+  rotY: number,
+  seed: number,
+) {
+  const m = makeMatrix(x, y, z, rotY, 1);
+  m.premultiply(parentMat);
+  const iron = '#3D424A';
+
+  // Wrought-iron mounting backplate, horizontal arm & curved diagonal brace
+  batch.toon(iron, new THREE.BoxGeometry(0.08, 0.42, 0.04), m, 0, 0.06, 0.025);
+  batch.toon(iron, new THREE.BoxGeometry(0.045, 0.045, 0.48), m, 0, 0.24, 0.24);
+  batch.toon(iron, new THREE.BoxGeometry(0.036, 0.34, 0.036), m, 0, 0.11, 0.14, 0.72, 0, 0);
+  batch.toon(iron, new THREE.TorusGeometry(0.045, 0.012, 5, 10), m, 0, 0.19, 0.44, 0, Math.PI / 2, 0);
+
+  // 3 slim iron suspension chains converging to hook
+  const basketY = -0.18;
+  const hookY = 0.18;
+  const chainR = 0.21;
+  for (let c = 0; c < 3; c++) {
+    const a = (c / 3) * Math.PI * 2 + 0.3;
+    const rx = Math.cos(a) * chainR;
+    const rz = 0.44 + Math.sin(a) * chainR;
+    const dx = -rx;
+    const dy = hookY - basketY;
+    const dz = 0.44 - rz;
+    const len = Math.hypot(dx, dy, dz);
+    const pitch = Math.atan2(dz, dy);
+    const roll = -Math.atan2(dx, dy);
+    batch.toon('#5E6570', new THREE.CylinderGeometry(0.008, 0.008, len, 5), m, rx * 0.5, (basketY + hookY) * 0.5, (0.44 + rz) * 0.5, pitch, 0, roll);
+  }
+
+  // Woven wicker basket bowl + braided rim + dark soil
+  batch.toon('#A87143', new THREE.CylinderGeometry(0.24, 0.13, 0.2, 12), m, 0, basketY - 0.1, 0.44);
+  batch.toon('#C68E5A', new THREE.TorusGeometry(0.24, 0.024, 6, 14), m, 0, basketY, 0.44, Math.PI / 2, 0, 0);
+  batch.lambert('#5B3E2B', new THREE.CylinderGeometry(0.21, 0.21, 0.04, 10), m, 0, basketY - 0.005, 0.44);
+
+  // Lush foliage cushion, fern blades, trailing ivy sprigs & crisp 5-petal blooms
+  batch.toon('#4FA74D', new THREE.SphereGeometry(0.17, 7, 5), m, 0, basketY + 0.06, 0.44, 0, 0, 0, 1.2, 0.68, 1.2);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + seed * 0.6;
+    const bx = Math.cos(a) * 0.15;
+    const bz = 0.44 + Math.sin(a) * 0.15;
+    batch.toon(i % 2 === 0 ? '#5EC059' : '#73CE68', new THREE.ConeGeometry(0.032, 0.17, 4), m, bx, basketY + 0.09, bz, Math.sin(a) * 0.55, a, -Math.cos(a) * 0.55);
+    const bloomCol = FLOWER_BLOOM_COLORS[(seed + i) % FLOWER_BLOOM_COLORS.length];
+    addFivePetalBlossom(batch, m, bx * 0.92, basketY + 0.15 + (i % 2) * 0.03, bz - (bz - 0.44) * 0.08, bloomCol, 0.88, Math.sin(a) * 0.28, a, -Math.cos(a) * 0.28);
+
+    // Trailing ivy hanging down over the basket rim
+    if (i % 2 === 0) {
+      batch.toon('#54B352', new THREE.SphereGeometry(0.046, 6, 5), m, Math.cos(a) * 0.25, basketY - 0.05, 0.44 + Math.sin(a) * 0.25, 0, 0, 0, 0.9, 1.15, 0.9);
+      batch.toon('#6BD064', new THREE.SphereGeometry(0.036, 5, 4), m, Math.cos(a) * 0.24, basketY - 0.14, 0.44 + Math.sin(a) * 0.24);
+    }
+  }
+  addFivePetalBlossom(batch, m, 0, basketY + 0.19, 0.44, FLOWER_BLOOM_COLORS[seed % FLOWER_BLOOM_COLORS.length], 1.02);
+}
+
+/**
+ * Detailed Grounded Climbing Trellis ("Giàn hoa cắm xuống đất dựa tường"):
+ * planted inside a stone-edged ground soil box right against the exterior back wall,
+ * with leaning oak lattice stakes, winding vines, crisp leaves & 5-petal flowers.
+ */
+function addGroundedBackTrellis(
+  batch: TownBatchBuilder,
+  parentMat: THREE.Matrix4,
+  trelX: number,
+  wallBackZ: number,
+  seed: number,
+) {
+  const m = makeMatrix(trelX, 0, wallBackZ, 0, 1);
+  m.premultiply(parentMat);
+  const timber = '#6C4A33';
+  const slat = '#8A5D3E';
+
+  // Stone-bordered soil bed seated cleanly on ground (y = 0..0.24) flush against back plinth
+  batch.toon('#9E9689', new THREE.BoxGeometry(1.06, 0.22, 0.34), m, 0, 0.11, -0.17);
+  batch.toon('#BEB7A8', new THREE.BoxGeometry(1.12, 0.055, 0.4), m, 0, 0.23, -0.17);
+  batch.lambert('#5B3E2B', new THREE.BoxGeometry(0.94, 0.04, 0.24), m, 0, 0.24, -0.17);
+
+  // Leaning timber trellis legs planted directly into soil (y = 0.16) and resting against wall top (y = 2.15)
+  const leanAngle = -0.055; // tilts base at -0.18 toward wall at -0.05
+  for (const tx of [-0.38, 0, 0.38]) {
+    batch.toon(timber, new THREE.BoxGeometry(0.055, 2.04, 0.05), m, tx, 1.16, -0.12, leanAngle, 0, 0);
+  }
+  // Arched crown beam & horizontal crossbars resting along the leaning frame
+  batch.toon(timber, new THREE.BoxGeometry(0.96, 0.07, 0.06), m, 0, 2.18, -0.065, leanAngle, 0, 0);
+  for (const ty of [0.56, 0.96, 1.36, 1.76]) {
+    const tz = -0.15 + ((ty - 0.56) / 1.6) * 0.075;
+    batch.toon(slat, new THREE.BoxGeometry(0.88, 0.04, 0.036), m, 0, ty, tz, leanAngle, 0, 0);
+  }
+
+  // Winding woody climbing vine stems emerging directly from the ground soil
+  for (const [vx0, vx1, phase] of [
+    [-0.24, 0.28, 0],
+    [0.24, -0.22, 1.4],
+  ]) {
+    const pts: THREE.Vector3[] = [];
+    for (let s = 0; s <= 7; s++) {
+      const t = s / 7;
+      const py = 0.24 + t * 1.88;
+      const px = THREE.MathUtils.lerp(vx0, vx1, t) + Math.sin(t * Math.PI * 2.4 + phase) * 0.09;
+      const pz = -0.17 + t * 0.095 - 0.02;
+      pts.push(new THREE.Vector3(px, py, pz));
+    }
+    const vineGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.022, 6, false);
+    batch.toon('#477E3D', vineGeo, m, 0, 0, 0);
+
+    // Leaf clusters & 5-petal flowers blooming up the climbing vine
+    for (let k = 1; k <= 5; k++) {
+      const p = pts[k];
+      const leafCol = (k + seed) % 2 === 0 ? '#57B354' : '#6FD165';
+      for (const side of [-1, 1]) {
+        batch.toon(
+          leafCol,
+          new THREE.ConeGeometry(0.038, 0.14, 4),
+          m,
+          p.x + side * 0.065,
+          p.y + 0.02,
+          p.z - 0.015,
+          -0.45,
+          side * 0.4,
+          side * 0.65,
+        );
+      }
+      if (k % 2 === 1 || k === 4) {
+        const bCol = FLOWER_BLOOM_COLORS[(seed + k + Math.round(vx0 * 10 + 10)) % FLOWER_BLOOM_COLORS.length];
+        addFivePetalBlossom(batch, m, p.x, p.y + 0.03, p.z - 0.04, bCol, 0.96, -Math.PI * 0.45, 0, 0);
+      }
+    }
+  }
+}
+
+/**
+ * Curved Octagonal Mondstadt Stone Garden Urn Planter (cohesive with circular fountain & benches!).
+ */
+function addRoundGardenUrnPlanter(
+  batch: TownBatchBuilder,
+  x: number,
+  y: number,
+  z: number,
+  radius: number,
+  seed: number,
+) {
+  const m = makeMatrix(x, y, z, seed * 0.4, 1);
+  // Carved octagonal stone pedestal + wide bowl + overhanging rim + recessed dark soil
+  batch.toon('#968E82', new THREE.CylinderGeometry(radius * 0.72, radius * 0.84, 0.12, 8), m, 0, 0.06, 0);
+  batch.toon('#B8B0A2', new THREE.CylinderGeometry(radius, radius * 0.78, 0.24, 8), m, 0, 0.22, 0);
+  batch.toon('#D6CEBF', new THREE.CylinderGeometry(radius * 1.09, radius * 1.05, 0.07, 8), m, 0, 0.36, 0);
+  batch.lambert('#5B3E2B', new THREE.CylinderGeometry(radius * 0.9, radius * 0.9, 0.04, 8), m, 0, 0.355, 0);
+
+  // Layered lush bush core + surrounding fern blades + colorful flower cluster
+  batch.toon('#4BA349', new THREE.SphereGeometry(radius * 0.56, 8, 6), m, 0, 0.46, 0, 0, 0, 0, 1.08, 0.76, 1.08);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + seed * 0.3;
+    const rOff = radius * 0.46;
+    const bx = Math.cos(a) * rOff;
+    const bz = Math.sin(a) * rOff;
+    batch.toon(
+      i % 2 === 0 ? '#5EC059' : '#73CE68',
+      new THREE.SphereGeometry(radius * 0.32, 7, 5),
+      m,
+      bx,
+      0.43,
+      bz,
+      0,
+      a,
+      0,
+      1.1,
+      0.72,
+      1.1,
+    );
+    const bloomCol = FLOWER_BLOOM_COLORS[(seed + i) % FLOWER_BLOOM_COLORS.length];
+    batch.toon(bloomCol, new THREE.SphereGeometry(0.055, 6, 5), m, bx * 0.95, 0.57 + (i % 2) * 0.05, bz * 0.95);
+    batch.toon('#FDE047', new THREE.SphereGeometry(0.025, 5, 4), m, bx * 0.95, 0.61 + (i % 2) * 0.05, bz * 0.95);
+  }
+  batch.toon(
+    FLOWER_BLOOM_COLORS[seed % FLOWER_BLOOM_COLORS.length],
+    new THREE.SphereGeometry(0.065, 6, 5),
+    m,
+    0,
+    0.69,
+    0,
+  );
 }
 
 /**
@@ -670,7 +886,7 @@ function addHandcart(
     batch.toon('#60A5FA', new THREE.OctahedronGeometry(0.13, 0), m, 0.0, 0.56, -0.06);
   }
 
-  colliders.push({ x, z, radius: 0.76 });
+  colliders.push({ x, z, radius: 0.76, jumpTopY: y + 0.66 });
 }
 
 function addBicycle(
@@ -714,7 +930,7 @@ function addBicycle(
   batch.toon('#63B55B', new THREE.ConeGeometry(0.055, 0.12, 4), m, 0.36, 0.74, 0);
   batch.toon('#FF7EA5', new THREE.SphereGeometry(0.042, 6, 5), m, 0.37, 0.79, 0.03);
 
-  colliders.push({ x, z, radius: 0.54 });
+  colliders.push({ x, z, radius: 0.54, jumpTopY: y + 0.7 });
 }
 
 function addStreetLamp(
@@ -779,7 +995,7 @@ function addSittableBench(
 
   const backX = x - Math.sin(rotY) * 0.24;
   const backZ = z - Math.cos(rotY) * 0.24;
-  addRotatedBoxColliders(colliders, backX, backZ, rotY, 1.65, 0.28);
+  addRotatedBoxColliders(colliders, backX, backZ, rotY, 1.65, 0.28, y + 0.68);
 }
 
 /**
@@ -800,9 +1016,10 @@ function addInteriorCounter(
   bodyCol = '#9E683E',
   topCol = '#D29B64',
 ) {
-  batch.toon(bodyCol, new THREE.BoxGeometry(cw, 0.78, cd), m, lx, 0.45, lz);
-  batch.toon(topCol, new THREE.BoxGeometry(cw + 0.1, 0.08, cd + 0.12), m, lx, 0.87, lz);
-  batch.toon('#6E472B', new THREE.BoxGeometry(cw - 0.16, 0.56, 0.04), m, lx, 0.46, lz + cd * 0.5 + 0.01);
+  // Waist-height 0.70m counter so proportional NPCs stand clearly visible behind it
+  batch.toon(bodyCol, new THREE.BoxGeometry(cw, 0.56, cd), m, lx, 0.355, lz);
+  batch.toon(topCol, new THREE.BoxGeometry(cw + 0.1, 0.065, cd + 0.12), m, lx, 0.668, lz);
+  batch.toon('#6E472B', new THREE.BoxGeometry(cw - 0.16, 0.4, 0.04), m, lx, 0.36, lz + cd * 0.5 + 0.01);
   addLocalBoxCollider(colliders, shopX, shopZ, rotY, lx, lz, cw, cd);
 }
 
@@ -824,6 +1041,7 @@ interface OpenPavilionOpts {
   hasDormer?: boolean;
   backDoorX?: number;
   omitRightWindow?: boolean;
+  hasGroundTrellis?: boolean;
 }
 
 /**
@@ -939,12 +1157,60 @@ function addOpenMondstadtPavilion(
     }
   }
   batch.toon(timber, new THREE.BoxGeometry(0.16, upperBodyH, 0.08), m, 0, upperBase + upperBodyH * 0.5, d2 * 0.5 + 0.03);
+  batch.toon(timber, new THREE.BoxGeometry(0.16, upperBodyH, 0.08), m, 0, upperBase + upperBodyH * 0.5, -d2 * 0.5 - 0.03);
   batch.toon(timber, new THREE.BoxGeometry(w2 + 0.14, topCollarH, d2 + 0.14), m, 0, h - topCollarH * 0.5, 0);
 
-  // 4. DETAILED RECESSED WINDOWS ON 2ND STORY FRONT & SIDES
+  // 1st-Story Exterior Back Wall Details (half-timber studs split cleanly around window, shuttered flower-box window & climbing ivy trellis!)
+  const backWin1Side = (opts.backDoorX ?? 0) >= 0 ? -1 : 1;
+  const backWin1Y = wainscotH + upperWallH * 0.52;
+  const backWin1LintTop = backWin1Y + 0.47;
+  const backWin1BoxBot = backWin1Y - 0.57;
+  for (const side of [-1, 1]) {
+    const px = side * (w * 0.22);
+    if (side === backWin1Side) {
+      const botStubH = backWin1BoxBot - wainscotH;
+      if (botStubH > 0.04) {
+        batch.toon(timber, new THREE.BoxGeometry(0.14, botStubH, 0.06), m, px, wainscotH + botStubH * 0.5, -d * 0.5 - 0.02);
+      }
+      const topStubH = h1 - backWin1LintTop;
+      if (topStubH > 0.04) {
+        batch.toon(timber, new THREE.BoxGeometry(0.14, topStubH, 0.06), m, px, backWin1LintTop + topStubH * 0.5, -d * 0.5 - 0.02);
+      }
+    } else {
+      batch.toon(timber, new THREE.BoxGeometry(0.14, upperWallH, 0.06), m, px, wainscotH + upperWallH * 0.5, -d * 0.5 - 0.02);
+    }
+  }
+  addDetailedWindow(
+    batch,
+    m,
+    backWin1Side * (w * 0.24),
+    backWin1Y,
+    -d * 0.5,
+    Math.PI,
+    shutterColor,
+    true,
+    Math.round(cx + 31),
+  );
+  // Opposite exterior back half: detailed Grounded Climbing Trellis (selected cottages) OR Hanging Flower Basket
+  const trelX = -backWin1Side * (w * 0.24);
+  if (opts.hasGroundTrellis) {
+    addGroundedBackTrellis(batch, m, trelX, -d * 0.5, Math.round(cx + 19));
+  } else {
+    addHangingFlowerBasket(batch, m, trelX, 1.72, -d * 0.5 - 0.02, Math.PI, Math.round(cx + 19));
+  }
+  // Additional charming side hanging basket near back eaves when side has space
+  if (!opts.omitRightWindow) {
+    addHangingFlowerBasket(batch, m, w * 0.5 + 0.02, 1.82, -d * 0.18, Math.PI * 0.5, Math.round(cz + 23));
+  }
+
+  // 4. DETAILED RECESSED WINDOWS ON 2ND STORY FRONT, BACK (for hill view!) & SIDES
   const winY = upperBase + upperBodyH * 0.5;
   for (const wx of [-w2 * 0.28, w2 * 0.28]) {
     addDetailedWindow(batch, m, wx, winY, d2 * 0.5, 0, shutterColor, true, Math.round(cx + wx * 7));
+  }
+  const backWindows2 = opts.hasChimney ? [w2 * 0.24] : [-w2 * 0.26, w2 * 0.26];
+  for (const wx of backWindows2) {
+    addDetailedWindow(batch, m, wx, winY, -d2 * 0.5, Math.PI, shutterColor, true, Math.round(cz + wx * 5));
   }
   for (const sx of [-1, 1]) {
     if (sx > 0 && opts.omitRightWindow) continue;
@@ -1027,6 +1293,7 @@ export function buildGenshinUpperTown(
   parentGroup: THREE.Group,
   upperPlateauY: number,
   upperCircleColliders: CircleCollider[],
+  upperHarvestNodes?: HarvestNodeHandle[],
 ): UpperTownPlazaResult {
   const batch = new TownBatchBuilder();
   const y0 = upperPlateauY;
@@ -1053,17 +1320,178 @@ export function buildGenshinUpperTown(
     );
   }
 
-  const vinePromenadeStones: [number, number, number][] = [
-    [2.6, -13.7, 0.65],
-    [4.4, -14.5, 0.72],
-    [6.1, -15.4, 0.68],
-    [7.5, -16.6, 0.64],
-    [0.2, -23.1, 0.65],
-    [2.2, -23.2, 0.68],
-    [4.2, -23.4, 0.66],
+  // Smooth natural cobblestone stepping paths connecting Vine Climb -> Floral Archway & Bridge -> Fence Entrance
+  const southArchWalkway: [number, number, number, string][] = [
+    [2.5, -13.6, 0.58, '#CEC6B6'],
+    [3.8, -14.1, 0.62, '#D8D0C0'],
+    [5.1, -14.6, 0.58, '#C6BEAE'],
+    [6.4, -15.2, 0.64, '#D6CEBE'],
+    [7.8, -15.8, 0.7, '#CFC7B7'],
+    [9.2, -16.6, 0.64, '#D5CDBD'],
   ];
-  for (const [sx, sz, sr] of vinePromenadeStones) {
-    batch.lambert('#CEC6B6', new THREE.CylinderGeometry(sr, sr * 1.05, 0.06, 7), null, sx, y0 + 0.026, sz, 0, sx * 0.7, 0);
+  const westBridgeWalkway: [number, number, number, string][] = [
+    [-2.0, -23.0, 0.56, '#D4CCBC'],
+    [-0.7, -23.1, 0.62, '#C8C0B0'],
+    [0.7, -23.25, 0.64, '#D6CEBE'],
+    [2.1, -23.4, 0.62, '#CBC3B3'],
+    [3.6, -23.5, 0.66, '#D3CBB9'],
+  ];
+  for (const [sx, sz, sr, col] of [...southArchWalkway, ...westBridgeWalkway]) {
+    batch.lambert(col, new THREE.CylinderGeometry(sr, sr * 1.06, 0.055, 8), null, sx, y0 + 0.02, sz, 0, sx * 0.7, 0);
+  }
+  // Small mossy edge pebbles softening both stone pathways into grass
+  for (const [px, pz, pr] of [
+    [3.2, -14.5, 0.16],
+    [4.6, -13.8, 0.18],
+    [5.8, -15.6, 0.15],
+    [-1.2, -22.4, 0.16],
+    [0.2, -23.9, 0.17],
+    [1.6, -22.6, 0.15],
+  ] as [number, number, number][]) {
+    batch.lambert('#B8B0A0', new THREE.CylinderGeometry(pr, pr * 1.15, 0.04, 6), null, px, y0 + 0.015, pz, 0, px, 0);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 1B. TWO DISTINCT TOWN ENTRANCES:
+  //     (A) SOUTH VINE APPROACH: Detailed Climbing Flower Vine Archway ("Cổng Hoa Leo")
+  //     (B) WEST BRIDGE APPROACH: Cozy Timber Garden Fence Corridor ("Hàng Rào Lối Vào Cầu")
+  // ---------------------------------------------------------------------------
+  // (A) Floral Vine Archway centered cleanly over (8.0, -15.9)
+  {
+    const archM = makeMatrix(8.0, y0, -15.9, 2.15, 1);
+    const halfSpan = 1.45;
+    const timber = '#6C4A33';
+    for (const sx of [-1, 1]) {
+      const px = sx * halfSpan;
+      // Stone plinth & timber post
+      batch.toon('#9E9689', new THREE.BoxGeometry(0.42, 0.44, 0.42), archM, px, 0.22, 0);
+      batch.toon('#C6BEB0', new THREE.BoxGeometry(0.48, 0.07, 0.48), archM, px, 0.45, 0);
+      batch.toon(timber, new THREE.CylinderGeometry(0.11, 0.13, 2.25, 10), archM, px, 1.56, 0);
+      // Small stone border & flowering tuft beside pillar base
+      batch.toon('#57B354', new THREE.SphereGeometry(0.16, 6, 5), archM, px - sx * 0.28, 0.1, 0.12, 0, 0, 0, 1.1, 0.7, 1.0);
+      addFivePetalBlossom(batch, archM, px - sx * 0.28, 0.2, 0.14, sx < 0 ? '#FF85A9' : '#7DD3FC', 0.9);
+      const [colX, colZ] = localToWorldXZ(8.0, -15.9, 2.15, px, 0);
+      upperCircleColliders.push({ x: colX, z: colZ, radius: 0.34 });
+    }
+
+    // Smooth curved overhead wooden arch rib + outer decorative arch + knee braces
+    const archCurvePts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 16; i++) {
+      const t = i / 16;
+      const ax = THREE.MathUtils.lerp(-halfSpan, halfSpan, t);
+      const ay = 2.6 + Math.sin(t * Math.PI) * 0.68;
+      archCurvePts.push(new THREE.Vector3(ax, ay, 0));
+    }
+    const archCurve = new THREE.CatmullRomCurve3(archCurvePts);
+    batch.toon(timber, new THREE.TubeGeometry(archCurve, 20, 0.095, 8, false), archM, 0, 0, 0);
+
+    for (const sx of [-1, 1]) {
+      batch.toon(timber, new THREE.BoxGeometry(0.09, 0.56, 0.09), archM, sx * (halfSpan - 0.24), 2.42, 0, 0, 0, sx * 0.75);
+    }
+
+    // Center hanging warm lantern beneath arch crest
+    batch.toon('#474D57', new THREE.CylinderGeometry(0.015, 0.015, 0.22, 6), archM, 0, 3.12, 0);
+    batch.toon('#474D57', new THREE.ConeGeometry(0.13, 0.08, 6), archM, 0, 2.98, 0);
+    batch.emissive('#FFF2B2', '#FFD15C', 0.74, new THREE.CylinderGeometry(0.095, 0.08, 0.17, 6), archM, 0, 2.86, 0);
+
+    // Twisting woody climbing vines wrapping up both posts & draping across arch crown
+    for (const side of [-1, 1]) {
+      const vinePts: THREE.Vector3[] = [];
+      for (let s = 0; s <= 14; s++) {
+        const t = s / 14;
+        const vy = 0.28 + t * 2.38;
+        const a = t * Math.PI * 3.2 + (side > 0 ? 0.5 : 0);
+        const vx = side * halfSpan + Math.cos(a) * 0.145;
+        const vz = Math.sin(a) * 0.145;
+        vinePts.push(new THREE.Vector3(vx, vy, vz));
+      }
+      batch.toon('#467E3C', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(vinePts), 22, 0.032, 6, false), archM, 0, 0, 0);
+
+      for (let k = 1; k <= 6; k++) {
+        const p = vinePts[k * 2];
+        const lCol = k % 2 === 0 ? '#57B354' : '#73CE68';
+        for (const ls of [-1, 1]) {
+          batch.toon(lCol, new THREE.ConeGeometry(0.042, 0.16, 4), archM, p.x + ls * 0.06, p.y, p.z + (k % 2 === 0 ? 0.04 : -0.04), 0.4 * ls, k, ls * 0.72);
+        }
+        const bCol = FLOWER_BLOOM_COLORS[(k + (side > 0 ? 2 : 0)) % FLOWER_BLOOM_COLORS.length];
+        addFivePetalBlossom(batch, archM, p.x + (p.x > 0 ? 0.05 : -0.05), p.y + 0.03, p.z > 0 ? p.z + 0.06 : p.z - 0.06, bCol, 1.04, p.z > 0 ? Math.PI * 0.42 : -Math.PI * 0.42, 0, 0);
+      }
+    }
+
+    // Lush overhead vine garland & clustered detailed 5-petal blossoms along the arch curve
+    const topVinePts = archCurvePts.map((pt, idx) =>
+      new THREE.Vector3(pt.x, pt.y + Math.sin(idx * 1.1) * 0.08, Math.cos(idx * 1.1) * 0.11),
+    );
+    batch.toon('#467E3C', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(topVinePts), 24, 0.034, 6, false), archM, 0, 0, 0);
+    for (let i = 1; i < topVinePts.length - 1; i++) {
+      const pt = topVinePts[i];
+      batch.toon(i % 2 === 0 ? '#57B354' : '#6ED165', new THREE.ConeGeometry(0.046, 0.17, 4), archM, pt.x, pt.y + 0.05, pt.z + 0.05, 0.6, i * 0.8, 0.4);
+      batch.toon(i % 2 === 0 ? '#6ED165' : '#57B354', new THREE.ConeGeometry(0.042, 0.15, 4), archM, pt.x, pt.y + 0.04, pt.z - 0.05, -0.6, i * 0.8, -0.4);
+      if (i % 2 === 1) {
+        const bCol = FLOWER_BLOOM_COLORS[i % FLOWER_BLOOM_COLORS.length];
+        addFivePetalBlossom(batch, archM, pt.x, pt.y + 0.09, pt.z + 0.08, bCol, 1.08, 0.55, 0, 0);
+        addFivePetalBlossom(batch, archM, pt.x + 0.06, pt.y + 0.06, pt.z - 0.08, FLOWER_BLOOM_COLORS[(i + 2) % FLOWER_BLOOM_COLORS.length], 0.96, -0.55, 0, 0);
+      }
+    }
+  }
+
+  // (B) West Bridge Low Wooden Entrance Guide Fence Corridor ("Hàng Rào Lối Vào Cầu", 3.1m wide open corridor)
+  {
+    const fenceRailMatColor = '#A56F42';
+    const fencePostMatColor = '#8E5B34';
+    const capColor = '#EAD09B';
+    const addBridgeGuideRail = (
+      posts: [number, number][],
+      lanternFirstPost: boolean,
+    ) => {
+      for (let i = 0; i < posts.length; i++) {
+        const [px, pz] = posts[i];
+        const isFirst = lanternFirstPost && i === 0;
+        const postH = isFirst ? 1.02 : 0.78;
+        batch.toon(fencePostMatColor, new THREE.CylinderGeometry(0.072, 0.085, postH, 8), null, px, y0 + postH * 0.5, pz);
+        if (isFirst) {
+          batch.emissive('#FFE89C', '#FFCA4B', 0.62, new THREE.SphereGeometry(0.105, 10, 8), null, px, y0 + postH + 0.07, pz);
+          // Cozy floral tuft at entrance post foot
+          batch.toon('#57B354', new THREE.SphereGeometry(0.14, 6, 5), null, px - 0.18, y0 + 0.08, pz + (pz < -23 ? -0.18 : 0.18), 0, 0, 0, 1.1, 0.7, 1.1);
+        } else {
+          batch.toon(capColor, new THREE.SphereGeometry(0.086, 8, 6), null, px, y0 + postH + 0.03, pz);
+        }
+        upperCircleColliders.push({ x: px, z: pz, radius: 0.2, jumpTopY: y0 + postH + 0.04 });
+
+        if (i < posts.length - 1) {
+          const [nx, nz] = posts[i + 1];
+          const mx = (px + nx) * 0.5;
+          const mz = (pz + nz) * 0.5;
+          const len = Math.hypot(nx - px, nz - pz);
+          const ang = Math.atan2(nx - px, nz - pz);
+          for (const ry of [0.3, 0.58]) {
+            batch.toon(fenceRailMatColor, new THREE.BoxGeometry(0.06, 0.068, len), null, mx, y0 + ry, mz, 0, ang, 0);
+          }
+          const midX = mx;
+          const midZ = mz;
+          upperCircleColliders.push({ x: midX, z: midZ, radius: 0.18, jumpTopY: y0 + 0.72 });
+        }
+      }
+    };
+
+    // Leaves HILL_TRAIL (-2.0, -23.0 -> 0.4, -28.8) 100% open while framing the bridge-to-plaza walkway!
+    addBridgeGuideRail(
+      [
+        [-0.25, -24.85],
+        [0.85, -24.85],
+        [1.9, -24.85],
+      ],
+      true,
+    );
+    addBridgeGuideRail(
+      [
+        [-0.65, -21.75],
+        [0.5, -21.75],
+        [1.65, -21.75],
+        [2.8, -21.75],
+      ],
+      true,
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -1124,13 +1552,13 @@ export function buildGenshinUpperTown(
   fountainRippleRing.position.set(TOWN_CENTER_X, y0 + 0.625, TOWN_CENTER_Z);
   parentGroup.add(fountainRippleRing);
 
-  // 4 Fountain Corner Stone Planters with detailed botanical flowers
+  // 4 Fountain Surround Octagonal Mondstadt Garden Urn Planters (zero boxy blobs!)
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const fx = TOWN_CENTER_X + Math.cos(a) * 3.15;
-    const fz = TOWN_CENTER_Z + Math.sin(a) * 3.15;
-    addFlowerBox(batch, null, fx, y0 + 0.04, fz, 1.28, 0.5, 0.34, 'stone', i * 3, -a + Math.PI / 2);
-    upperCircleColliders.push({ x: fx, z: fz, radius: 0.65 });
+    const fx = TOWN_CENTER_X + Math.cos(a) * 3.18;
+    const fz = TOWN_CENTER_Z + Math.sin(a) * 3.18;
+    addRoundGardenUrnPlanter(batch, fx, y0 + 0.04, fz, 0.52, i * 3 + 1);
+    upperCircleColliders.push({ x: fx, z: fz, radius: 0.56, jumpTopY: y0 + 0.64 });
   }
 
   // ---------------------------------------------------------------------------
@@ -1195,8 +1623,8 @@ export function buildGenshinUpperTown(
     batch.lambert('#B84248', new THREE.BoxGeometry(1.75, 0.02, 2.75), m, 0, 0.082, 0.55);
     batch.lambert('#F3C95E', new THREE.BoxGeometry(1.45, 0.024, 2.65), m, 0, 0.084, 0.55);
     addInteriorCounter(batch, upperCircleColliders, x, z, rotY, m, 0, -0.45, 2.1, 0.65, '#7A4C2C', '#D9A76A');
-    batch.lambert('#FAF0D7', new THREE.BoxGeometry(0.42, 0.04, 0.3), m, -0.35, 0.93, -0.45, 0, 0.15, 0);
-    batch.toon('#E5B84B', new THREE.CylinderGeometry(0.08, 0.1, 0.24, 8), m, 0.55, 1.03, -0.45);
+    batch.lambert('#FAF0D7', new THREE.BoxGeometry(0.42, 0.04, 0.3), m, -0.35, 0.72, -0.45, 0, 0.15, 0);
+    batch.toon('#E5B84B', new THREE.CylinderGeometry(0.08, 0.1, 0.24, 8), m, 0.55, 0.82, -0.45);
     for (const sx of [-2.35, 2.35]) {
       batch.toon('#7A4C2C', new THREE.BoxGeometry(0.48, 1.85, 1.45), m, sx, 0.98, -0.5);
       addLocalBoxCollider(upperCircleColliders, x, z, rotY, sx, -0.5, 0.5, 1.45);
@@ -1210,6 +1638,7 @@ export function buildGenshinUpperTown(
       wingRoof.rotateY(Math.PI / 2);
       batch.toon('#2C5873', wingRoof, m, wx, 3.08, -0.2);
       addDetailedWindow(batch, m, wx, 1.78, 1.21, 0, '#2C5873', true, Math.round(wx + 20));
+      addDetailedWindow(batch, m, wx, 1.82, -1.61, Math.PI, '#2C5873', true, Math.round(wx + 40));
       addLocalBoxCollider(upperCircleColliders, x, z, rotY, wx, -0.2, 2.0, 2.95);
     }
 
@@ -1257,8 +1686,8 @@ export function buildGenshinUpperTown(
     });
     // Blueprint Serving Counter in front of Milo (0.55, -0.95) + Drafting Table Left
     addInteriorCounter(batch, upperCircleColliders, x, z, rotY, m, 0.45, -0.35, 1.85, 0.65, '#7A4C2C', '#C48A52');
-    batch.lambert('#2F74B5', new THREE.BoxGeometry(1.12, 0.04, 0.56), m, 0.45, 0.93, -0.35, 0.08, 0, 0);
-    batch.lambert('#E0F2FE', new THREE.BoxGeometry(0.7, 0.05, 0.06), m, 0.45, 0.96, -0.35, 0.08, 0.25, 0);
+    batch.lambert('#2F74B5', new THREE.BoxGeometry(1.12, 0.04, 0.56), m, 0.45, 0.72, -0.35, 0.06, 0, 0);
+    batch.lambert('#E0F2FE', new THREE.BoxGeometry(0.7, 0.05, 0.06), m, 0.45, 0.75, -0.35, 0.06, 0.25, 0);
     batch.toon('#9E683E', new THREE.BoxGeometry(1.05, 0.72, 0.62), m, -1.45, 0.42, 0.48);
     addLocalBoxCollider(upperCircleColliders, x, z, rotY, -1.45, 0.48, 1.05, 0.62);
     batch.toon('#B9814C', new THREE.CylinderGeometry(0.28, 0.22, 0.48, 10), m, 1.55, 0.3, 0.72);
@@ -1303,8 +1732,8 @@ export function buildGenshinUpperTown(
 
     // Forge Counter cleanly in front of Bruno (0.65, -0.92)
     addInteriorCounter(batch, upperCircleColliders, forgeX, forgeZ, rotY, m, 0.65, -0.34, 1.55, 0.58, '#525862', '#8D95A2');
-    batch.toon('#CBD5E1', new THREE.BoxGeometry(0.28, 0.08, 0.14), m, 0.4, 0.95, -0.34);
-    batch.toon('#38BDF8', new THREE.OctahedronGeometry(0.11, 0), m, 0.92, 0.99, -0.34);
+    batch.toon('#CBD5E1', new THREE.BoxGeometry(0.28, 0.08, 0.14), m, 0.4, 0.74, -0.34);
+    batch.toon('#38BDF8', new THREE.OctahedronGeometry(0.11, 0), m, 0.92, 0.78, -0.34);
 
     // Heavy Iron Anvil on Oak Block cleanly inside Front-Left/Center
     batch.toon('#7D5132', new THREE.CylinderGeometry(0.3, 0.34, 0.52, 10), m, -0.75, 0.32, 0.55);
@@ -1362,11 +1791,12 @@ export function buildGenshinUpperTown(
       awningStripe: '#FFF7E8',
       hasChimney: true,
       backDoorX: -1.45,
+      hasGroundTrellis: true,
     });
     addInteriorCounter(batch, upperCircleColliders, x, z, rotY, m, 0.62, -0.45, 2.2, 0.68, '#8A522E', '#DFAD72');
-    batch.toon('#474D57', new THREE.CylinderGeometry(0.2, 0.22, 0.22, 10), m, 0.1, 1.02, -0.45);
-    batch.toon('#FFFDF8', new THREE.CylinderGeometry(0.16, 0.12, 0.05, 10), m, 0.95, 0.94, -0.45);
-    batch.toon('#E68A3E', new THREE.SphereGeometry(0.11, 7, 5), m, 0.95, 1.0, -0.45, 0, 0, 0, 1.2, 0.7, 0.9);
+    batch.toon('#474D57', new THREE.CylinderGeometry(0.2, 0.22, 0.22, 10), m, 0.1, 0.81, -0.45);
+    batch.toon('#FFFDF8', new THREE.CylinderGeometry(0.16, 0.12, 0.05, 10), m, 0.95, 0.725, -0.45);
+    batch.toon('#E68A3E', new THREE.SphereGeometry(0.11, 7, 5), m, 0.95, 0.785, -0.45, 0, 0, 0, 1.2, 0.7, 0.9);
     addOakBarrel(batch, m, -1.78, 0.075, 0.65, 0.88);
     batch.toon('#8A5A3B', new THREE.BoxGeometry(1.18, 0.56, 0.08), m, 0, 2.78, 2.02);
     batch.toon('#FBBF24', new THREE.CylinderGeometry(0.04, 0.04, 0.42, 6), m, -0.18, 2.78, 2.08, 0, 0, 0.35);
@@ -1393,7 +1823,7 @@ export function buildGenshinUpperTown(
     batch.toon(tbl.cloth, new THREE.BoxGeometry(0.24, 0.024, 1.04), tm, 0, 0.782, 0);
     batch.emissive('#FFE89C', '#FFCA4B', 0.48, new THREE.CylinderGeometry(0.065, 0.055, 0.14, 8), tm, 0, 0.87, 0);
     batch.toon('#474D57', new THREE.ConeGeometry(0.09, 0.07, 8), tm, 0, 0.96, 0);
-    upperCircleColliders.push({ x: tbl.x, z: tbl.z, radius: 0.6 });
+    upperCircleColliders.push({ x: tbl.x, z: tbl.z, radius: 0.6, jumpTopY: y0 + 0.78 });
 
     for (let c = 0; c < 4; c++) {
       const a = (c / 4) * Math.PI * 2 + Math.PI / 4;
@@ -1456,6 +1886,7 @@ export function buildGenshinUpperTown(
       trimColor: '#F3D27A',
       awningColor: '#E89B34',
       backDoorX: 1.25,
+      hasGroundTrellis: true,
     });
     addInteriorCounter(batch, upperCircleColliders, x, z, rotY, m, -0.45, -0.5, 1.9, 0.65);
     batch.toon('#9C653D', new THREE.BoxGeometry(0.65, 0.56, 1.45), m, -1.75, 0.35, 0.35);
@@ -1487,10 +1918,10 @@ export function buildGenshinUpperTown(
       backDoorX: 1.25,
     });
     addInteriorCounter(batch, upperCircleColliders, x, z, rotY, m, -0.4, -0.45, 2.0, 0.65);
-    batch.toon('#F6D58E', new THREE.CylinderGeometry(0.26, 0.26, 0.04, 12), m, -0.8, 0.93, -0.45);
-    batch.toon('#F6D58E', new THREE.CylinderGeometry(0.13, 0.14, 0.12, 10), m, -0.8, 0.99, -0.45);
-    batch.toon('#EC4899', new THREE.CylinderGeometry(0.145, 0.145, 0.04, 10), m, -0.8, 0.96, -0.45);
-    batch.toon('#9E5B3A', new THREE.BoxGeometry(0.28, 0.24, 0.16), m, 0.15, 1.03, -0.45);
+    batch.toon('#F6D58E', new THREE.CylinderGeometry(0.26, 0.26, 0.04, 12), m, -0.8, 0.72, -0.45);
+    batch.toon('#F6D58E', new THREE.CylinderGeometry(0.13, 0.14, 0.12, 10), m, -0.8, 0.78, -0.45);
+    batch.toon('#EC4899', new THREE.CylinderGeometry(0.145, 0.145, 0.04, 10), m, -0.8, 0.75, -0.45);
+    batch.toon('#9E5B3A', new THREE.BoxGeometry(0.28, 0.24, 0.16), m, 0.15, 0.82, -0.45);
     batch.toon('#8A5A3B', new THREE.CylinderGeometry(0.32, 0.36, 0.48, 10), m, -1.55, 0.31, 0.85);
     const paraColors = ['#F472B6', '#38BDF8', '#FACC15'];
     for (let u = 0; u < 3; u++) {
@@ -1533,15 +1964,21 @@ export function buildGenshinUpperTown(
     }
     addLocalBoxCollider(upperCircleColliders, x, z, rotY, -1.35, 0.58, 1.36, 0.68);
     batch.toon('#8A5A3B', new THREE.BoxGeometry(0.55, 0.56, 0.85), m, 1.75, 0.35, 0.55);
-    batch.toon('#E11D48', new THREE.CylinderGeometry(0.09, 0.09, 0.54, 8), m, 1.75, 0.72, 0.4, Math.PI / 2, 0, 0);
-    batch.toon('#38BDF8', new THREE.CylinderGeometry(0.09, 0.09, 0.54, 8), m, 1.75, 0.88, 0.55, Math.PI / 2, 0, 0);
-    batch.toon('#FBBF24', new THREE.CylinderGeometry(0.09, 0.09, 0.54, 8), m, 1.75, 0.72, 0.7, Math.PI / 2, 0, 0);
+    // Fabric rolls oriented cleanly along X-axis with explicit air gaps (ZERO overlap / ZERO Z-fighting!)
+    for (const [fz, fy, col] of [
+      [0.38, 0.718, '#E11D48'],
+      [0.66, 0.718, '#FBBF24'],
+      [0.52, 0.875, '#38BDF8'],
+    ] as [number, number, string][]) {
+      batch.toon(col, new THREE.CylinderGeometry(0.085, 0.085, 0.46, 10), m, 1.75, fy, fz, 0, 0, Math.PI / 2);
+      batch.toon('#6C4A33', new THREE.CylinderGeometry(0.024, 0.024, 0.52, 6), m, 1.75, fy, fz, 0, 0, Math.PI / 2);
+    }
     addLocalBoxCollider(upperCircleColliders, x, z, rotY, 1.75, 0.55, 0.55, 0.85);
     batch.toon('#8A5A3B', new THREE.BoxGeometry(1.14, 0.56, 0.08), m, 0, 2.84, 2.02);
     batch.toon('#F9A8D4', new THREE.ConeGeometry(0.18, 0.34, 8), m, 0, 2.8, 2.08);
   }
 
-  // [8] CỬA HÀNG THÚ CƯNG (Open Pet Shop — Facing WSW toward Fountain!)
+  // [8] CỬA HÀNG THÚ CƯNG (Lively Open Pet Shop — Facing WSW toward Fountain!)
   {
     const { x, z, rotY } = TOWN_SHOP_PLACEMENTS.pets;
     const m = addOpenMondstadtPavilion(batch, upperCircleColliders, x, y0, z, rotY, {
@@ -1555,15 +1992,73 @@ export function buildGenshinUpperTown(
       awningColor: '#56B48F',
       backDoorX: 1.25,
     });
-    addInteriorCounter(batch, upperCircleColliders, x, z, rotY, m, -0.45, -0.5, 1.9, 0.65);
-    batch.toon('#C68B53', new THREE.BoxGeometry(0.84, 0.58, 0.76), m, -1.45, 0.36, 0.62);
+    addInteriorCounter(batch, upperCircleColliders, x, z, rotY, m, -0.45, -0.5, 1.9, 0.65, '#8B5A3C', '#E8B878');
+
+    // Counter props: glass treat jars + Chuột Bé white mouse showcase cushion on right edge
+    for (const [jx, jz, jCol, lidCol] of [
+      [-1.12, -0.46, '#FDBA74', '#A66D42'],
+      [-0.86, -0.56, '#F472B6', '#A66D42'],
+    ] as [number, number, string, string][]) {
+      batch.toon('#E0F2FE', new THREE.CylinderGeometry(0.085, 0.09, 0.22, 10), m, jx, 0.81, jz);
+      batch.toon(jCol, new THREE.CylinderGeometry(0.068, 0.072, 0.14, 8), m, jx, 0.78, jz);
+      batch.toon(lidCol, new THREE.CylinderGeometry(0.09, 0.09, 0.04, 10), m, jx, 0.93, jz);
+    }
+
+    // Miniature sculpted White Mouse ("Chuột Bé") mascot on plush mint cushion
+    batch.toon('#86EFAC', new THREE.CylinderGeometry(0.18, 0.2, 0.07, 12), m, 0.2, 0.735, -0.42);
+    batch.toon('#FFFDF9', new THREE.SphereGeometry(0.105, 10, 8), m, 0.2, 0.85, -0.42, 0, 0, 0, 1.0, 0.88, 1.18);
+    batch.toon('#FFFDF9', new THREE.SphereGeometry(0.085, 10, 8), m, 0.2, 0.96, -0.34);
+    batch.toon('#FFFDF9', new THREE.CylinderGeometry(0.048, 0.048, 0.025, 10), m, 0.13, 1.04, -0.35, Math.PI / 2, 0, 0.25);
+    batch.toon('#FFFDF9', new THREE.CylinderGeometry(0.048, 0.048, 0.025, 10), m, 0.27, 1.04, -0.35, Math.PI / 2, 0, -0.25);
+    batch.toon('#F9B4CA', new THREE.CylinderGeometry(0.032, 0.032, 0.028, 8), m, 0.13, 1.04, -0.346, Math.PI / 2, 0, 0.25);
+    batch.toon('#F9B4CA', new THREE.CylinderGeometry(0.032, 0.032, 0.028, 8), m, 0.27, 1.04, -0.346, Math.PI / 2, 0, -0.25);
+    batch.toon('#F4729B', new THREE.SphereGeometry(0.018, 6, 5), m, 0.2, 0.96, -0.255);
+    batch.lambert('#1E293B', new THREE.SphereGeometry(0.014, 6, 5), m, 0.165, 0.975, -0.268);
+    batch.lambert('#1E293B', new THREE.SphereGeometry(0.014, 6, 5), m, 0.235, 0.975, -0.268);
+
+    // Cute wooden pet-house + round striped cushion bed + chew toys on left side
+    batch.toon('#C68B53', new THREE.BoxGeometry(0.84, 0.58, 0.76), m, -1.52, 0.36, 0.62);
     const dogRoof = createPitchedRoofPrism(1.02, 0.44, 0.92);
-    batch.toon('#D95D5D', dogRoof, m, -1.45, 0.65, 0.62);
-    batch.lambert('#3B2A1E', new THREE.CylinderGeometry(0.17, 0.17, 0.06, 10), m, -1.45, 0.3, 0.99, Math.PI / 2, 0, 0);
-    addLocalBoxCollider(upperCircleColliders, x, z, rotY, -1.45, 0.62, 0.9, 0.8);
-    batch.toon('#38BDF8', new THREE.CylinderGeometry(0.14, 0.16, 0.1, 10), m, 1.38, 0.12, 0.75);
-    batch.toon('#FB923C', new THREE.CylinderGeometry(0.14, 0.16, 0.1, 10), m, 1.74, 0.12, 0.75);
-    batch.toon('#F43F5E', new THREE.SphereGeometry(0.12, 8, 6), m, 1.56, 0.19, 1.05);
+    batch.toon('#D95D5D', dogRoof, m, -1.52, 0.65, 0.62);
+    batch.lambert('#3B2A1E', new THREE.CylinderGeometry(0.17, 0.17, 0.06, 10), m, -1.52, 0.3, 0.99, Math.PI / 2, 0, 0);
+    addLocalBoxCollider(upperCircleColliders, x, z, rotY, -1.52, 0.62, 0.9, 0.8);
+
+    // Cozy round plush pet bed & cheese/bone toys
+    batch.toon('#F9A8D4', new THREE.TorusGeometry(0.28, 0.09, 8, 16), m, -0.82, 0.13, 0.95, Math.PI / 2, 0, 0);
+    batch.toon('#FFF1F2', new THREE.CylinderGeometry(0.26, 0.28, 0.09, 14), m, -0.82, 0.09, 0.95);
+    batch.toon('#FACC15', new THREE.BoxGeometry(0.18, 0.11, 0.14), m, -0.82, 0.18, 0.95, 0, 0.4, 0);
+    batch.toon('#F8FAFC', new THREE.CapsuleGeometry(0.032, 0.14, 4, 6), m, -1.42, 0.1, 1.24, Math.PI / 2, 0.35, 0);
+
+    // Multi-level Pet Climbing Tower ("Cây leo thú cưng") on right interior side
+    batch.toon('#A66D42', new THREE.BoxGeometry(0.66, 0.08, 0.62), m, 1.72, 0.09, 0.05);
+    batch.toon('#E5C697', new THREE.CylinderGeometry(0.075, 0.075, 0.95, 10), m, 1.56, 0.58, -0.05);
+    batch.toon('#E5C697', new THREE.CylinderGeometry(0.075, 0.075, 1.48, 10), m, 1.88, 0.84, 0.15);
+    batch.toon('#FDE68A', new THREE.CylinderGeometry(0.26, 0.26, 0.07, 12), m, 1.56, 1.06, -0.05);
+    batch.toon('#F9A8D4', new THREE.CylinderGeometry(0.28, 0.28, 0.08, 12), m, 1.88, 1.58, 0.15);
+    batch.toon('#6C4A33', new THREE.CylinderGeometry(0.01, 0.01, 0.22, 5), m, 1.72, 1.43, 0.18);
+    batch.toon('#FBBF24', new THREE.SphereGeometry(0.055, 8, 6), m, 1.72, 1.31, 0.18);
+    addLocalBoxCollider(upperCircleColliders, x, z, rotY, 1.72, 0.05, 0.72, 0.68);
+
+    // Filled food & water bowls + bouncy play ball + kibble sack
+    batch.toon('#38BDF8', new THREE.CylinderGeometry(0.14, 0.16, 0.1, 10), m, 1.32, 0.12, 0.92);
+    batch.toon('#93C5FD', new THREE.CylinderGeometry(0.12, 0.12, 0.03, 10), m, 1.32, 0.165, 0.92);
+    batch.toon('#FB923C', new THREE.CylinderGeometry(0.14, 0.16, 0.1, 10), m, 1.7, 0.12, 0.92);
+    batch.toon('#92400E', new THREE.SphereGeometry(0.11, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.5), m, 1.7, 0.15, 0.92, 0, 0, 0, 1, 0.45, 1);
+    batch.toon('#F43F5E', new THREE.SphereGeometry(0.12, 8, 6), m, 1.5, 0.19, 1.24);
+    batch.toon('#D97706', new THREE.CylinderGeometry(0.18, 0.22, 0.42, 8), m, 0.78, 0.26, -0.55);
+    batch.toon('#FEF3C7', new THREE.CylinderGeometry(0.14, 0.18, 0.08, 8), m, 0.78, 0.47, -0.55);
+
+    // Cheerful pastel bunting pennants across storefront beam & framed pet poster inside back wall
+    for (let b = 0; b < 7; b++) {
+      const bx = -1.5 + b * 0.5;
+      const bCol = b % 3 === 0 ? '#F9A8D4' : b % 3 === 1 ? '#FDE047' : '#7DD3FC';
+      batch.toon(bCol, new THREE.ConeGeometry(0.12, 0.2, 4), m, bx, 2.26, 1.72, Math.PI, 0, 0);
+    }
+    batch.toon('#8A5A3B', new THREE.BoxGeometry(0.74, 0.56, 0.05), m, -0.75, 1.65, -1.61);
+    batch.toon('#FFF7ED', new THREE.BoxGeometry(0.62, 0.44, 0.06), m, -0.75, 1.65, -1.6);
+    batch.toon('#F472B6', new THREE.SphereGeometry(0.11, 8, 6), m, -0.75, 1.66, -1.565, 0, 0, 0, 1, 0.85, 0.35);
+
+    // Exterior paw-print signboard
     batch.toon('#8A5A3B', new THREE.BoxGeometry(1.14, 0.56, 0.08), m, 0, 2.78, 2.02);
     batch.toon('#F6C953', new THREE.SphereGeometry(0.15, 8, 6), m, 0, 2.72, 2.08, 0, 0, 0, 1.15, 0.9, 0.4);
     for (const [px, py] of [
@@ -1594,6 +2089,7 @@ export function buildGenshinUpperTown(
       awningColor: '#48B3B8',
       backDoorX: 1.25,
       omitRightWindow: true,
+      hasGroundTrellis: true,
     });
     batch.toon('#979084', new THREE.CylinderGeometry(1.02, 1.06, 0.52, 14), m, 2.68, 0.26, -0.2);
     batch.toon('#F6ECD7', new THREE.CylinderGeometry(0.92, 0.98, 3.35, 14), m, 2.68, 2.18, -0.2);
@@ -1602,51 +2098,115 @@ export function buildGenshinUpperTown(
     const [txW, tzW] = localToWorldXZ(eggShopX, eggShopZ, rotY, 2.68, -0.2);
     upperCircleColliders.push({ x: txW, z: tzW, radius: 1.08 });
 
-    addInteriorCounter(batch, upperCircleColliders, eggShopX, eggShopZ, rotY, m, -0.35, -0.5, 1.85, 0.65);
-    batch.toon('#C6BEB0', new THREE.CylinderGeometry(0.42, 0.5, 0.66, 12), m, -1.35, 0.4, 0.58);
-    addLocalBoxCollider(upperCircleColliders, eggShopX, eggShopZ, rotY, -1.35, 0.58, 0.85, 0.85);
-    batch.toon('#C99252', new THREE.TorusGeometry(0.38, 0.12, 7, 14), m, 1.48, 0.21, 0.72, Math.PI / 2, 0, 0);
-    batch.toon('#A67139', new THREE.CylinderGeometry(0.38, 0.3, 0.14, 12), m, 1.48, 0.15, 0.72);
-    for (const [ex, ez, col] of [
-      [1.34, 0.66, '#FFB3C6'],
-      [1.62, 0.68, '#A0E7E5'],
-      [1.48, 0.86, '#FDE68A'],
-    ] as [number, number, string][]) {
-      batch.toon(col, new THREE.SphereGeometry(0.135, 9, 7), m, ex, 0.32, ez, 0, 0, 0, 0.85, 1.24, 0.85);
+    // Research Counter & Props in front of Nova (-0.35, -1.15)
+    addInteriorCounter(batch, upperCircleColliders, eggShopX, eggShopZ, rotY, m, -0.35, -0.5, 1.95, 0.68, '#2C757A', '#D9A76A');
+    batch.lambert('#FAF0D7', new THREE.BoxGeometry(0.36, 0.035, 0.26), m, -0.65, 0.72, -0.48, 0, 0.18, 0);
+    batch.toon('#66D68A', new THREE.BoxGeometry(0.06, 0.04, 0.24), m, -0.65, 0.725, -0.48, 0, 0.18, 0);
+    batch.toon('#E8C15A', new THREE.TorusGeometry(0.065, 0.012, 6, 12), m, -0.15, 0.72, -0.44, Math.PI / 2, 0, 0);
+    batch.toon('#6C4A33', new THREE.CylinderGeometry(0.014, 0.014, 0.12, 6), m, -0.06, 0.72, -0.4, Math.PI / 2, 0, -0.45);
+    batch.emissive('#7DD3FC', '#38BDF8', 0.45, new THREE.CylinderGeometry(0.055, 0.065, 0.18, 8), m, 0.25, 0.79, -0.52);
+    batch.emissive('#F9A8D4', '#F472B6', 0.45, new THREE.CylinderGeometry(0.045, 0.05, 0.14, 8), m, 0.42, 0.77, -0.45);
+
+    // Wall Specimen & Potion Shelf mounted on back wall left of door
+    batch.toon('#7A4C2C', new THREE.BoxGeometry(1.15, 0.07, 0.26), m, -1.18, 1.38, -1.42);
+    for (const bx of [-1.62, -0.74]) {
+      batch.toon('#5E361E', new THREE.BoxGeometry(0.06, 0.18, 0.22), m, bx, 1.28, -1.44);
     }
-    addLocalBoxCollider(upperCircleColliders, eggShopX, eggShopZ, rotY, 1.48, 0.72, 0.85, 0.85);
+    batch.emissive('#66D68A', '#34D399', 0.4, new THREE.CylinderGeometry(0.05, 0.05, 0.16, 8), m, -1.45, 1.5, -1.4);
+    batch.emissive('#38BDF8', '#0EA5E9', 0.4, new THREE.CylinderGeometry(0.045, 0.06, 0.14, 8), m, -1.24, 1.49, -1.4);
+    batch.toon('#FAF0D7', new THREE.CylinderGeometry(0.04, 0.04, 0.24, 8), m, -0.95, 1.46, -1.4, 0, 0, Math.PI / 2);
+    batch.toon('#B8623D', new THREE.CylinderGeometry(0.075, 0.06, 0.1, 8), m, -0.76, 1.46, -1.4);
+    batch.toon('#57B354', new THREE.SphereGeometry(0.09, 6, 5), m, -0.76, 1.55, -1.4);
 
+    // Glowing Glass Firefly & Crystal Terrarium along right interior wall!
+    batch.toon('#7A4C2C', new THREE.BoxGeometry(0.76, 0.54, 0.56), m, 1.55, 0.345, -0.68);
+    batch.toon('#D9A76A', new THREE.BoxGeometry(0.84, 0.06, 0.64), m, 1.55, 0.64, -0.68);
+    batch.lambert('#5B3E2B', new THREE.BoxGeometry(0.64, 0.035, 0.44), m, 1.55, 0.68, -0.68);
+    batch.lambert('#57B354', new THREE.SphereGeometry(0.22, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), m, 1.52, 0.69, -0.68, 0, 0, 0, 1.25, 0.62, 0.95);
+    batch.emissive('#F9A8D4', '#F472B6', 0.55, new THREE.OctahedronGeometry(0.08, 0), m, 1.66, 0.81, -0.62);
+    batch.emissive('#FEF08A', '#FACC15', 0.78, new THREE.SphereGeometry(0.036, 6, 5), m, 1.44, 0.94, -0.72);
+    batch.emissive('#FEF08A', '#FACC15', 0.78, new THREE.SphereGeometry(0.03, 6, 5), m, 1.62, 1.0, -0.76);
+    for (const gx of [1.22, 1.88]) {
+      for (const gz of [-0.92, -0.44]) {
+        batch.toon('#2C757A', new THREE.BoxGeometry(0.045, 0.5, 0.045), m, gx, 0.91, gz);
+      }
+    }
+    batch.toon('#2C757A', new THREE.BoxGeometry(0.72, 0.05, 0.54), m, 1.55, 1.18, -0.68);
+    const terrariumGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(0.64, 0.46, 0.46),
+      new THREE.MeshLambertMaterial({
+        color: '#DDF7FF',
+        transparent: true,
+        opacity: 0.26,
+        depthWrite: false,
+      }),
+    );
+    const terrWorld = new THREE.Vector3(1.55, 0.92, -0.68).applyMatrix4(m);
+    terrariumGlass.position.copy(terrWorld);
+    terrariumGlass.rotation.y = rotY;
+    parentGroup.add(terrariumGlass);
+    addLocalBoxCollider(upperCircleColliders, eggShopX, eggShopZ, rotY, 1.55, -0.68, 0.84, 0.64);
+
+    // Rune-Lit Stone Incubator Pedestal Left
+    batch.toon('#A8A196', new THREE.CylinderGeometry(0.46, 0.54, 0.16, 12), m, -1.35, 0.155, 0.58);
+    batch.toon('#C6BEB0', new THREE.CylinderGeometry(0.4, 0.46, 0.52, 12), m, -1.35, 0.48, 0.58);
+    batch.toon('#E8C15A', new THREE.TorusGeometry(0.42, 0.025, 6, 16), m, -1.35, 0.74, 0.58, Math.PI / 2, 0, 0);
+    batch.emissive('#99F6E4', '#2DD4BF', 0.65, new THREE.CylinderGeometry(0.32, 0.32, 0.025, 14), m, -1.35, 0.755, 0.58);
+    addLocalBoxCollider(upperCircleColliders, eggShopX, eggShopZ, rotY, -1.35, 0.58, 0.9, 0.9);
+
+    // Cozy Woven Creature Nest Right Front with Spotted Eggs & Warm Lantern
+    batch.toon('#C99252', new THREE.TorusGeometry(0.4, 0.13, 7, 14), m, 1.48, 0.22, 0.72, Math.PI / 2, 0, 0);
+    batch.toon('#A67139', new THREE.CylinderGeometry(0.39, 0.31, 0.15, 12), m, 1.48, 0.155, 0.72);
+    for (const [ex, ez, baseCol, dotCol] of [
+      [1.33, 0.66, '#66D68A', '#38BDF8'],
+      [1.63, 0.68, '#7BE09C', '#F472B6'],
+      [1.48, 0.86, '#5CCF82', '#FFFDF8'],
+    ] as [number, number, string, string][]) {
+      batch.toon(baseCol, new THREE.SphereGeometry(0.135, 9, 7), m, ex, 0.33, ez, 0, 0, 0, 0.85, 1.24, 0.85);
+      batch.toon(dotCol, new THREE.SphereGeometry(0.038, 6, 5), m, ex + 0.05, 0.37, ez + 0.08);
+      batch.toon('#FFFDF8', new THREE.SphereGeometry(0.03, 5, 4), m, ex - 0.06, 0.3, ez + 0.08);
+    }
+    batch.toon('#474D57', new THREE.CylinderGeometry(0.09, 0.1, 0.04, 8), m, 1.0, 0.095, 1.02);
+    batch.emissive('#FFE89C', '#FFCA4B', 0.62, new THREE.CylinderGeometry(0.065, 0.065, 0.14, 6), m, 1.0, 0.18, 1.02);
+    addLocalBoxCollider(upperCircleColliders, eggShopX, eggShopZ, rotY, 1.48, 0.72, 0.9, 0.9);
+
+    // Signboard above doorway featuring Green Egg with Blue, Pink & White spots!
     batch.toon('#8A5A3B', new THREE.BoxGeometry(1.12, 0.56, 0.08), m, 0, 2.8, 2.02);
-    batch.toon('#FFF7E2', new THREE.SphereGeometry(0.24, 10, 8), m, 0, 2.82, 2.12, 0, 0, 0, 0.85, 1.25, 0.7);
-    batch.toon('#4ECDC4', new THREE.SphereGeometry(0.06, 7, 5), m, -0.07, 2.9, 2.27);
-    batch.toon('#FF94B2', new THREE.SphereGeometry(0.055, 7, 5), m, 0.08, 2.74, 2.26);
+    batch.toon('#66D68A', new THREE.SphereGeometry(0.24, 10, 8), m, 0, 2.82, 2.12, 0, 0, 0, 0.85, 1.25, 0.7);
+    batch.toon('#38BDF8', new THREE.SphereGeometry(0.058, 7, 5), m, -0.07, 2.91, 2.27);
+    batch.toon('#F472B6', new THREE.SphereGeometry(0.054, 7, 5), m, 0.08, 2.75, 2.26);
+    batch.toon('#FFFDF8', new THREE.SphereGeometry(0.046, 6, 5), m, 0.05, 2.94, 2.25);
 
+    // Floating Hero Green Egg with Blue, Pink & White Spots!
     const eggLocal = makeMatrix(eggShopX, y0, eggShopZ, rotY, 1);
-    const eggWorld = new THREE.Vector3(-1.35, 1.22, 0.58).applyMatrix4(eggLocal);
+    const eggWorld = new THREE.Vector3(-1.35, 1.25, 0.58).applyMatrix4(eggLocal);
     floatingCreatureEgg = new THREE.Group();
     floatingCreatureEgg.position.copy(eggWorld);
     floatingCreatureEgg.userData.baseY = eggWorld.y;
 
     const eggShell = new THREE.Mesh(
-      new THREE.SphereGeometry(0.34, 14, 12),
-      createToonMaterial('#FFF8E7'),
+      new THREE.SphereGeometry(0.34, 16, 14),
+      createToonMaterial('#66D68A'),
     );
     eggShell.scale.set(0.84, 1.28, 0.84);
     floatingCreatureEgg.add(eggShell);
 
-    const spotPositions: [number, number, number, string][] = [
-      [0.2, 0.12, 0.14, '#7DD3FC'],
-      [-0.18, -0.05, 0.18, '#F9A8D4'],
-      [0.05, -0.15, -0.22, '#6EE7B7'],
-      [-0.15, 0.22, -0.12, '#FCD34D'],
-      [0.02, 0.28, 0.15, '#A78BFA'],
+    const spotPositions: [number, number, number, string, number][] = [
+      [0.21, 0.12, 0.15, '#38BDF8', 0.072],
+      [-0.19, -0.04, 0.19, '#F472B6', 0.07],
+      [0.02, 0.29, 0.18, '#FFFDF8', 0.062],
+      [0.15, -0.19, 0.19, '#FFFDF8', 0.058],
+      [-0.15, 0.23, -0.15, '#38BDF8', 0.068],
+      [0.06, -0.14, -0.23, '#F472B6', 0.07],
+      [0.22, 0.04, -0.14, '#FFFDF8', 0.056],
+      [-0.25, 0.09, -0.06, '#38BDF8', 0.062],
     ];
-    for (const [sx, sy, sz, scol] of spotPositions) {
+    for (const [sx, sy, sz, scol, rad] of spotPositions) {
       const spot = new THREE.Mesh(
-        new THREE.SphereGeometry(0.07, 7, 6),
+        new THREE.SphereGeometry(rad, 8, 6),
         createToonMaterial(scol),
       );
-      spot.scale.set(1.0, 0.9, 0.55);
+      spot.scale.set(1.0, 0.92, 0.52);
       spot.position.set(sx, sy, sz);
       spot.lookAt(sx * 2, sy * 2, sz * 2);
       floatingCreatureEgg.add(spot);
@@ -1655,32 +2215,195 @@ export function buildGenshinUpperTown(
   }
 
   // ---------------------------------------------------------------------------
-  // 5. CONNECTING STONE GARDEN WALLS & BOTANICAL FLOWER BEDS BETWEEN SHOPS
+  // 5. VARIED MONDSTADT / GENSHIN ALLEY VIGNETTES BETWEEN HOUSES (BRIDGE CORRIDOR 100% CLEAR!)
   // ---------------------------------------------------------------------------
-  const connectorWalls: [number, number, number, number, number][] = [
-    [2.4, -22.8, 2.2, -24.2, 1],
-    [2.8, -30.2, 3.6, -31.8, 2],
-    [8.4, -36.4, 9.6, -37.6, 3],
-    [18.6, -38.4, 19.6, -37.8, 4],
-    [23.8, -34.4, 24.6, -33.4, 5],
-    [26.4, -28.2, 26.6, -27.2, 6],
-    [25.8, -22.2, 25.2, -21.2, 7],
-    [21.6, -16.8, 20.8, -16.2, 8],
-  ];
-  for (const [x1, z1, x2, z2, seed] of connectorWalls) {
-    const mx = (x1 + x2) * 0.5;
-    const mz = (z1 + z2) * 0.5;
-    const len = Math.max(1.1, Math.hypot(x2 - x1, z2 - z1));
-    const yaw = -Math.atan2(z2 - z1, x2 - x1);
-    const wm = makeMatrix(mx, y0 + 0.03, mz, yaw, 1);
-    batch.toon('#A39C90', new THREE.BoxGeometry(len, 0.85, 0.36), wm, 0, 0.425, 0);
-    batch.toon('#C6BEB0', new THREE.BoxGeometry(len + 0.1, 0.1, 0.44), wm, 0, 0.88, 0);
-    addFlowerBox(batch, wm, 0, 0, 0.36, len * 0.86, 0.36, 0.32, 'stone', seed);
-    upperCircleColliders.push({ x: mx, z: mz, radius: 0.6 });
+
+  // [Alley 2] Blueprint <-> Blacksmith: Timber pergola arch beam & strapped supply crates
+  {
+    const m = makeMatrix(3.2, y0 + 0.03, -31.0, 0.9, 1);
+    for (const sx of [-0.62, 0.62]) {
+      batch.toon('#6C4A33', new THREE.BoxGeometry(0.14, 2.15, 0.14), m, sx, 1.07, 0);
+    }
+    batch.toon('#6C4A33', new THREE.BoxGeometry(1.55, 0.14, 0.18), m, 0, 2.12, 0);
+    batch.toon('#C68B53', new THREE.BoxGeometry(0.56, 0.48, 0.56), m, -0.18, 0.24, 0.04, 0, 0.15, 0);
+    batch.toon('#B27844', new THREE.BoxGeometry(0.42, 0.38, 0.42), m, 0.34, 0.19, -0.08, 0, -0.2, 0);
+    batch.toon('#5E9B72', new THREE.SphereGeometry(0.16, 6, 5), m, -0.5, 2.18, 0.06);
+    upperCircleColliders.push({ x: 3.2, z: -31.0, radius: 0.68 });
+  }
+
+  // [Alley 3] Mayor <-> Blueprint: Cozy Mondstadt Stone Water Well with Shingle Roof!
+  {
+    const m = makeMatrix(8.9, y0 + 0.03, -37.0, 0.45, 1);
+    batch.toon('#A39C90', new THREE.CylinderGeometry(0.62, 0.68, 0.68, 12), m, 0, 0.34, 0);
+    batch.toon('#CFC7B8', new THREE.CylinderGeometry(0.68, 0.68, 0.09, 12), m, 0, 0.71, 0);
+    batch.lambert('#4FB6E4', new THREE.CylinderGeometry(0.48, 0.48, 0.04, 12), m, 0, 0.62, 0);
+    for (const sx of [-0.52, 0.52]) {
+      batch.toon('#6C4A33', new THREE.BoxGeometry(0.1, 1.32, 0.1), m, sx, 1.32, 0);
+    }
+    const wellRoof = createPitchedRoofPrism(0.95, 0.52, 1.32);
+    wellRoof.rotateY(Math.PI / 2);
+    batch.toon('#3F6E82', wellRoof, m, 0, 1.94, 0);
+    batch.toon('#8A5A3B', new THREE.CylinderGeometry(0.11, 0.09, 0.22, 8), m, 0.06, 1.25, 0);
+    upperCircleColliders.push({ x: 8.9, z: -37.0, radius: 0.76 });
+  }
+
+  // [Alley 4] Mayor <-> Creatures: Herb Drying Rack, Glazed Water Jars & Lantern Post
+  {
+    const m = makeMatrix(19.1, y0 + 0.03, -38.0, -0.35, 1);
+    batch.toon('#7A4D2E', new THREE.BoxGeometry(1.15, 0.12, 0.5), m, 0, 0.68, 0);
+    for (const sx of [-0.5, 0.5]) {
+      batch.toon('#6C4A33', new THREE.CylinderGeometry(0.05, 0.05, 0.72, 6), m, sx, 0.36, 0);
+    }
+    batch.toon('#5EB865', new THREE.SphereGeometry(0.16, 6, 5), m, -0.28, 0.84, 0);
+    batch.toon('#A78BFA', new THREE.SphereGeometry(0.14, 6, 5), m, 0.24, 0.83, 0);
+    addWaterJar(batch, m, 0.84, 0, 0.12, '#4E8E96', 0.9);
+    upperCircleColliders.push({ x: 19.1, z: -38.0, radius: 0.68 });
+  }
+
+  // [Alley 5] Creatures <-> Pets: Rustic White Picket Fence & Golden Hay Bale
+  {
+    const m = makeMatrix(24.2, y0 + 0.03, -33.8, -0.92, 1);
+    for (let p = -2; p <= 2; p++) {
+      batch.toon('#F3EDE0', new THREE.BoxGeometry(0.11, 0.78, 0.08), m, p * 0.26, 0.39, 0);
+    }
+    batch.toon('#E6DFCF', new THREE.BoxGeometry(1.24, 0.08, 0.06), m, 0, 0.56, 0.04);
+    batch.toon('#E6DFCF', new THREE.BoxGeometry(1.24, 0.08, 0.06), m, 0, 0.28, 0.04);
+    batch.toon('#E8C15A', new THREE.CylinderGeometry(0.28, 0.28, 0.56, 10), m, -0.2, 0.28, 0.42, 0, 0, Math.PI / 2);
+    upperCircleColliders.push({ x: 24.2, z: -33.8, radius: 0.66, jumpTopY: y0 + 0.74 });
+  }
+
+  // [Alley 6] Pets <-> Fashion: Tailor Ribbon / Clothesline Arch & Wicker Basket
+  {
+    const m = makeMatrix(26.3, y0 + 0.03, -27.7, -1.42, 1);
+    for (const sx of [-0.6, 0.6]) {
+      batch.toon('#6C4A33', new THREE.CylinderGeometry(0.055, 0.065, 2.05, 7), m, sx, 1.02, 0);
+    }
+    batch.toon('#D6CEBD', new THREE.CylinderGeometry(0.018, 0.018, 1.24, 6), m, 0, 1.92, 0, 0, 0, Math.PI / 2);
+    for (const [px, pcol] of [
+      [-0.36, '#F472B6'],
+      [-0.12, '#FACC15'],
+      [0.12, '#60A5FA'],
+      [0.36, '#6EE7B7'],
+    ] as [number, string][]) {
+      batch.toon(pcol, new THREE.ConeGeometry(0.1, 0.26, 4), m, px, 1.78, 0, Math.PI, 0, 0);
+    }
+    batch.toon('#C68B53', new THREE.CylinderGeometry(0.26, 0.2, 0.34, 10), m, 0, 0.17, 0.14);
+    batch.toon('#F9A8D4', new THREE.SphereGeometry(0.14, 7, 5), m, 0, 0.35, 0.14);
+    upperCircleColliders.push({ x: 26.3, z: -27.7, radius: 0.64 });
+  }
+
+  // [Alley 7] Fashion <-> Accessories: Vine Trellis Frame & Potted Topiary Shrubs
+  {
+    const m = makeMatrix(25.2, y0 + 0.03, -21.6, -2.02, 1);
+    for (const sx of [-0.54, 0.54]) {
+      batch.toon('#6C4A33', new THREE.BoxGeometry(0.12, 2.0, 0.12), m, sx, 1.0, 0);
+      batch.toon('#B8623D', new THREE.CylinderGeometry(0.22, 0.16, 0.3, 10), m, sx, 0.15, 0.28);
+      batch.toon('#56B254', new THREE.SphereGeometry(0.22, 8, 6), m, sx, 0.44, 0.28);
+    }
+    batch.toon('#6C4A33', new THREE.BoxGeometry(1.36, 0.12, 0.14), m, 0, 1.96, 0);
+    batch.toon('#64C25B', new THREE.SphereGeometry(0.18, 6, 5), m, 0, 2.04, 0.04);
+    upperCircleColliders.push({ x: 25.2, z: -21.6, radius: 0.65 });
+  }
+
+  // [Alley 8] Accessories <-> Grocery: Harvest Produce Crates, Apples & Cider Barrel
+  {
+    const m = makeMatrix(21.2, y0 + 0.03, -16.6, -2.4, 1);
+    batch.toon('#C68B53', new THREE.BoxGeometry(0.58, 0.42, 0.52), m, -0.32, 0.21, 0);
+    batch.toon('#E64840', new THREE.SphereGeometry(0.08, 6, 5), m, -0.4, 0.46, 0.06);
+    batch.toon('#F59E0B', new THREE.SphereGeometry(0.08, 6, 5), m, -0.22, 0.46, -0.05);
+    addOakBarrel(batch, m, 0.36, 0, 0.06, 0.92);
+    upperCircleColliders.push({ x: 21.2, z: -16.6, radius: 0.66, jumpTopY: y0 + 0.58 });
   }
 
   // ---------------------------------------------------------------------------
-  // 6. 2 SITTABLE PLAZA BENCHES, STREET LAMPS, BOTANICAL PLANTERS, JARS, CARTS, BIKES
+  // 5B. BACK-OF-TOWN SCENIC GARDEN BORDERS, ROCKS, MUSHROOMS & WORKSHOP CRATES
+  // (Makes looking down from Sakura Hill rich & charming, while keeping Hill Trail clear!)
+  // ---------------------------------------------------------------------------
+  const backGardenBorders: [number, number, number, number][] = [
+    [14.2, -41.85, 2.8, 0.02],
+    [10.2, -41.3, 2.2, 0.08],
+    [18.2, -41.3, 2.2, -0.08],
+    [23.2, -38.8, 2.1, -0.58],
+    [4.4, -36.6, 1.85, 0.88],
+  ];
+  backGardenBorders.forEach(([bx, bz, bw, brot], idx) => {
+    addFlowerBox(batch, null, bx, y0 + 0.02, bz, bw, 0.56, 0.32, 'stone', idx + 30, brot);
+    upperCircleColliders.push({ x: bx, z: bz, radius: bw * 0.42, jumpTopY: y0 + 0.58 });
+  });
+
+  // Backside mossy boulders (individual shakeable groups so every boulder in town is mineable!)
+  const backLandscapeRocks: [number, number, number, boolean][] = [
+    [6.6, -39.6, 0.72, true],
+    [20.6, -40.8, 0.82, true],
+    [25.6, -37.2, 0.74, false],
+    [27.8, -32.6, 0.68, true],
+    [28.5, -24.8, 0.72, false],
+    [12.4, -42.4, 0.58, false],
+    [16.2, -42.3, 0.62, true],
+  ];
+  const backRockMat = createToonMaterial('#848990');
+  const backMossMat = createToonMaterial('#5EB354');
+  backLandscapeRocks.forEach(([rx, rz, rs, hasMoss], idx) => {
+    const rGroup = new THREE.Group();
+    rGroup.position.set(rx, y0, rz);
+    const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 1), backRockMat);
+    stone.position.set(0, rs * 0.34, 0);
+    stone.rotation.set(0.2, rx, 0.1);
+    stone.scale.set(1.15, 0.75, 1.0);
+    rGroup.add(stone);
+    if (hasMoss) {
+      const moss = new THREE.Mesh(
+        new THREE.SphereGeometry(rs * 0.8, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        backMossMat,
+      );
+      moss.position.set(0, rs * 0.62, 0);
+      moss.scale.set(1.02, 0.38, 0.96);
+      rGroup.add(moss);
+    }
+    parentGroup.add(rGroup);
+    upperCircleColliders.push({ x: rx, z: rz, radius: rs * 0.8, jumpTopY: y0 + rs * 0.85 });
+    upperHarvestNodes?.push({
+      id: `upper_back_rock_${idx}`,
+      kind: 'rock',
+      x: rx,
+      y: y0,
+      z: rz,
+      radius: rs * 0.8,
+      plateau: 'upper',
+      applyShake: (wx, wz) => {
+        rGroup.rotation.x = wx;
+        rGroup.rotation.z = wz;
+      },
+    });
+  });
+
+  const backMushroomSpots: [number, number][] = [
+    [7.5, -40.2],
+    [12.9, -42.1],
+    [15.6, -42.4],
+    [21.4, -40.2],
+    [26.2, -36.5],
+    [28.2, -31.8],
+  ];
+  backMushroomSpots.forEach(([mx, mz], idx) => {
+    const mm = makeMatrix(mx, y0 + 0.02, mz, idx * 0.9, 1);
+    for (const [ox, oz, s] of [
+      [0, 0, 1.0],
+      [0.18, 0.14, 0.72],
+    ] as [number, number, number][]) {
+      batch.toon('#F7EFE0', new THREE.CylinderGeometry(0.045 * s, 0.06 * s, 0.18 * s, 7), mm, ox, 0.09 * s, oz);
+      batch.toon(idx % 2 === 0 ? '#E25852' : '#E89B4C', new THREE.SphereGeometry(0.14 * s, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), mm, ox, 0.17 * s, oz);
+      batch.toon('#FFF9EA', new THREE.SphereGeometry(0.03 * s, 5, 4), mm, ox + 0.05 * s, 0.24 * s, oz + 0.04 * s);
+    }
+  });
+
+  // Backside workshop crates & oak barrels behind Blueprint & Mayor wings
+  addOakBarrel(batch, null, 7.6, y0 + 0.02, -38.8, 0.95);
+  addOakBarrel(batch, null, 8.2, y0 + 0.02, -39.2, 0.85);
+  batch.toon('#B27844', new THREE.BoxGeometry(0.62, 0.5, 0.56), null, 20.0, y0 + 0.27, -39.8, 0, 0.4, 0);
+
+  // ---------------------------------------------------------------------------
+  // 6. 2 SITTABLE PLAZA BENCHES, STREET LAMPS, ROUND GARDEN URNS, JARS, CARTS, BIKES
   // ---------------------------------------------------------------------------
   const bench1SeatIds: number[] = [];
   const bench2SeatIds: number[] = [];
@@ -1714,43 +2437,46 @@ export function buildGenshinUpperTown(
     [18.8, -32.2, -2.4],
     [19.8, -22.6, 2.3],
     [14.0, -15.6, -1.6],
-    [5.8, -15.4, 0.8],
-    [7.2, -24.2, 0.2],
+    [10.4, -14.2, 0.6],
+    [6.8, -24.8, 0.2],
   ];
   for (const [lx, lz, lrot] of lampSpecs) {
     addStreetLamp(batch, upperCircleColliders, lx, y0 + 0.03, lz, lrot);
   }
 
-  const extraPlanters: [number, number, number, number, 'stone' | 'wood'][] = [
-    [12.0, -33.2, 1.4, 0, 'stone'],
-    [17.0, -33.2, 1.4, 0, 'stone'],
-    [20.8, -28.0, 1.15, -1.1, 'wood'],
-    [19.4, -21.0, 1.15, -0.9, 'stone'],
+  // Round carved stone flower urns flanking the plaza benches cleanly
+  const plazaUrnCoords: [number, number, number][] = [
+    [12.3, -31.8, 0.42],
+    [16.7, -31.8, 0.42],
+    [18.8, -28.9, 0.4],
+    [18.8, -24.7, 0.4],
   ];
-  extraPlanters.forEach(([fx, fz, w, rot, st], idx) => {
-    addFlowerBox(batch, null, fx, y0 + 0.03, fz, w, 0.48, 0.34, st, idx + 14, rot);
-    upperCircleColliders.push({ x: fx, z: fz, radius: w * 0.46 });
+  plazaUrnCoords.forEach(([fx, fz, rad], idx) => {
+    addRoundGardenUrnPlanter(batch, fx, y0 + 0.03, fz, rad, idx + 14);
+    upperCircleColliders.push({ x: fx, z: fz, radius: rad + 0.08, jumpTopY: y0 + 0.62 });
   });
 
+  // Water jars verified clear of every building plinth, wing, tower, bike & flower bed!
   const jarCoords: [number, number, string][] = [
-    [11.2, -36.6, '#A95638'],
-    [17.2, -36.6, '#4E8E96'],
-    [14.2, -16.6, '#B8623D'],
-    [23.8, -33.2, '#538FA1'],
-    [9.8, -35.4, '#A15135'],
+    [11.55, -35.85, '#A95638'],
+    [16.55, -36.05, '#4E8E96'],
+    [15.2, -16.4, '#B8623D'],
+    [21.8, -32.2, '#538FA1'],
+    [9.0, -34.0, '#A15135'],
   ];
   for (const [jx, jz, col] of jarCoords) {
     addWaterJar(batch, null, jx, y0 + 0.03, jz, col, 1.05);
-    upperCircleColliders.push({ x: jx, z: jz, radius: 0.32 });
+    upperCircleColliders.push({ x: jx, z: jz, radius: 0.32, jumpTopY: y0 + 0.58 });
   }
 
-  addHandcart(batch, upperCircleColliders, 15.2, y0 + 0.04, -15.6, -0.4, 'produce');
-  addHandcart(batch, upperCircleColliders, 20.8, y0 + 0.04, -23.6, -1.1, 'crates');
-  addHandcart(batch, upperCircleColliders, 8.2, y0 + 0.04, -31.0, 0.9, 'ore');
+  // Handcarts tucked neatly to the side (ZERO doorway obstruction!)
+  addHandcart(batch, upperCircleColliders, 15.0, y0 + 0.04, -14.5, -0.25, 'produce');
+  addHandcart(batch, upperCircleColliders, 22.6, y0 + 0.04, -22.2, -1.2, 'crates');
+  addHandcart(batch, upperCircleColliders, 5.8, y0 + 0.04, -29.8, 1.15, 'ore');
 
-  addBicycle(batch, upperCircleColliders, 7.6, y0 + 0.04, -16.6, 0.5, '#59B4A6');
+  addBicycle(batch, upperCircleColliders, 11.8, y0 + 0.04, -14.6, 0.35, '#59B4A6');
   addBicycle(batch, upperCircleColliders, 23.6, y0 + 0.04, -28.0, -1.2, '#E47A92');
-  addBicycle(batch, upperCircleColliders, 17.2, y0 + 0.04, -35.8, -0.5, '#64B5F6');
+  addBicycle(batch, upperCircleColliders, 10.4, y0 + 0.04, -33.6, 0.65, '#64B5F6');
 
   batch.flush(parentGroup);
 
@@ -1770,7 +2496,9 @@ export function buildGenshinUpperTown(
       groundZ: QUEST_BOARD_POS.z,
     },
     questBoardRayTargets: [questBoardHitBox],
-    update: (elapsed: number) => {
+    update: (elapsed: number, activeTownZone = true) => {
+      if (!activeTownZone) return;
+
       fountainCrystal.position.y = y0 + 2.7 + Math.sin(elapsed * 2.1) * 0.07;
       fountainCrystal.rotation.y = elapsed * 0.85;
 

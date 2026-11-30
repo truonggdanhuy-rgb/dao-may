@@ -3,6 +3,7 @@ import { createToonMaterial } from '../engine/materials';
 import {
   buildWoodenFenceChain,
   CircleCollider,
+  HarvestNodeHandle,
   mergeClean,
   populateCohesiveIslandFlora,
 } from './islandFloraProps';
@@ -334,9 +335,10 @@ export function getPicnicSeats(): PicnicSeatInfo[] {
 }
 
 export interface UpperTownResult {
-  update: (elapsed: number) => void;
+  update: (elapsed: number, playerY?: number) => void;
   upperCircleColliders: CircleCollider[];
   upperBoxColliders: BoxCollider[];
+  upperHarvestNodes: HarvestNodeHandle[];
   diningSeats: PicnicSeatInfo[];
   tableCenters: { id: number; x: number; z: number; seatIds: number[] }[];
   questBoardAnchor: QuestBoardAnchorInfo;
@@ -352,6 +354,7 @@ export function buildUpperTownAndLandmarks(
 ): UpperTownResult {
   const rand = seededRand(20261130);
   const upperCircleColliders: CircleCollider[] = [];
+  const upperHarvestNodes: HarvestNodeHandle[] = [];
   const upperBoxColliders: BoxCollider[] = [
     {
       minX: UPPER_BRIDGE_X - UPPER_BRIDGE_HALF_LEN + 0.12,
@@ -648,7 +651,7 @@ export function buildUpperTownAndLandmarks(
         const b = a + 1;
         const d = (i + 1) * uCols + c;
         const e = d + 1;
-        uIdx.push(a, b, e, a, e, d);
+        uIdx.push(a, d, e, a, e, b);
       }
     }
   }
@@ -690,6 +693,19 @@ export function buildUpperTownAndLandmarks(
   }
   parentGroup.add(springGroup);
   upperCircleColliders.push({ x: springX, z: -41.6, radius: 1.55 });
+  upperHarvestNodes.push({
+    id: 'upper_spring_rock',
+    kind: 'rock',
+    x: springX,
+    y: springY,
+    z: -41.4,
+    radius: 1.55,
+    plateau: 'upper',
+    applyShake: (wx, wz) => {
+      springGroup.rotation.x = wx * 0.75;
+      springGroup.rotation.z = wz * 0.75;
+    },
+  });
 
   // CUTE ARCHED WOODEN BRIDGE ON UPPER PLATEAU ("Cầu Gỗ Xinh Xắn")
   const uBridgeGroup = new THREE.Group();
@@ -830,7 +846,7 @@ export function buildUpperTownAndLandmarks(
         const b = a + 1;
         const d = (r + 1) * wfCols + c;
         const e = d + 1;
-        wfIdx.push(a, b, e, a, e, d);
+        wfIdx.push(a, d, e, a, e, b);
       }
     }
   }
@@ -866,24 +882,40 @@ export function buildUpperTownAndLandmarks(
   const wfRockMat = createToonMaterial('#82888E');
   const wfMossMat = createToonMaterial('#62AD50');
   // Upper waterfall lip framing boulders (seal left/right spillway corners cleanly)
-  for (const [lx, ls] of [
+  ([
     [-3.32, 0.66],
     [-0.68, 0.62],
-  ] as [number, number][]) {
+  ] as [number, number][]).forEach(([lx, ls], idx) => {
     const lz = uLipZ - 0.28;
     const ly = getUpperTerrainHeightRaw(lx, lz);
+    const lGroup = new THREE.Group();
+    lGroup.position.set(lx, ly, lz);
     const lRock = new THREE.Mesh(new THREE.DodecahedronGeometry(ls, 1), wfRockMat);
     lRock.scale.set(1.12, 0.72, 1.05);
-    lRock.position.set(lx, ly + ls * 0.28, lz);
+    lRock.position.set(0, ls * 0.28, 0);
     const lMoss = new THREE.Mesh(
       new THREE.SphereGeometry(ls * 0.82, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.5),
       wfMossMat,
     );
     lMoss.scale.set(1.02, 0.36, 0.96);
-    lMoss.position.set(lx, ly + ls * 0.56, lz);
-    parentGroup.add(lRock, lMoss);
+    lMoss.position.set(0, ls * 0.56, 0);
+    lGroup.add(lRock, lMoss);
+    parentGroup.add(lGroup);
     upperCircleColliders.push({ x: lx, z: lz, radius: ls * 0.85 });
-  }
+    upperHarvestNodes.push({
+      id: `upper_wf_rock_${idx}`,
+      kind: 'rock',
+      x: lx,
+      y: ly,
+      z: lz,
+      radius: ls * 0.85,
+      plateau: 'upper',
+      applyShake: (wx, wz) => {
+        lGroup.rotation.x = wx;
+        lGroup.rotation.z = wz;
+      },
+    });
+  });
 
   const plungeZ = getSouthCliffFaceZ(-2.0, lowerWaterY) + 0.48;
   const splashGroup = new THREE.Group();
@@ -902,23 +934,39 @@ export function buildUpperTownAndLandmarks(
   }
   parentGroup.add(splashGroup);
 
-  for (const [rx, rz, rs] of [
+  ([
     [-3.45, plungeZ - 0.12, 0.82],
     [-0.5, plungeZ - 0.16, 0.74],
-  ] as [number, number, number][]) {
+  ] as [number, number, number][]).forEach(([rx, rz, rs], idx) => {
     const gy = lowerTerrainHeight(rx, rz);
+    const pGroup = new THREE.Group();
+    pGroup.position.set(rx, gy, rz);
     const rMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 1), wfRockMat);
     rMesh.scale.set(1.1, 0.75, 1.0);
-    rMesh.position.set(rx, gy + rs * 0.3, rz);
+    rMesh.position.set(0, rs * 0.3, 0);
     const mCap = new THREE.Mesh(
       new THREE.SphereGeometry(rs * 0.8, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.5),
       wfMossMat,
     );
     mCap.scale.set(1.0, 0.35, 0.95);
-    mCap.position.set(rx, gy + rs * 0.62, rz);
-    parentGroup.add(rMesh, mCap);
+    mCap.position.set(0, rs * 0.62, 0);
+    pGroup.add(rMesh, mCap);
+    parentGroup.add(pGroup);
     lowerCircleColliders.push({ x: rx, z: rz, radius: rs * 0.85 });
-  }
+    upperHarvestNodes.push({
+      id: `lower_wf_rock_${idx}`,
+      kind: 'rock',
+      x: rx,
+      y: gy,
+      z: rz,
+      radius: rs * 0.85,
+      plateau: 'lower',
+      applyShake: (wx, wz) => {
+        pGroup.rotation.x = wx;
+        pGroup.rotation.z = wz;
+      },
+    });
+  });
 
   // Upper stream instream boulders + water-hitting-rock foam & wakes
   const upperStreamRockCoords: [number, number, number][] = [
@@ -941,6 +989,9 @@ export function buildUpperTownAndLandmarks(
     getUpperTerrainHeightRaw,
     (_x, z) => getStreamSurfaceY(Math.min(z, -11.4)),
     upperCircleColliders,
+    upperHarvestNodes,
+    'upper',
+    'upper_stream',
   );
 
   // ---------------------------------------------------------------------------
@@ -1358,6 +1409,19 @@ export function buildUpperTownAndLandmarks(
 
   parentGroup.add(sakuraGroup);
   upperCircleColliders.push({ x: sakuraX, z: sakuraZ, radius: 0.85 });
+  upperHarvestNodes.push({
+    id: 'upper_sakura_tree',
+    kind: 'tree',
+    x: sakuraX,
+    y: sakuraY,
+    z: sakuraZ,
+    radius: 0.85,
+    plateau: 'upper',
+    applyShake: (wx, wz) => {
+      sakuraGroup.rotation.x = wx * 0.65;
+      sakuraGroup.rotation.z = wz * 0.65;
+    },
+  });
 
   // COZY 4-SEAT PICNIC BLANKET & SMALL FOOD TABLE ("Thảm picnic 4 chỗ & bàn nhỏ")
   const picnicY = getUpperTerrainHeightRaw(PICNIC_X, PICNIC_Z);
@@ -1506,7 +1570,12 @@ export function buildUpperTownAndLandmarks(
   }
 
   parentGroup.add(picnicGroup);
-  upperCircleColliders.push({ x: PICNIC_X, z: PICNIC_Z, radius: 0.56 });
+  upperCircleColliders.push({
+    x: PICNIC_X,
+    z: PICNIC_Z,
+    radius: 0.56,
+    jumpTopY: picnicY + 0.42,
+  });
 
   // Fallen pink petals & gently drifting petals around Sakura Hilltop
   const fallenPetalCount = 48;
@@ -1568,6 +1637,7 @@ export function buildUpperTownAndLandmarks(
     parentGroup,
     UPPER_PLATEAU_Y,
     upperCircleColliders,
+    upperHarvestNodes,
   );
 
   // ---------------------------------------------------------------------------
@@ -1671,6 +1741,9 @@ export function buildUpperTownAndLandmarks(
     flowers: uFlowers,
     grassTufts: uGrassTufts,
     seededRandFn: rand,
+    harvestNodes: upperHarvestNodes,
+    plateau: 'upper',
+    idPrefix: 'upper',
     skipMushroom: (mx, mz) =>
       getUpperStreamDistance(mx, mz) < 2.0 ||
       Math.hypot(mx - PICNIC_X, mz - PICNIC_Z) < 2.4,
@@ -1800,6 +1873,10 @@ export function buildUpperTownAndLandmarks(
     [2, 0.55, 1],
     [3, 0.55, -1],
   ];
+  const lanternPoleGeo = new THREE.CylinderGeometry(0.06, 0.08, 1.35, 8);
+  const lanternArmGeo = new THREE.BoxGeometry(0.36, 0.07, 0.07);
+  const lanternBulbGeo = new THREE.CylinderGeometry(0.11, 0.09, 0.22, 8);
+  const lanternHoodGeo = new THREE.ConeGeometry(0.16, 0.12, 8);
   for (const [segIdx, t, side] of trailLanternSpecs) {
     const [ax, az] = HILL_TRAIL[segIdx];
     const [bx, bz] = HILL_TRAIL[segIdx + 1];
@@ -1818,25 +1895,13 @@ export function buildUpperTownAndLandmarks(
     lGroup.position.set(lx, gy, lz);
     // Point lantern arm (+X local) strictly inward toward trail center
     lGroup.rotation.y = Math.atan2(-(trailZ - lz), trailX - lx);
-    const pole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.08, 1.35, 8),
-      uBridgeRailMat,
-    );
+    const pole = new THREE.Mesh(lanternPoleGeo, uBridgeRailMat);
     pole.position.y = 0.67;
-    const arm = new THREE.Mesh(
-      new THREE.BoxGeometry(0.36, 0.07, 0.07),
-      uBridgeRailMat,
-    );
+    const arm = new THREE.Mesh(lanternArmGeo, uBridgeRailMat);
     arm.position.set(0.14, 1.28, 0);
-    const lamp = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.09, 0.22, 8),
-      uLanternMat,
-    );
+    const lamp = new THREE.Mesh(lanternBulbGeo, uLanternMat);
     lamp.position.set(0.27, 1.12, 0);
-    const hood = new THREE.Mesh(
-      new THREE.ConeGeometry(0.16, 0.12, 8),
-      grottoStoneMat,
-    );
+    const hood = new THREE.Mesh(lanternHoodGeo, grottoStoneMat);
     hood.position.set(0.27, 1.25, 0);
     lGroup.add(pole, arm, lamp, hood);
     parentGroup.add(lGroup);
@@ -1858,9 +1923,16 @@ export function buildUpperTownAndLandmarks(
     getUpperTerrainHeightRaw,
     upperCircleColliders,
   );
+  // Split South-East rim fence cleanly around Grocery cottage & trellis (18.4, -15.4)
   buildWoodenFenceChain(
     parentGroup,
-    makeRimPoints([2.9, 5.2, 7.8, 10.6, 13.4, 16.2, 19.0, 21.8, 24.6], true),
+    makeRimPoints([2.9, 5.2, 7.8, 10.6, 13.4, 15.0], true),
+    getUpperTerrainHeightRaw,
+    upperCircleColliders,
+  );
+  buildWoodenFenceChain(
+    parentGroup,
+    makeRimPoints([22.2, 24.6, 26.8], true),
     getUpperTerrainHeightRaw,
     upperCircleColliders,
   );
@@ -1900,59 +1972,72 @@ export function buildUpperTownAndLandmarks(
   return {
     upperCircleColliders,
     upperBoxColliders,
+    upperHarvestNodes,
     diningSeats: townPlaza.diningSeats,
     tableCenters: townPlaza.tableCenters,
     questBoardAnchor: townPlaza.questBoardAnchor,
     questBoardRayTargets: townPlaza.questBoardRayTargets,
-    update: (elapsed: number) => {
-      townPlaza.update(elapsed);
-      keystone.position.y = 3.06 + Math.sin(elapsed * 2.2) * 0.07;
-      keystone.rotation.y = elapsed * 0.9;
-      vortexRingOuter.rotation.z = elapsed * 0.55;
-      vortexRingInner.rotation.z = -elapsed * 0.85;
-      const coreScale = 1 + Math.sin(elapsed * 2.6) * 0.04;
-      vortexCore.scale.set(0.92 * coreScale, 1.25 * coreScale, 1);
+    update: (elapsed: number, playerY = 0) => {
+      const onTown = playerY >= 5.5;
+      const onLower = playerY < 8.5;
+      const nearHill = playerY >= 10.5;
+      const nearWaterfall = playerY >= 2.0;
 
-      for (let i = 0; i < portalShards.length; i++) {
-        const a = elapsed * 0.85 + (i / portalShards.length) * Math.PI * 2;
-        portalShards[i].position.set(
-          Math.cos(a) * 0.94,
-          1.56 + Math.sin(a) * 1.18,
-          Math.sin(elapsed * 1.6 + i) * 0.14,
-        );
-        portalShards[i].rotation.y = elapsed * 1.5 + i;
+      townPlaza.update(elapsed, onTown && playerY < 16.5);
+
+      if (onLower) {
+        keystone.position.y = 3.06 + Math.sin(elapsed * 2.2) * 0.07;
+        keystone.rotation.y = elapsed * 0.9;
+        vortexRingOuter.rotation.z = elapsed * 0.55;
+        vortexRingInner.rotation.z = -elapsed * 0.85;
+        const coreScale = 1 + Math.sin(elapsed * 2.6) * 0.04;
+        vortexCore.scale.set(0.92 * coreScale, 1.25 * coreScale, 1);
+
+        for (let i = 0; i < portalShards.length; i++) {
+          const a = elapsed * 0.85 + (i / portalShards.length) * Math.PI * 2;
+          portalShards[i].position.set(
+            Math.cos(a) * 0.94,
+            1.56 + Math.sin(a) * 1.18,
+            Math.sin(elapsed * 1.6 + i) * 0.14,
+          );
+          portalShards[i].rotation.y = elapsed * 1.5 + i;
+        }
       }
 
-      for (let i = 0; i < crestPuffs.length; i++) {
-        const cs = 0.9 + Math.sin(elapsed * 4.2 + i * 1.1) * 0.14;
-        crestPuffs[i].scale.set(1.25 * cs, 0.48 * cs, 0.95 * cs);
+      if (nearWaterfall) {
+        for (let i = 0; i < crestPuffs.length; i++) {
+          const cs = 0.9 + Math.sin(elapsed * 4.2 + i * 1.1) * 0.14;
+          crestPuffs[i].scale.set(1.25 * cs, 0.48 * cs, 0.95 * cs);
+        }
+
+        for (let i = 0; i < splashPuffs.length; i++) {
+          const s = 0.88 + Math.sin(elapsed * 4.5 + i * 1.2) * 0.22;
+          splashPuffs[i].scale.set(1.25 * s, 0.65 * s, 1.1 * s);
+        }
+
+        upperRockWakes.update(elapsed);
       }
 
-      for (let i = 0; i < splashPuffs.length; i++) {
-        const s = 0.88 + Math.sin(elapsed * 4.5 + i * 1.2) * 0.22;
-        splashPuffs[i].scale.set(1.25 * s, 0.65 * s, 1.1 * s);
+      if (nearHill) {
+        for (let i = 0; i < driftCount; i++) {
+          const [bx, by, bz, ph] = driftBase[i];
+          const fallCycle = ((elapsed * 0.42 + ph) % 3.2) / 3.2;
+          dTmp.position.set(
+            bx + Math.sin(elapsed * 1.1 + ph) * 0.65,
+            by - fallCycle * 2.8,
+            bz + Math.cos(elapsed * 0.9 + ph) * 0.55,
+          );
+          dTmp.rotation.set(
+            elapsed * 1.4 + ph,
+            elapsed * 1.1 + ph,
+            Math.sin(elapsed * 2 + ph) * 0.4,
+          );
+          dTmp.scale.setScalar(0.9);
+          dTmp.updateMatrix();
+          driftInst.setMatrixAt(i, dTmp.matrix);
+        }
+        driftInst.instanceMatrix.needsUpdate = true;
       }
-
-      upperRockWakes.update(elapsed);
-
-      for (let i = 0; i < driftCount; i++) {
-        const [bx, by, bz, ph] = driftBase[i];
-        const fallCycle = ((elapsed * 0.42 + ph) % 3.2) / 3.2;
-        dTmp.position.set(
-          bx + Math.sin(elapsed * 1.1 + ph) * 0.65,
-          by - fallCycle * 2.8,
-          bz + Math.cos(elapsed * 0.9 + ph) * 0.55,
-        );
-        dTmp.rotation.set(
-          elapsed * 1.4 + ph,
-          elapsed * 1.1 + ph,
-          Math.sin(elapsed * 2 + ph) * 0.4,
-        );
-        dTmp.scale.setScalar(0.9);
-        dTmp.updateMatrix();
-        driftInst.setMatrixAt(i, dTmp.matrix);
-      }
-      driftInst.instanceMatrix.needsUpdate = true;
     },
   };
 }

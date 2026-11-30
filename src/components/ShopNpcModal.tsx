@@ -3,13 +3,14 @@ import {
   Check,
   Coins,
   Egg,
+  Feather,
   Gift,
   Hammer,
   Heart,
+  Lock,
   PawPrint,
   ScrollText,
   Shirt,
-  ShoppingBag,
   Sparkles,
   Utensils,
   X,
@@ -28,13 +29,17 @@ import {
   BLUEPRINT_CATALOG,
   EGG_CATALOG,
   GROCERY_CATALOG,
+  MAX_TOOL_STACK,
   PET_CATALOG,
   RESTAURANT_MENU,
+  TOOL_CATALOG,
   TOWN_NPC_SPECS,
   TownBuildingId,
   TownPlayerState,
   getItemDisplayName,
 } from '../types/townSystem';
+import { Item3DIcon } from './Item3DIcon';
+import { playCraftSound } from '../utils/soundEffects';
 
 interface ShopNpcModalProps {
   buildingId: TownBuildingId;
@@ -145,8 +150,8 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
         </header>
 
         {/* NPC Dialogue Box */}
-        <div className="border-b border-[#EFE6D6] bg-[#F7EFE2] px-4 py-2.5">
-          <p className="text-xs font-medium leading-relaxed text-[#3B3128]">
+        <div className="border-b border-[#EFE6D6] bg-[#F7EFE2] px-4 py-2">
+          <p className="text-[11.5px] font-medium leading-snug text-[#3B3128]">
             “{feedback}”
           </p>
         </div>
@@ -378,62 +383,179 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
             </div>
           )}
 
-          {/* 3. XƯỞNG RÈN */}
+          {/* 3. XƯỞNG RÈN (Ultra-compact visual grid — zero excess whitespace or long scroll) */}
           {buildingId === 'blacksmith' && (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {BLACKSMITH_CATALOG.map((item) => {
-                const isTool = item.kind === 'tool';
-                const ownedTool = isTool && townState.ownedTools.includes(item.id);
-                const qty = townState.inventory[item.id] ?? 0;
-                return (
-                  <div
-                    key={item.id}
-                    className="flex flex-col justify-between rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2.5"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#2D2620]">
-                          <Hammer className="h-3.5 w-3.5 text-[#A14635]" />
-                          {item.name}
-                        </span>
-                        {!isTool && qty > 0 && (
-                          <span className="text-[10px] font-bold text-[#6B5D50]">Có: {qty}</span>
-                        )}
-                      </div>
-                      <p className="mt-1 text-[10.5px] text-[#6B5D50]">{item.desc}</p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={ownedTool}
-                      onClick={() =>
-                        spendCoin(
-                          1,
-                          (prev) =>
-                            isTool
-                              ? { ...prev, ownedTools: [...prev.ownedTools, item.id] }
-                              : {
-                                  ...prev,
-                                  inventory: {
-                                    ...prev.inventory,
-                                    [item.id]: (prev.inventory[item.id] ?? 0) + 1,
+            <div className="space-y-2.5">
+              {/* Tool Crafting Section */}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2">
+                  <p className="flex items-center gap-1 text-[11px] font-extrabold text-[#2D2620]">
+                    <Hammer className="h-3.5 w-3.5 text-[#A14635]" />
+                    Rèn Công Cụ
+                  </p>
+                  <span className="flex items-center gap-1 rounded-md bg-[#F3ECE0] px-2 py-0.5 text-[9.5px] font-bold text-[#8C7B6B]">
+                    <Lock className="h-2.5 w-2.5" />
+                    Câu cá & Vợt: Sau
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  {TOOL_CATALOG.map((tool) => {
+                    const stack = townState.toolStacks[tool.id];
+                    const ownedCount = stack?.count ?? 0;
+                    const isFull = ownedCount >= MAX_TOOL_STACK;
+                    const hasAllMats = tool.recipe.every(
+                      (req) => (townState.inventory[req.itemId] ?? 0) >= req.qty,
+                    );
+
+                    return (
+                      <div
+                        key={tool.id}
+                        className="flex flex-col justify-between gap-1.5 rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2"
+                      >
+                        <div className="flex items-center gap-2">
+                          <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E2D6C3] bg-[#FFFDF7]">
+                            <Item3DIcon itemId={tool.id} className="h-8 w-8" />
+                            {ownedCount > 0 && (
+                              <span className="absolute -bottom-1 -right-1 rounded bg-[#2D2620] px-1 text-[9px] font-extrabold text-white">
+                                x{ownedCount}
+                              </span>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <p className="truncate text-[11.5px] font-extrabold text-[#2D2620]">
+                                {tool.name}
+                              </p>
+                              <span className="shrink-0 rounded bg-[#EDE2CF] px-1 py-0.5 text-[9px] font-bold text-[#6B5D50]">
+                                Bền {tool.maxDurability}
+                              </span>
+                            </div>
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {tool.recipe.map((req) => {
+                                const have = townState.inventory[req.itemId] ?? 0;
+                                const ok = have >= req.qty;
+                                return (
+                                  <span
+                                    key={req.itemId}
+                                    className={`rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
+                                      ok
+                                        ? 'bg-[#E5F4EC] text-[#1E6B43]'
+                                        : 'bg-[#FDE8E8] text-[#B91C1C]'
+                                    }`}
+                                  >
+                                    {getItemDisplayName(req.itemId).split(' ')[0]} {have}/{req.qty}
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={!hasAllMats || isFull}
+                          onClick={() => {
+                            if (!hasAllMats || isFull) return;
+                            onUpdateTownState((prev) => {
+                              const nextInv = { ...prev.inventory };
+                              for (const req of tool.recipe) {
+                                nextInv[req.itemId] = Math.max(
+                                  0,
+                                  (nextInv[req.itemId] ?? 0) - req.qty,
+                                );
+                              }
+                              const curStack = prev.toolStacks[tool.id];
+                              const nextCount = Math.min(
+                                MAX_TOOL_STACK,
+                                (curStack?.count ?? 0) + 1,
+                              );
+                              return {
+                                ...prev,
+                                inventory: nextInv,
+                                toolStacks: {
+                                  ...prev.toolStacks,
+                                  [tool.id]: {
+                                    count: nextCount,
+                                    currentDurability:
+                                      curStack && curStack.count > 0
+                                        ? curStack.currentDurability
+                                        : tool.maxDurability,
                                   },
                                 },
-                          isTool
-                            ? `Đã rèn xong ${item.name}! Công cụ đã vào túi đồ của bạn.`
-                            : `Đã nhận 1 ${item.name} nóng hổi từ lò rèn!`,
-                        )
-                      }
-                      className={`mt-2 w-full rounded-xl py-1.5 text-[11px] font-extrabold ${
-                        ownedTool
-                          ? 'bg-[#E5DAC7] text-[#8C7B6B]'
-                          : 'bg-[#A14635] text-white active:scale-95'
-                      }`}
-                    >
-                      {ownedTool ? 'Đã sở hữu' : 'Mua / Rèn • 1 Xu'}
-                    </button>
-                  </div>
-                );
-              })}
+                                equippedToolId: prev.equippedToolId ?? tool.id,
+                              };
+                            });
+                            playCraftSound();
+                            onWaveNpc('blacksmith');
+                            setFeedback(
+                              `Keng keng! Bruno đã rèn xong ${tool.name} (độ bền ${tool.maxDurability}) cho bạn!`,
+                            );
+                          }}
+                          className={`w-full rounded-xl py-1 text-[10.5px] font-extrabold transition-transform ${
+                            isFull
+                              ? 'bg-[#E5DAC7] text-[#8C7B6B]'
+                              : hasAllMats
+                                ? 'bg-[#A14635] text-white active:scale-95'
+                                : 'bg-[#E5DAC7] text-[#8C7B6B]'
+                          }`}
+                        >
+                          {isFull ? 'Đầy (x99)' : hasAllMats ? 'Rèn ngay' : 'Thiếu đồ'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Compact 3-Column Forged Raw Materials */}
+              <div>
+                <p className="mb-1 text-[10.5px] font-bold text-[#5A4E43]">
+                  Nguyên liệu lò rèn (1 Xu Mây)
+                </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {BLACKSMITH_CATALOG.map((item) => {
+                    const qty = townState.inventory[item.id] ?? 0;
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex flex-col items-center justify-between rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-1.5 text-center"
+                      >
+                        <div className="relative flex h-9 w-9 items-center justify-center rounded-lg bg-[#FFFDF7]">
+                          <Item3DIcon itemId={item.id} className="h-8 w-8" />
+                          {qty > 0 && (
+                            <span className="absolute -bottom-1 -right-1 rounded bg-[#2D2620] px-1 text-[9px] font-extrabold text-white">
+                              x{qty}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 truncate max-w-full text-[10px] font-extrabold text-[#2D2620]">
+                          {item.name}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            spendCoin(
+                              1,
+                              (prev) => ({
+                                ...prev,
+                                inventory: {
+                                  ...prev.inventory,
+                                  [item.id]: (prev.inventory[item.id] ?? 0) + 1,
+                                },
+                              }),
+                              `Đã nhận 1 ${item.name} nóng hổi từ lò rèn!`,
+                            )
+                          }
+                          className="mt-1 w-full rounded-lg bg-[#7C4B3B] py-1 text-[10px] font-extrabold text-white active:scale-95"
+                        >
+                          Mua • 1 Xu
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
 
@@ -542,19 +664,21 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                         key={item.id}
                         className="flex flex-col justify-between rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2.5"
                       >
-                        <div>
-                          <div className="flex items-center justify-between">
-                            <span className="flex items-center gap-1.5 text-xs font-extrabold text-[#2D2620]">
-                              <ShoppingBag className="h-3.5 w-3.5 text-[#D67A38]" />
-                              {item.name}
-                            </span>
+                        <div className="flex items-center gap-2">
+                          <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FFFDF7]">
+                            <Item3DIcon itemId={item.id} className="h-9 w-9" />
                             {owned > 0 && (
-                              <span className="text-[10px] font-bold text-[#6B5D50]">
-                                Có: {owned}
+                              <span className="absolute -bottom-1 -right-1 rounded-md bg-[#2D2620] px-1 text-[9.5px] font-extrabold text-white">
+                                x{owned}
                               </span>
                             )}
                           </div>
-                          <p className="mt-1 text-[10.5px] text-[#6B5D50]">{item.desc}</p>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-extrabold text-[#2D2620]">
+                              {item.name}
+                            </p>
+                            <p className="line-clamp-2 text-[10px] text-[#6B5D50]">{item.desc}</p>
+                          </div>
                         </div>
                         <button
                           type="button"
@@ -589,15 +713,20 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                     inventoryEntries.map(([itemId, qty]) => (
                       <div
                         key={itemId}
-                        className="flex items-center justify-between rounded-xl border border-[#E6DAC6] bg-[#FAF4E8] px-3 py-2"
+                        className="flex items-center justify-between rounded-xl border border-[#E6DAC6] bg-[#FAF4E8] px-2.5 py-2"
                       >
-                        <div>
-                          <p className="text-xs font-extrabold text-[#2D2620]">
-                            {getItemDisplayName(itemId)}
-                          </p>
-                          <p className="text-[10px] font-semibold text-[#6B5D50]">
-                            Đang có: {qty}
-                          </p>
+                        <div className="flex items-center gap-2">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#FFFDF7]">
+                            <Item3DIcon itemId={itemId} className="h-8 w-8" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-extrabold text-[#2D2620]">
+                              {getItemDisplayName(itemId)}
+                            </p>
+                            <p className="text-[10px] font-semibold text-[#6B5D50]">
+                              Đang có: x{qty}
+                            </p>
+                          </div>
                         </div>
                         <button
                           type="button"
@@ -840,90 +969,142 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
             </div>
           )}
 
-          {/* 8. CỬA HÀNG THÚ CƯNG */}
+          {/* 8. CỬA HÀNG THÚ CƯNG (Compact Multi-Column Grid — Scalable for 100+ Pets) */}
           {buildingId === 'pets' && (
             <div className="space-y-2">
-              {PET_CATALOG.map((pet) => {
-                const adopted = townState.adoptedPets.includes(pet.id);
-                const active = townState.activePetId === pet.id;
-                return (
-                  <div
-                    key={pet.id}
-                    className="flex items-center justify-between gap-2 rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2.5"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white shadow-sm"
-                        style={{ backgroundColor: pet.color }}
-                      >
-                        <PawPrint className="h-4 w-4" />
-                      </span>
-                      <div>
-                        <p className="text-xs font-extrabold text-[#2D2620]">
-                          {pet.name} • {pet.speciesLabel}
-                        </p>
-                        <p className="text-[10.5px] text-[#6B5D50]">{pet.trait}</p>
-                      </div>
-                    </div>
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#EFE5D4] p-1">
+                <button
+                  type="button"
+                  onClick={() => setSubTab('tab1')}
+                  className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition-colors ${
+                    subTab === 'tab1'
+                      ? 'bg-[#FFFDF7] text-[#2D2620] shadow-xs'
+                      : 'text-[#6B5D50] hover:text-[#2D2620]'
+                  }`}
+                >
+                  <PawPrint className="h-3 w-3 text-[#EC4899]" />
+                  <span>Pet thường</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubTab('tab2')}
+                  className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition-colors ${
+                    subTab === 'tab2'
+                      ? 'bg-[#FFFDF7] text-[#2D2620] shadow-xs'
+                      : 'text-[#6B5D50] hover:text-[#2D2620]'
+                  }`}
+                >
+                  <Feather className="h-3 w-3 text-[#38BDF8]" />
+                  <span>Pet bay</span>
+                </button>
+              </div>
 
-                    {!adopted ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          spendCoin(
-                            1,
-                            (prev) => ({
-                              ...prev,
-                              adoptedPets: [...prev.adoptedPets, pet.id],
-                              activePetId: pet.id,
-                            }),
-                            `Hoan hô! Bé ${pet.name} (${pet.speciesLabel}) đã trở thành bạn đồng hành của bạn!`,
-                          )
-                        }
-                        className="shrink-0 rounded-xl bg-[#56B48F] px-2.5 py-1.5 text-[11px] font-extrabold text-white active:scale-95"
+              {subTab === 'tab1' ? (
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                  {PET_CATALOG.filter((p) => p.category === 'ground').map((pet) => {
+                    const adopted = townState.adoptedPets.includes(pet.id);
+                    const active = townState.activePetId === pet.id;
+                    return (
+                      <div
+                        key={pet.id}
+                        className={`relative flex flex-col items-center justify-between rounded-2xl border p-2 text-center ${
+                          active
+                            ? 'border-[#56B48F] bg-[#E8F6EE]'
+                            : 'border-[#E6DAC6] bg-[#FAF4E8]'
+                        }`}
                       >
-                        Nhận nuôi • 1 Xu
-                      </button>
-                    ) : (
-                      <div className="flex shrink-0 items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onAdjustStats(0, 5);
-                            onWaveNpc('pets');
-                            setFeedback(`Bé ${pet.name} vẫy đuôi thích thú! (+5% Vui vẻ)`);
-                          }}
-                          className="flex items-center gap-1 rounded-xl bg-[#EC4899] px-2 py-1.5 text-[10.5px] font-extrabold text-white active:scale-95"
-                        >
-                          <Heart className="h-3 w-3" />
-                          Vuốt ve
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onUpdateTownState((prev) => ({
-                              ...prev,
-                              activePetId: active ? null : pet.id,
-                            }));
-                            setFeedback(
+                        {adopted && (
+                          <button
+                            type="button"
+                            title="Vuốt ve (+5% Vui vẻ)"
+                            aria-label={`Vuốt ve ${pet.name}`}
+                            onClick={() => {
+                              onAdjustStats(0, 5);
+                              onWaveNpc('pets');
+                              setFeedback(`Bé ${pet.name} vẫy đuôi thích thú! (+5% Vui vẻ)`);
+                            }}
+                            className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#FCE7F3] text-[#EC4899] active:scale-90"
+                          >
+                            <Heart className="h-2.5 w-2.5 fill-current" />
+                          </button>
+                        )}
+
+                        <div className="mt-0.5 flex h-11 w-11 items-center justify-center rounded-xl border border-[#E5DAC7] bg-[#FFFDF7]">
+                          <svg viewBox="0 0 36 36" className="h-9 w-9">
+                            <circle cx="9.5" cy="11" r="6" fill={pet.color} stroke="#D5C8B5" strokeWidth="1" />
+                            <circle cx="26.5" cy="11" r="6" fill={pet.color} stroke="#D5C8B5" strokeWidth="1" />
+                            <circle cx="9.8" cy="11.2" r="3.4" fill="#F9B4CA" />
+                            <circle cx="26.2" cy="11.2" r="3.4" fill="#F9B4CA" />
+                            <ellipse cx="18" cy="21" rx="9.2" ry="7.8" fill={pet.color} stroke="#D5C8B5" strokeWidth="1" />
+                            <circle cx="14.5" cy="19.5" r="1.4" fill="#1F1613" />
+                            <circle cx="21.5" cy="19.5" r="1.4" fill="#1F1613" />
+                            <ellipse cx="18" cy="22.8" rx="1.8" ry="1.3" fill="#F4729B" />
+                          </svg>
+                        </div>
+
+                        <p className="mt-1 line-clamp-1 w-full text-[10.5px] font-extrabold text-[#2D2620]">
+                          {pet.name}
+                        </p>
+                        <p className="line-clamp-1 w-full text-[9px] font-medium text-[#7A6A5B]">
+                          {pet.speciesLabel}
+                        </p>
+
+                        {!adopted ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              spendCoin(
+                                1,
+                                (prev) => ({
+                                  ...prev,
+                                  adoptedPets: [...prev.adoptedPets, pet.id],
+                                  activePetId: pet.id,
+                                }),
+                                `Hoan hô! Bé ${pet.name} (${pet.speciesLabel}) đã trở thành bạn đồng hành của bạn!`,
+                              )
+                            }
+                            className="mt-1.5 w-full rounded-xl bg-[#56B48F] py-1 text-[10px] font-extrabold text-white active:scale-95"
+                          >
+                            1 Xu
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateTownState((prev) => ({
+                                ...prev,
+                                activePetId: active ? null : pet.id,
+                              }));
+                              setFeedback(
+                                active
+                                  ? `Bé ${pet.name} đang nghỉ ngơi tại cửa hàng.`
+                                  : `Đã chọn ${pet.name} làm thú cưng đồng hành!`,
+                              );
+                            }}
+                            className={`mt-1.5 w-full rounded-xl py-1 text-[10px] font-extrabold active:scale-95 ${
                               active
-                                ? `Bé ${pet.name} đang nghỉ ngơi tại cửa hàng.`
-                                : `Đã chọn ${pet.name} làm thú cưng đồng hành!`,
-                            );
-                          }}
-                          className={`rounded-xl px-2 py-1.5 text-[10.5px] font-extrabold ${
-                            active
-                              ? 'bg-[#2D2620] text-white'
-                              : 'border border-[#56B48F] bg-white text-[#2F7D5E]'
-                          }`}
-                        >
-                          {active ? 'Đang chọn' : 'Chọn'}
-                        </button>
+                                ? 'bg-[#2D2620] text-white'
+                                : 'border border-[#56B48F] bg-white text-[#2F7D5E]'
+                            }`}
+                          >
+                            {active ? 'Đang chọn' : 'Chọn'}
+                          </button>
+                        )}
                       </div>
-                    )}
-                  </div>
-                );
-              })}
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center rounded-2xl border border-dashed border-[#CBE2EC] bg-[#F2FAFD] px-3 py-6 text-center">
+                  <Feather className="mb-1.5 h-6 w-6 text-[#38BDF8]" />
+                  <p className="text-[11px] font-extrabold text-[#23546B]">
+                    Pet bay sắp ra mắt
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-[#5B7A8C]">
+                    Các loài thú cưng bay sẽ được cập nhật ở phiên bản tới!
+                  </p>
+                </div>
+              )}
             </div>
           )}
 

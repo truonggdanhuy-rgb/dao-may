@@ -6,6 +6,22 @@ export interface CircleCollider {
   x: number;
   z: number;
   radius: number;
+  /** World-space top Y of a low obstacle that a jumping player can vault over */
+  jumpTopY?: number;
+}
+
+export interface HarvestNodeInfo {
+  id: string;
+  kind: 'tree' | 'rock';
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  plateau: 'lower' | 'upper';
+}
+
+export interface HarvestNodeHandle extends HarvestNodeInfo {
+  applyShake: (wobbleX: number, wobbleZ: number) => void;
 }
 
 export function prepForMerge(geo: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -49,6 +65,7 @@ export function createStratifiedRockGeometry(
 
 /**
  * Shared Fence Chain builder (neat posts + golden sphere caps + twin horizontal rails + colliders)
+ * Batched into 3 InstancedMeshes per chain for minimal draw calls.
  */
 export function buildWoodenFenceChain(
   group: THREE.Group,
@@ -58,66 +75,101 @@ export function buildWoodenFenceChain(
   fenceWoodMat = createToonMaterial('#C58B52'),
   postCapMat = createToonMaterial('#EAD09B'),
 ) {
+  if (points.length === 0) return;
+
+  const postCount = points.length;
+  const railSpanCount = Math.max(0, points.length - 1);
+
+  const postGeo = new THREE.CylinderGeometry(0.085, 0.095, 0.76, 8);
+  const capGeo = new THREE.SphereGeometry(0.095, 8, 6);
+  const postInst = new THREE.InstancedMesh(postGeo, fenceWoodMat, postCount);
+  const capInst = new THREE.InstancedMesh(capGeo, postCapMat, postCount);
+
+  const railGeo = new THREE.CylinderGeometry(0.048, 0.048, 1, 8);
+  railGeo.rotateZ(Math.PI / 2);
+  const railInst =
+    railSpanCount > 0
+      ? new THREE.InstancedMesh(railGeo, fenceWoodMat, railSpanCount * 2)
+      : null;
+
+  const dummy = new THREE.Object3D();
+  const railOffset = new THREE.Vector3();
+  const heights = points.map(([px, pz]) => getHeight(px, pz));
+
   for (let i = 0; i < points.length; i++) {
     const [px, pz] = points[i];
-    const py = getHeight(px, pz);
-    const post = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.085, 0.095, 0.76, 8),
-      fenceWoodMat,
-    );
-    post.position.set(px, py + 0.36, pz);
-    const cap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.095, 8, 6),
-      postCapMat,
-    );
-    cap.position.set(px, py + 0.76, pz);
-    group.add(post, cap);
-    colliders.push({ x: px, z: pz, radius: 0.28 });
+    const py = heights[i];
 
-    if (i < points.length - 1) {
+    dummy.position.set(px, py + 0.36, pz);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    postInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(px, py + 0.76, pz);
+    dummy.updateMatrix();
+    capInst.setMatrixAt(i, dummy.matrix);
+
+    colliders.push({ x: px, z: pz, radius: 0.28, jumpTopY: py + 0.74 });
+
+    if (railInst && i < points.length - 1) {
       const [nx, nz] = points[i + 1];
-      const ny = getHeight(nx, nz);
+      const ny = heights[i + 1];
       const mx = (px + nx) / 2;
       const mz = (pz + nz) / 2;
       const my = (py + ny) / 2;
       const dx = nx - px;
       const dz = nz - pz;
       const dy = ny - py;
-      const len = Math.hypot(dx, dz);
+      const horizLen = Math.hypot(dx, dz);
+      const len3D = Math.hypot(dx, dz, dy);
       const yaw = -Math.atan2(dz, dx);
-      const pitch = Math.atan2(dy, len);
+      const pitch = Math.atan2(dy, horizLen);
 
-      const railGroup = new THREE.Group();
-      railGroup.position.set(mx, my, mz);
-      railGroup.rotation.y = yaw;
-      railGroup.rotation.z = pitch;
+      dummy.rotation.set(0, yaw, pitch);
+      dummy.scale.set(len3D + 0.06, 1, 1);
 
-      const railTop = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.048, 0.048, len + 0.06, 8),
-        fenceWoodMat,
-      );
-      railTop.rotation.z = Math.PI / 2;
-      railTop.position.y = 0.56;
-      const railBot = railTop.clone();
-      railBot.position.y = 0.28;
-      railGroup.add(railTop, railBot);
-      group.add(railGroup);
+      railOffset.set(0, 0.56, 0).applyEuler(dummy.rotation);
+      dummy.position.set(mx + railOffset.x, my + railOffset.y, mz + railOffset.z);
+      dummy.updateMatrix();
+      railInst.setMatrixAt(i * 2, dummy.matrix);
+
+      railOffset.set(0, 0.28, 0).applyEuler(dummy.rotation);
+      dummy.position.set(mx + railOffset.x, my + railOffset.y, mz + railOffset.z);
+      dummy.updateMatrix();
+      railInst.setMatrixAt(i * 2 + 1, dummy.matrix);
 
       // Extra mid-span collider coverage so player never squeezes through wider rails
-      colliders.push({ x: mx, z: mz, radius: 0.42 });
-      if (len > 1.7) {
+      colliders.push({ x: mx, z: mz, radius: 0.42, jumpTopY: my + 0.72 });
+      if (horizLen > 1.7) {
+        const y28 = THREE.MathUtils.lerp(py, ny, 0.28);
+        const y72 = THREE.MathUtils.lerp(py, ny, 0.72);
         colliders.push({
           x: THREE.MathUtils.lerp(px, nx, 0.28),
           z: THREE.MathUtils.lerp(pz, nz, 0.28),
           radius: 0.34,
+          jumpTopY: y28 + 0.72,
         });
         colliders.push({
           x: THREE.MathUtils.lerp(px, nx, 0.72),
           z: THREE.MathUtils.lerp(pz, nz, 0.72),
           radius: 0.34,
+          jumpTopY: y72 + 0.72,
         });
       }
     }
+  }
+
+  postInst.instanceMatrix.needsUpdate = true;
+  capInst.instanceMatrix.needsUpdate = true;
+  postInst.computeBoundingSphere();
+  capInst.computeBoundingSphere();
+  group.add(postInst, capInst);
+
+  if (railInst) {
+    railInst.instanceMatrix.needsUpdate = true;
+    railInst.computeBoundingSphere();
+    group.add(railInst);
   }
 }
 
@@ -134,6 +186,9 @@ export interface IslandFloraOptions {
   grassTufts: [number, number, number][]; // [x, z, scale]
   seededRandFn: () => number;
   skipMushroom?: (x: number, z: number) => boolean;
+  harvestNodes?: HarvestNodeHandle[];
+  plateau?: 'lower' | 'upper';
+  idPrefix?: string;
 }
 
 export function populateCohesiveIslandFlora(
@@ -143,6 +198,11 @@ export function populateCohesiveIslandFlora(
   opts: IslandFloraOptions,
 ) {
   const dummy = new THREE.Object3D();
+  const shakeDummy = new THREE.Object3D();
+  const fruitShakeDummy = new THREE.Object3D();
+  const fruitLocalVec = new THREE.Vector3();
+  const plateau = opts.plateau ?? 'upper';
+  const idPrefix = opts.idPrefix ?? plateau;
   const rand = opts.seededRandFn;
 
   const greenDark = new THREE.Color('#53A050');
@@ -221,6 +281,19 @@ export function populateCohesiveIslandFlora(
 
     group.add(bGroup);
     colliders.push({ x: bx, z: bz, radius: 1.05 * bs });
+    opts.harvestNodes?.push({
+      id: `${idPrefix}_hb_${idx}`,
+      kind: 'rock',
+      x: bx,
+      y: gy,
+      z: bz,
+      radius: 1.05 * bs,
+      plateau,
+      applyShake: (wx, wz) => {
+        bGroup.rotation.x = wx;
+        bGroup.rotation.z = wz;
+      },
+    });
   });
 
   // 2. Instanced Medium Stratified Mossy Rocks
@@ -271,16 +344,42 @@ export function populateCohesiveIslandFlora(
     ];
     opts.medRocks.forEach(([rx, rz, rs], idx) => {
       const gy = getHeight(rx, rz);
+      const baseRotY = idx * 1.37;
+      const baseRotZ = ((idx % 3) - 1) * 0.08;
       dummy.position.set(rx, gy + 0.14 * rs, rz);
-      dummy.rotation.set(0, idx * 1.37, ((idx % 3) - 1) * 0.08);
+      dummy.rotation.set(0, baseRotY, baseRotZ);
       dummy.scale.setScalar(rs);
       dummy.updateMatrix();
       medRockInst.setMatrixAt(idx, dummy.matrix);
       medMossInst.setMatrixAt(idx, dummy.matrix);
       medRockInst.setColorAt(idx, rockTintColors[idx % rockTintColors.length]);
       if (rs >= 0.58) {
-        colliders.push({ x: rx, z: rz, radius: 0.58 * rs });
+        colliders.push({
+          x: rx,
+          z: rz,
+          radius: 0.58 * rs,
+          jumpTopY: gy + 0.58 * rs,
+        });
       }
+      opts.harvestNodes?.push({
+        id: `${idPrefix}_mr_${idx}`,
+        kind: 'rock',
+        x: rx,
+        y: gy,
+        z: rz,
+        radius: Math.max(0.45, 0.58 * rs),
+        plateau,
+        applyShake: (wx, wz) => {
+          shakeDummy.position.set(rx, gy + 0.14 * rs, rz);
+          shakeDummy.rotation.set(wx, baseRotY, baseRotZ + wz);
+          shakeDummy.scale.setScalar(rs);
+          shakeDummy.updateMatrix();
+          medRockInst.setMatrixAt(idx, shakeDummy.matrix);
+          medMossInst.setMatrixAt(idx, shakeDummy.matrix);
+          medRockInst.instanceMatrix.needsUpdate = true;
+          medMossInst.instanceMatrix.needsUpdate = true;
+        },
+      });
     });
     medRockInst.instanceMatrix.needsUpdate = true;
     if (medRockInst.instanceColor) medRockInst.instanceColor.needsUpdate = true;
@@ -416,6 +515,50 @@ export function populateCohesiveIslandFlora(
       }
 
       colliders.push({ x: tx, z: tz, radius: 0.56 * ts });
+      opts.harvestNodes?.push({
+        id: `${idPrefix}_tr_${idx}`,
+        kind: 'tree',
+        x: tx,
+        y: gy,
+        z: tz,
+        radius: 0.56 * ts,
+        plateau,
+        applyShake: (wx, wz) => {
+          shakeDummy.position.set(tx, gy - 0.04, tz);
+          shakeDummy.rotation.set(wx, rot, wz);
+          shakeDummy.scale.setScalar(ts);
+          shakeDummy.updateMatrix();
+          trunkInst.setMatrixAt(idx, shakeDummy.matrix);
+          canopyBaseInst.setMatrixAt(idx, shakeDummy.matrix);
+          canopyMidInst.setMatrixAt(idx, shakeDummy.matrix);
+          canopyTopInst.setMatrixAt(idx, shakeDummy.matrix);
+
+          for (let f = 0; f < 3; f++) {
+            const fa = rot + f * 2.1 + 0.4;
+            fruitLocalVec
+              .set(Math.cos(fa) * 0.96, 2.09 + (f % 2) * 0.42, Math.sin(fa) * 0.96)
+              .multiplyScalar(ts)
+              .applyEuler(shakeDummy.rotation);
+            fruitShakeDummy.position.set(
+              tx + fruitLocalVec.x,
+              gy - 0.04 + fruitLocalVec.y,
+              tz + fruitLocalVec.z,
+            );
+            fruitShakeDummy.rotation.set(wx, fa, wz);
+            fruitShakeDummy.scale.setScalar(ts);
+            fruitShakeDummy.updateMatrix();
+            fruitInst.setMatrixAt(idx * 3 + f, fruitShakeDummy.matrix);
+            fruitLeafInst.setMatrixAt(idx * 3 + f, fruitShakeDummy.matrix);
+          }
+
+          trunkInst.instanceMatrix.needsUpdate = true;
+          canopyBaseInst.instanceMatrix.needsUpdate = true;
+          canopyMidInst.instanceMatrix.needsUpdate = true;
+          canopyTopInst.instanceMatrix.needsUpdate = true;
+          fruitInst.instanceMatrix.needsUpdate = true;
+          fruitLeafInst.instanceMatrix.needsUpdate = true;
+        },
+      });
     });
 
     [
@@ -603,7 +746,12 @@ export function populateCohesiveIslandFlora(
         bushBlossomColors[idx % bushBlossomColors.length],
       );
 
-      colliders.push({ x: bx, z: bz, radius: 0.56 * bs });
+      colliders.push({
+        x: bx,
+        z: bz,
+        radius: 0.56 * bs,
+        jumpTopY: gy + 0.64 * bs,
+      });
     });
     [bushMainInst, bushTopInst, bushFlowerInst].forEach((inst) => {
       inst.instanceMatrix.needsUpdate = true;

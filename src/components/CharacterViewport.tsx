@@ -9,15 +9,19 @@ import {
 } from '../types/character';
 import { createCompatibleRenderer } from '../engine/rendererSetup';
 import { CritterCharacterRig } from '../characters/characterRig';
-import { JacobBearNpc } from '../characters/jacobNpc';
+import { JACOB_INITIAL_SPAWN, JacobBearNpc } from '../characters/jacobNpc';
+import { PetCompanion } from '../characters/petCompanion';
 import { TownNpcManager } from '../characters/townNpcs';
 import {
   createSkyIslandStage,
+  HarvestNodeInfo,
   PicnicSeatInfo,
   SurfaceType,
 } from '../worlds/skyIslandStage';
-import { disposeSharedMaterialResources } from '../engine/materials';
-import type { TownBuildingId, TownNpcSpec } from '../types/townSystem';
+import { disposeSharedMaterialResources, createToonMaterial } from '../engine/materials';
+import type { ToolId, TownBuildingId, TownNpcSpec } from '../types/townSystem';
+import { buildItem3DMesh } from '../utils/item3dPreview';
+import { playPickupSound, playRockMineSound, playWoodChopSound } from '../utils/soundEffects';
 
 interface CharacterViewportProps {
   species: CharacterSpecies;
@@ -49,6 +53,18 @@ interface CharacterViewportProps {
   onInteractQuestBoard?: () => void;
   onNearestTownNpcChange?: (spec: TownNpcSpec | null) => void;
   onInteractTownNpc?: (id: TownBuildingId) => void;
+  equippedToolId?: ToolId | null;
+  harvestSignal?: number;
+  onNearbyHarvestChange?: (target: HarvestNodeInfo | null) => void;
+  onHarvestImpact?: (node: HarvestNodeInfo, yieldedItemId: string | null) => void;
+  onCollectDropItem?: (itemId: string) => void;
+  activePetId?: string | null;
+  petJoySignal?: number;
+  petWhistleSignal?: number;
+  petMenuOpen?: boolean;
+  petMenuAnchorRef?: React.RefObject<HTMLDivElement | null>;
+  onInteractPet?: () => void;
+  onClosePetMenu?: () => void;
 }
 
 const _moveVec = new THREE.Vector3();
@@ -59,6 +75,8 @@ const _jacobProj = new THREE.Vector3();
 const _jacobHead = new THREE.Vector3();
 const _townNpcProj = new THREE.Vector3();
 const _townNpcHead = new THREE.Vector3();
+const _petProj = new THREE.Vector3();
+const _petAnchor = new THREE.Vector3();
 const _seatProj = new THREE.Vector3();
 const _camOffset = new THREE.Vector3();
 const _spherical = new THREE.Spherical();
@@ -95,12 +113,25 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onInteractQuestBoard,
   onNearestTownNpcChange,
   onInteractTownNpc,
+  equippedToolId = null,
+  harvestSignal = 0,
+  onNearbyHarvestChange,
+  onHarvestImpact,
+  onCollectDropItem,
+  activePetId = 'pet_mouse',
+  petJoySignal = 0,
+  petWhistleSignal = 0,
+  petMenuOpen = false,
+  petMenuAnchorRef,
+  onInteractPet,
+  onClosePetMenu,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [fallbackError, setFallbackError] = useState<string | null>(null);
 
   const rigRef = useRef<CritterCharacterRig | null>(null);
   const jacobRef = useRef<JacobBearNpc | null>(null);
+  const petRef = useRef<PetCompanion | null>(null);
   const townNpcManagerRef = useRef<TownNpcManager | null>(null);
   const stageRef = useRef<ReturnType<typeof createSkyIslandStage> | null>(null);
   const cameraPresetRef = useRef<CameraPreset>(cameraPreset);
@@ -136,11 +167,30 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onNearestTownNpcRef.current = onNearestTownNpcChange;
   const onInteractTownNpcRef = useRef(onInteractTownNpc);
   onInteractTownNpcRef.current = onInteractTownNpc;
+  const equippedToolIdRef = useRef<ToolId | null>(equippedToolId);
+  equippedToolIdRef.current = equippedToolId;
+  const onNearbyHarvestRef = useRef(onNearbyHarvestChange);
+  onNearbyHarvestRef.current = onNearbyHarvestChange;
+  const onHarvestImpactRef = useRef(onHarvestImpact);
+  onHarvestImpactRef.current = onHarvestImpact;
+  const onCollectDropItemRef = useRef(onCollectDropItem);
+  onCollectDropItemRef.current = onCollectDropItem;
+  const activePetIdRef = useRef<string | null>(activePetId);
+  activePetIdRef.current = activePetId;
+  const petMenuOpenRef = useRef<boolean>(petMenuOpen);
+  petMenuOpenRef.current = petMenuOpen;
+  const onInteractPetRef = useRef(onInteractPet);
+  onInteractPetRef.current = onInteractPet;
+  const onClosePetMenuRef = useRef(onClosePetMenu);
+  onClosePetMenuRef.current = onClosePetMenu;
 
   // Physics refs synced from React signals
   const pendingJumpRef = useRef<boolean>(false);
   const pendingResetRef = useRef<boolean>(false);
   const pendingPicnicSeatRef = useRef<boolean>(false);
+  const pendingHarvestRef = useRef<boolean>(false);
+  const pendingPetJoyRef = useRef<boolean>(false);
+  const pendingPetWhistleRef = useRef<boolean>(false);
 
   useEffect(() => {
     const rig = rigRef.current;
@@ -201,6 +251,32 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   }, [townNpcWaveSignal]);
 
   useEffect(() => {
+    rigRef.current?.setEquippedTool(equippedToolId ?? null);
+  }, [equippedToolId]);
+
+  useEffect(() => {
+    if (harvestSignal > 0) {
+      pendingHarvestRef.current = true;
+    }
+  }, [harvestSignal]);
+
+  useEffect(() => {
+    petRef.current?.setPetType(activePetId ?? null);
+  }, [activePetId]);
+
+  useEffect(() => {
+    if (petJoySignal > 0) {
+      pendingPetJoyRef.current = true;
+    }
+  }, [petJoySignal]);
+
+  useEffect(() => {
+    if (petWhistleSignal > 0) {
+      pendingPetWhistleRef.current = true;
+    }
+  }, [petWhistleSignal]);
+
+  useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
@@ -212,6 +288,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
     let stage: ReturnType<typeof createSkyIslandStage> | null = null;
     let rig: CritterCharacterRig | null = null;
     let jacob: JacobBearNpc | null = null;
+    let pet: PetCompanion | null = null;
     let townNpcs: TownNpcManager | null = null;
 
     const keysPressed: Record<string, boolean> = {};
@@ -277,20 +354,188 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
       rig = new CritterCharacterRig(speciesRef.current, outfitRef.current);
       rig.setAction(actionRef.current);
+      rig.setEquippedTool(equippedToolIdRef.current ?? null);
       rig.root.position.set(spawn.x, spawn.y, spawn.z);
       rigRef.current = rig;
       scene.add(rig.root);
 
-      const jacobStartY = stage.getGroundHeight(1.0, 1.6, 0);
-      jacob = new JacobBearNpc(1.0, jacobStartY, 1.6);
+      const harvestNodes = stage.getHarvestNodes();
+      const nodeCharges = new Map<
+        string,
+        { remainingDrops: number; hitsLeftForNextDrop: number; rechargeAt: number }
+      >();
+      const randomHitsNeeded = () => 2 + Math.floor(Math.random() * 3); // 2, 3, or 4 hits randomly
+
+      // Pooled chip burst particles (zero runtime allocations!)
+      interface ChipParticle {
+        mesh: THREE.Mesh;
+        kind: 'wood' | 'stone';
+        active: boolean;
+        age: number;
+        life: number;
+        vx: number;
+        vy: number;
+        vz: number;
+        rx: number;
+        rz: number;
+      }
+      const woodChipGeo = new THREE.BoxGeometry(0.11, 0.032, 0.055);
+      const woodChipMat = createToonMaterial('#D29258');
+      const stoneChipGeo = new THREE.DodecahedronGeometry(0.05, 0);
+      const stoneChipMat = createToonMaterial('#94A3B8');
+      const chipPool: ChipParticle[] = [];
+      for (let i = 0; i < 18; i++) {
+        const wm = new THREE.Mesh(woodChipGeo, woodChipMat);
+        wm.visible = false;
+        scene.add(wm);
+        chipPool.push({ mesh: wm, kind: 'wood', active: false, age: 0, life: 0.5, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0 });
+        const sm = new THREE.Mesh(stoneChipGeo, stoneChipMat);
+        sm.visible = false;
+        scene.add(sm);
+        chipPool.push({ mesh: sm, kind: 'stone', active: false, age: 0, life: 0.5, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0 });
+      }
+
+      const spawnChipBurst = (
+        kind: 'tree' | 'rock',
+        ox: number,
+        oy: number,
+        oz: number,
+        awayX: number,
+        awayZ: number,
+      ) => {
+        const want = kind === 'tree' ? 'wood' : 'stone';
+        let spawned = 0;
+        for (let i = 0; i < chipPool.length && spawned < 10; i++) {
+          const p = chipPool[i];
+          if (p.kind !== want || p.active) continue;
+          p.active = true;
+          p.age = 0;
+          p.life = 0.42 + Math.random() * 0.22;
+          const spread = (Math.random() - 0.5) * 2.2;
+          const out = 1.6 + Math.random() * 2.2;
+          p.vx = awayX * out - awayZ * spread;
+          p.vz = awayZ * out + awayX * spread;
+          p.vy = 2.4 + Math.random() * 2.6;
+          p.rx = (Math.random() - 0.5) * 14;
+          p.rz = (Math.random() - 0.5) * 14;
+          p.mesh.position.set(
+            ox + (Math.random() - 0.5) * 0.16,
+            oy + (Math.random() - 0.5) * 0.14,
+            oz + (Math.random() - 0.5) * 0.16,
+          );
+          p.mesh.scale.setScalar(0.85 + Math.random() * 0.5);
+          p.mesh.visible = true;
+          spawned++;
+        }
+      };
+
+      // Pooled 3D ground drops (pop out on hit, bounce, then swoosh into backpack)
+      interface GroundDropSlot {
+        group: THREE.Group;
+        woodMesh: THREE.Group;
+        stoneMesh: THREE.Group;
+        active: boolean;
+        itemId: 'mat_wood' | 'mat_stone';
+        phase: 'arc' | 'rest' | 'magnet';
+        t: number;
+        startX: number;
+        startY: number;
+        startZ: number;
+        landX: number;
+        landY: number;
+        landZ: number;
+      }
+      const dropPool: GroundDropSlot[] = [];
+      for (let i = 0; i < 6; i++) {
+        const dg = new THREE.Group();
+        const wm = buildItem3DMesh('mat_wood');
+        const sm = buildItem3DMesh('mat_stone');
+        wm.scale.setScalar(0.85);
+        sm.scale.setScalar(0.85);
+        dg.add(wm, sm);
+        dg.visible = false;
+        scene.add(dg);
+        dropPool.push({
+          group: dg,
+          woodMesh: wm,
+          stoneMesh: sm,
+          active: false,
+          itemId: 'mat_wood',
+          phase: 'arc',
+          t: 0,
+          startX: 0,
+          startY: 0,
+          startZ: 0,
+          landX: 0,
+          landY: 0,
+          landZ: 0,
+        });
+      }
+
+      const spawnGroundDrop = (
+        itemId: 'mat_wood' | 'mat_stone',
+        sx: number,
+        sy: number,
+        sz: number,
+        lx: number,
+        lz: number,
+        refY: number,
+      ) => {
+        const slot = dropPool.find((d) => !d.active);
+        if (!slot) {
+          playPickupSound();
+          onCollectDropItemRef.current?.(itemId);
+          return;
+        }
+        slot.active = true;
+        slot.itemId = itemId;
+        slot.phase = 'arc';
+        slot.t = 0;
+        slot.startX = sx;
+        slot.startY = sy;
+        slot.startZ = sz;
+        slot.landX = lx;
+        slot.landZ = lz;
+        slot.landY = (stage ? stage.getGroundHeight(lx, lz, refY) : refY) + 0.06;
+        slot.woodMesh.visible = itemId === 'mat_wood';
+        slot.stoneMesh.visible = itemId === 'mat_stone';
+        slot.group.position.set(sx, sy, sz);
+        slot.group.scale.setScalar(0.95);
+        slot.group.visible = true;
+      };
+
+      const jacobStartY = stage.getGroundHeight(
+        JACOB_INITIAL_SPAWN.x,
+        JACOB_INITIAL_SPAWN.z,
+        0,
+      );
+      jacob = new JacobBearNpc(
+        JACOB_INITIAL_SPAWN.x,
+        jacobStartY,
+        JACOB_INITIAL_SPAWN.z,
+      );
       jacobRef.current = jacob;
       scene.add(jacob.root);
+
+      pet = new PetCompanion(activePetIdRef.current ?? 'pet_mouse');
+      pet.setPetType(activePetIdRef.current ?? null);
+      pet.resetNearPlayer(
+        spawn.x,
+        spawn.y,
+        spawn.z,
+        0,
+        stage.getGroundHeight,
+        stage.resolveCollision,
+      );
+      petRef.current = pet;
+      scene.add(pet.root);
 
       townNpcs = new TownNpcManager();
       townNpcManagerRef.current = townNpcs;
       scene.add(townNpcs.root);
 
       let playerY = spawn.y;
+      let prevGroundY = spawn.y;
       let velY = 0;
       let isAirborne = false;
       let isClimbing = false;
@@ -304,6 +549,16 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let lastNearJacob = false;
       let lastNearQuestBoard = false;
       let lastNearestTownNpcId: TownBuildingId | null = null;
+      let lastNearbyHarvestId: string | null = null;
+      let activeNearestHarvest: HarvestNodeInfo | null = null;
+      let swingLockTimer = 0;
+      let swingTargetYaw = 0;
+      let pendingImpact: {
+        node: HarvestNodeInfo;
+        timer: number;
+        hitDirX: number;
+        hitDirZ: number;
+      } | null = null;
       let lastSurface: SurfaceType = stage.getSurfaceType(spawn.x, spawn.z, playerY);
       onSurfaceChangeRef.current?.(lastSurface);
 
@@ -342,6 +597,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         );
         _raycaster.setFromCamera(_pointerNdc, camera);
 
+        // Strictly check exact 3D pet body meshes (no oversized hitbox!)
+        if (pet && pet.root.visible) {
+          const petHits = _raycaster.intersectObjects(pet.rayTargets, false);
+          if (petHits.length > 0) {
+            onInteractPetRef.current?.();
+            return;
+          }
+        }
+
         if (jacob && playerY < 5.5) {
           const dist = Math.hypot(
             rig.root.position.x - jacob.root.position.x,
@@ -350,29 +614,30 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           if (dist <= 3.6) {
             const hits = _raycaster.intersectObjects(jacob.rayTargets, false);
             if (hits.length > 0) {
+              onClosePetMenuRef.current?.();
               onInteractJacobRef.current?.();
               return;
             }
           }
         }
 
-        if (playerY >= 10.2 && playerY < 15.8) {
+        if (playerY >= 9.5 && playerY < 16.5) {
           if (townNpcs) {
             const npcHits = _raycaster.intersectObjects(townNpcs.allRayTargets, false);
             if (npcHits.length > 0) {
               const hitId = npcHits[0].object.userData.townNpcId as TownBuildingId | undefined;
-              if (hitId) {
-                const inst = townNpcs.npcs.find((n) => n.spec.id === hitId);
-                if (
-                  inst &&
-                  Math.hypot(
-                    rig.root.position.x - inst.root.position.x,
-                    rig.root.position.z - inst.root.position.z,
-                  ) <= 4.3
-                ) {
-                  onInteractTownNpcRef.current?.(hitId);
-                  return;
-                }
+              if (
+                hitId &&
+                townNpcs.canPlayerInteractWith(
+                  hitId,
+                  rig.root.position.x,
+                  rig.root.position.z,
+                  4.3,
+                )
+              ) {
+                onClosePetMenuRef.current?.();
+                onInteractTownNpcRef.current?.(hitId);
+                return;
               }
             }
           }
@@ -384,9 +649,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           if (qbDist <= 4.2) {
             const hits = _raycaster.intersectObjects(questBoardRayTargets, false);
             if (hits.length > 0) {
+              onClosePetMenuRef.current?.();
               onInteractQuestBoardRef.current?.();
+              return;
             }
           }
+        }
+
+        if (petMenuOpenRef.current) {
+          onClosePetMenuRef.current?.();
         }
       };
       canvas.addEventListener('pointerdown', onCanvasPointerDown);
@@ -466,6 +737,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           rig.root.position.set(sp.x, sp.y, sp.z);
           rig.root.rotation.y = 0;
           playerY = sp.y;
+          prevGroundY = sp.y;
           velY = 0;
           isAirborne = false;
           isClimbing = false;
@@ -495,6 +767,39 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               rig.root.rotation.y = seat.yaw;
               playerY = seat.y;
               onActivePicnicSeatRef.current?.(seat.id);
+            }
+          }
+        }
+
+        if (pendingHarvestRef.current) {
+          pendingHarvestRef.current = false;
+          const toolId = equippedToolIdRef.current;
+          if (
+            toolId &&
+            swingLockTimer <= 0 &&
+            !isClimbing &&
+            !isAirborne &&
+            activeSeatId === null &&
+            activeNearestHarvest
+          ) {
+            const isAxe = toolId === 'tool_axe_wood' || toolId === 'tool_axe_stone';
+            const isPick = toolId === 'tool_pick_wood' || toolId === 'tool_pick_stone';
+            if (
+              (isAxe && activeNearestHarvest.kind === 'tree') ||
+              (isPick && activeNearestHarvest.kind === 'rock')
+            ) {
+              clearActiveAction();
+              const hitDirX = activeNearestHarvest.x - rig.root.position.x;
+              const hitDirZ = activeNearestHarvest.z - rig.root.position.z;
+              swingTargetYaw = Math.atan2(hitDirX, hitDirZ);
+              swingLockTimer = 0.62;
+              rig.triggerSwing(activeNearestHarvest.kind === 'tree' ? 'chop' : 'mine');
+              pendingImpact = {
+                node: activeNearestHarvest,
+                timer: 0.23,
+                hitDirX,
+                hitDirZ,
+              };
             }
           }
         }
@@ -615,6 +920,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             clearActiveAction();
           }
 
+          if (swingLockTimer > 0) {
+            swingLockTimer = Math.max(0, swingLockTimer - delta);
+            let angleDiff = swingTargetYaw - rig.root.rotation.y;
+            while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+            while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+            rig.root.rotation.y += angleDiff * Math.min(1, delta * 26);
+            inputLen = 0;
+          }
+
           if (activeSeatId !== null) {
             const seat = allSeats.find((s) => s.id === activeSeatId);
             if (seat) {
@@ -626,7 +940,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             inputLen = 0;
           } else {
             let moveDirZ = 0;
-            if (inputLen > 0.08) {
+            if (inputLen > 0.08 && swingLockTimer <= 0) {
               _moveVec.normalize();
               const camYaw = Math.atan2(
                 camera.position.x - controls.target.x,
@@ -640,7 +954,16 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                 rig.root.position.x + Math.sin(worldAngle) * speed * delta;
               const nz =
                 rig.root.position.z + moveDirZ * speed * delta;
-              let resolved = stage.resolveCollision(nx, nz, 0.36, playerY);
+              const curAirHeight = isAirborne
+                ? Math.max(0, playerY - prevGroundY)
+                : 0;
+              let resolved = stage.resolveCollision(
+                nx,
+                nz,
+                0.36,
+                playerY,
+                curAirHeight,
+              );
 
               // Prevent walking straight through Jacob NPC on lower island or 9 shopkeepers in town
               if (jacob && playerY < 5.5) {
@@ -655,12 +978,19 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                     jacob.root.position.z + (jdz / jDist) * minSep,
                     0.36,
                     playerY,
+                    curAirHeight,
                   );
                 }
               } else if (townNpcs && playerY >= 10.2 && playerY < 15.8) {
                 const afterNpc = townNpcs.resolvePlayerCollision(resolved.x, resolved.z, 0.36);
                 if (afterNpc.x !== resolved.x || afterNpc.z !== resolved.z) {
-                  resolved = stage.resolveCollision(afterNpc.x, afterNpc.z, 0.36, playerY);
+                  resolved = stage.resolveCollision(
+                    afterNpc.x,
+                    afterNpc.z,
+                    0.36,
+                    playerY,
+                    curAirHeight,
+                  );
                 }
               }
 
@@ -679,6 +1009,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               rig.root.position.z,
               playerY,
             );
+            prevGroundY = groundY;
 
             if (isAirborne) {
               velY -= 17.5 * delta;
@@ -751,6 +1082,24 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           climbAnimPhase,
           activeSeatId !== null,
         );
+        if (pendingPetJoyRef.current) {
+          pendingPetJoyRef.current = false;
+          pet?.triggerJoyJump();
+        }
+        if (pendingPetWhistleRef.current) {
+          pendingPetWhistleRef.current = false;
+          if (pet && pet.root.visible) {
+            pet.triggerWhistleRecall(
+              rig.root.position.x,
+              playerY,
+              rig.root.position.z,
+              rig.root.rotation.y,
+              stage.getGroundHeight,
+              stage.resolveCollision,
+            );
+          }
+        }
+
         jacob?.update(
           delta,
           elapsed,
@@ -758,6 +1107,17 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           rig.root.position.z,
           !isClimbing && playerY < 5.5,
           jacobOpenRef.current,
+          stage.getGroundHeight,
+          stage.resolveCollision,
+        );
+        pet?.update(
+          delta,
+          elapsed,
+          rig.root.position.x,
+          playerY,
+          rig.root.position.z,
+          rig.root.rotation.y,
+          isClimbing,
           stage.getGroundHeight,
           stage.resolveCollision,
         );
@@ -769,7 +1129,150 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           !isClimbing && playerY >= 10.2 && playerY < 15.8,
           activeTownNpcIdRef.current ?? null,
         );
-        stage.update(elapsed, delta);
+        stage.update(elapsed, delta, playerY);
+
+        // Timed blade/pickaxe contact impact -> node shake, chip burst, sound & 3D drop
+        if (pendingImpact) {
+          pendingImpact.timer -= delta;
+          if (pendingImpact.timer <= 0) {
+            const { node, hitDirX, hitDirZ } = pendingImpact;
+            pendingImpact = null;
+            const len = Math.hypot(hitDirX, hitDirZ) || 1;
+            const normX = hitDirX / len;
+            const normZ = hitDirZ / len;
+
+            stage.triggerHarvestHit(node.id, normX, normZ);
+            if (node.kind === 'tree') {
+              playWoodChopSound();
+            } else {
+              playRockMineSound();
+            }
+
+            spawnChipBurst(
+              node.kind,
+              node.x - normX * node.radius * 0.45,
+              node.y + (node.kind === 'tree' ? 0.92 : 0.44),
+              node.z - normZ * node.radius * 0.45,
+              -normX,
+              -normZ,
+            );
+
+            const nowMs = performance.now();
+            let charge = nodeCharges.get(node.id);
+            if (!charge || (charge.remainingDrops <= 0 && nowMs >= charge.rechargeAt)) {
+              charge = {
+                remainingDrops: 3,
+                hitsLeftForNextDrop: randomHitsNeeded(),
+                rechargeAt: nowMs + 8500,
+              };
+            }
+
+            if (charge.remainingDrops > 0) {
+              charge.hitsLeftForNextDrop -= 1;
+              if (charge.hitsLeftForNextDrop <= 0) {
+                charge.remainingDrops -= 1;
+                if (charge.remainingDrops > 0) {
+                  charge.hitsLeftForNextDrop = randomHitsNeeded();
+                } else {
+                  charge.rechargeAt = nowMs + 8500;
+                }
+                nodeCharges.set(node.id, charge);
+
+                const dropItem: 'mat_wood' | 'mat_stone' =
+                  node.kind === 'tree' ? 'mat_wood' : 'mat_stone';
+                const sideSign = Math.random() > 0.5 ? 1 : -1;
+                const landDist = node.radius + 0.65;
+                const landX = node.x + (-normX * 0.55 - normZ * 0.65 * sideSign) * landDist;
+                const landZ = node.z + (-normZ * 0.55 + normX * 0.65 * sideSign) * landDist;
+
+                spawnGroundDrop(
+                  dropItem,
+                  node.x - normX * 0.25,
+                  node.y + (node.kind === 'tree' ? 0.85 : 0.42),
+                  node.z - normZ * 0.25,
+                  landX,
+                  landZ,
+                  playerY,
+                );
+                onHarvestImpactRef.current?.(node, dropItem);
+              } else {
+                // Intermediate swing hit: tree/rock wobbles and chips fly without dropping item yet
+                nodeCharges.set(node.id, charge);
+              }
+            } else {
+              onHarvestImpactRef.current?.(node, null);
+            }
+          }
+        }
+
+        // Update pooled chip particles
+        for (let i = 0; i < chipPool.length; i++) {
+          const p = chipPool[i];
+          if (!p.active) continue;
+          p.age += delta;
+          if (p.age >= p.life) {
+            p.active = false;
+            p.mesh.visible = false;
+            continue;
+          }
+          p.vy -= 13.5 * delta;
+          p.mesh.position.x += p.vx * delta;
+          p.mesh.position.y += p.vy * delta;
+          p.mesh.position.z += p.vz * delta;
+          p.mesh.rotation.x += p.rx * delta;
+          p.mesh.rotation.z += p.rz * delta;
+          const fade = 1 - p.age / p.life;
+          p.mesh.scale.setScalar(Math.max(0.1, fade));
+        }
+
+        // Update pooled 3D ground drops (arc -> rest -> magnet into bag)
+        for (let i = 0; i < dropPool.length; i++) {
+          const slot = dropPool[i];
+          if (!slot.active) continue;
+          slot.t += delta;
+          slot.group.rotation.y += delta * 4.2;
+
+          if (slot.phase === 'arc') {
+            const p = Math.min(1, slot.t / 0.36);
+            slot.group.position.x = THREE.MathUtils.lerp(slot.startX, slot.landX, p);
+            slot.group.position.z = THREE.MathUtils.lerp(slot.startZ, slot.landZ, p);
+            const baseY = THREE.MathUtils.lerp(slot.startY, slot.landY, p);
+            slot.group.position.y = baseY + Math.sin(p * Math.PI) * 0.72;
+            if (p >= 1) {
+              slot.phase = 'rest';
+              slot.t = 0;
+            }
+          } else if (slot.phase === 'rest') {
+            const hop = Math.abs(Math.sin(slot.t * 14)) * 0.08 * Math.max(0, 1 - slot.t / 0.24);
+            slot.group.position.y = slot.landY + hop;
+            if (slot.t >= 0.24) {
+              slot.phase = 'magnet';
+              slot.t = 0;
+            }
+          } else {
+            const tx = rig.root.position.x;
+            const ty = rig.root.position.y + 0.65;
+            const tz = rig.root.position.z;
+            const pull = Math.min(1, delta * (9.5 + slot.t * 18));
+            slot.group.position.x = THREE.MathUtils.lerp(slot.group.position.x, tx, pull);
+            slot.group.position.y = THREE.MathUtils.lerp(slot.group.position.y, ty, pull);
+            slot.group.position.z = THREE.MathUtils.lerp(slot.group.position.z, tz, pull);
+            const shrink = Math.max(0.32, 0.95 - slot.t * 1.4);
+            slot.group.scale.setScalar(shrink);
+
+            const rem = Math.hypot(
+              slot.group.position.x - tx,
+              slot.group.position.y - ty,
+              slot.group.position.z - tz,
+            );
+            if (rem < 0.34 || slot.t > 0.55) {
+              slot.active = false;
+              slot.group.visible = false;
+              playPickupSound();
+              onCollectDropItemRef.current?.(slot.itemId);
+            }
+          }
+        }
 
         // Smooth camera tracking, auto-follow & climbing framing (zero midpoint snap!)
         const charPos = rig.root.position;
@@ -1015,6 +1518,69 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onNearestTownNpcRef.current?.(nearestTownNpc ? nearestTownNpc.spec : null);
         }
 
+        // 3D-to-2D projection for exact-tap Pet radial fan menu
+        if (petMenuOpenRef.current && pet && pet.root.visible && !isClimbing) {
+          pet.getMenuAnchor(_petAnchor);
+          _petProj.copy(_petAnchor).project(camera);
+          if (_petProj.z > 1) {
+            if (petMenuAnchorRef?.current) {
+              petMenuAnchorRef.current.style.visibility = 'hidden';
+            }
+          } else if (petMenuAnchorRef?.current) {
+            const w = container.clientWidth || window.innerWidth;
+            const h = container.clientHeight || window.innerHeight;
+            const sx = (_petProj.x * 0.5 + 0.5) * w;
+            const sy = (-_petProj.y * 0.5 + 0.5) * h;
+            petMenuAnchorRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0)`;
+            petMenuAnchorRef.current.style.visibility = 'visible';
+          }
+        } else if (petMenuAnchorRef?.current) {
+          petMenuAnchorRef.current.style.visibility = 'hidden';
+        }
+
+        // Proximity detection for Tree Chopping / Rock Mining
+        let candidateHarvest: HarvestNodeInfo | null = null;
+        const activeToolId = equippedToolIdRef.current;
+        if (
+          activeToolId &&
+          !isClimbing &&
+          activeSeatId === null &&
+          !jacobOpenRef.current &&
+          activeTownNpcIdRef.current === null
+        ) {
+          const wantKind: 'tree' | 'rock' | null =
+            activeToolId === 'tool_axe_wood' || activeToolId === 'tool_axe_stone'
+              ? 'tree'
+              : activeToolId === 'tool_pick_wood' || activeToolId === 'tool_pick_stone'
+                ? 'rock'
+                : null;
+          const activePlateau: 'lower' | 'upper' | null =
+            playerY < 6.0
+              ? 'lower'
+              : playerY >= 9.5
+                ? 'upper'
+                : null;
+
+          if (wantKind && activePlateau) {
+            let bestSurfaceDist = 1.78;
+            for (let i = 0; i < harvestNodes.length; i++) {
+              const hn = harvestNodes[i];
+              if (hn.kind !== wantKind || hn.plateau !== activePlateau) continue;
+              const d = Math.hypot(charPos.x - hn.x, charPos.z - hn.z) - hn.radius;
+              if (d < bestSurfaceDist) {
+                bestSurfaceDist = d;
+                candidateHarvest = hn;
+              }
+            }
+          }
+        }
+        activeNearestHarvest = candidateHarvest;
+        const nextHarvestId = candidateHarvest ? candidateHarvest.id : null;
+        if (nextHarvestId !== lastNearbyHarvestId) {
+          lastNearbyHarvestId = nextHarvestId;
+          onNearbyHarvestRef.current?.(candidateHarvest);
+        }
+
         // Hilltop picnic blanket (4 cushions) + Restaurant 2 tables (8 chairs) proximity & projection
         let nextZoneKey = '';
         if (!isClimbing && playerY >= 15.8) {
@@ -1099,8 +1665,26 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         controls?.dispose();
         rig?.dispose();
         jacob?.dispose();
+        pet?.dispose();
         townNpcs?.dispose();
         stage?.dispose();
+        woodChipGeo.dispose();
+        woodChipMat.dispose();
+        stoneChipGeo.dispose();
+        stoneChipMat.dispose();
+        for (const d of dropPool) {
+          d.group.traverse((obj) => {
+            if ((obj as THREE.Mesh).isMesh) {
+              const m = obj as THREE.Mesh;
+              m.geometry?.dispose();
+              if (Array.isArray(m.material)) {
+                m.material.forEach((mt) => mt.dispose());
+              } else {
+                m.material?.dispose();
+              }
+            }
+          });
+        }
         disposeSharedMaterialResources();
         if (renderer) {
           const gl = renderer.getContext();
@@ -1116,6 +1700,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         }
         rigRef.current = null;
         jacobRef.current = null;
+        petRef.current = null;
         townNpcManagerRef.current = null;
         stageRef.current = null;
       };

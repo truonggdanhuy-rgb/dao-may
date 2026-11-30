@@ -3,6 +3,7 @@ import { createToonMaterial } from '../engine/materials';
 import {
   CircleCollider,
   createStratifiedRockGeometry,
+  HarvestNodeHandle,
   mergeClean,
 } from './islandFloraProps';
 
@@ -101,8 +102,8 @@ export function createRiverWaterTextures(): RiverWaterTextures {
       // Gentle soothing downstream current & subtle lateral shimmer
       streamTex.offset.y = (streamTex.offset.y - delta * 0.22) % 1;
       streamTex.offset.x = Math.sin(elapsed * 0.65) * 0.035;
-      // Brisk cascading waterfall flow
-      fallTex.offset.y = (fallTex.offset.y + delta * 1.15) % 1;
+      // Brisk downward cascading waterfall flow
+      fallTex.offset.y = (fallTex.offset.y - delta * 1.15) % 1;
     },
     dispose: () => {
       streamTex.dispose();
@@ -126,6 +127,9 @@ export function buildRiverRocksAndWakes(
   getBedY: (x: number, z: number) => number,
   getWaterY: (x: number, z: number) => number,
   colliders?: CircleCollider[],
+  harvestNodes?: HarvestNodeHandle[],
+  plateau: 'lower' | 'upper' = 'lower',
+  idPrefix = 'stream',
 ): RiverRocksAndWakesResult {
   if (rocks.length === 0) {
     return { update: () => {} };
@@ -228,7 +232,36 @@ export function buildRiverRocksAndWakes(
     rockInst.setColorAt(idx, rockColors[idx % rockColors.length]);
 
     if (colliders && spec.scale >= 0.8) {
-      colliders.push({ x: spec.x, z: spec.z, radius: 0.48 * spec.scale });
+      colliders.push({
+        x: spec.x,
+        z: spec.z,
+        radius: 0.48 * spec.scale,
+        jumpTopY: wy + 0.36 * spec.scale,
+      });
+    }
+
+    if (harvestNodes) {
+      const baseRotY = spec.flowAngle + (idx % 3) * 0.6;
+      const shakeDummy = new THREE.Object3D();
+      harvestNodes.push({
+        id: `${idPrefix}_rock_${idx}`,
+        kind: 'rock',
+        x: spec.x,
+        y: rockY,
+        z: spec.z,
+        radius: Math.max(0.45, 0.56 * spec.scale),
+        plateau,
+        applyShake: (wx, wz) => {
+          shakeDummy.position.set(spec.x, rockY, spec.z);
+          shakeDummy.rotation.set(wx, baseRotY, wz);
+          shakeDummy.scale.setScalar(spec.scale);
+          shakeDummy.updateMatrix();
+          rockInst.setMatrixAt(idx, shakeDummy.matrix);
+          mossInst.setMatrixAt(idx, shakeDummy.matrix);
+          rockInst.instanceMatrix.needsUpdate = true;
+          mossInst.instanceMatrix.needsUpdate = true;
+        },
+      });
     }
 
     rockMeta.push({

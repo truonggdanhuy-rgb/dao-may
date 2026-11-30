@@ -1,3 +1,5 @@
+import { PropOption } from '../types/character';
+
 export type TownBuildingId =
   | 'mayor'
   | 'blueprint'
@@ -36,7 +38,7 @@ export const TOWN_SHOP_PLACEMENTS: Record<TownBuildingId, ShopPlacementSpec> = {
     id: 'blueprint',
     x: 5.6,
     z: -33.8,
-    rotY: Math.atan2(14.5 - 5.6, -26.8 - -33.8), // ~0.90 rad (SE toward Fountain)
+    rotY: Math.atan2(14.5 - 5.6, -26.8 - -33.8),
     npcLocalX: 0.55,
     npcLocalZ: -0.95,
   },
@@ -44,7 +46,7 @@ export const TOWN_SHOP_PLACEMENTS: Record<TownBuildingId, ShopPlacementSpec> = {
     id: 'blacksmith',
     x: 3.4,
     z: -27.2,
-    rotY: Math.atan2(14.5 - 3.4, -26.8 - -27.2), // ~1.53 rad (East toward Fountain)
+    rotY: Math.atan2(14.5 - 3.4, -26.8 - -27.2),
     npcLocalX: 0.65,
     npcLocalZ: -0.92,
   },
@@ -52,7 +54,7 @@ export const TOWN_SHOP_PLACEMENTS: Record<TownBuildingId, ShopPlacementSpec> = {
     id: 'restaurant',
     x: 4.8,
     z: -19.8,
-    rotY: Math.atan2(11.6 - 4.8, -18.5 - -19.8), // ~1.38 rad (ENE toward Dining Tables)
+    rotY: Math.atan2(11.6 - 4.8, -18.5 - -19.8),
     npcLocalX: 0.62,
     npcLocalZ: -1.14,
   },
@@ -60,7 +62,7 @@ export const TOWN_SHOP_PLACEMENTS: Record<TownBuildingId, ShopPlacementSpec> = {
     id: 'grocery',
     x: 18.4,
     z: -15.4,
-    rotY: Math.atan2(12.5 - 18.4, -24.5 - -15.4), // ~-2.56 rad (NNW inward into Plaza!)
+    rotY: Math.atan2(12.5 - 18.4, -24.5 - -15.4),
     npcLocalX: -0.45,
     npcLocalZ: -1.15,
   },
@@ -68,7 +70,7 @@ export const TOWN_SHOP_PLACEMENTS: Record<TownBuildingId, ShopPlacementSpec> = {
     id: 'accessories',
     x: 24.0,
     z: -19.0,
-    rotY: Math.atan2(15.0 - 24.0, -24.8 - -19.0), // ~-2.14 rad (WNW inward into Plaza!)
+    rotY: Math.atan2(15.0 - 24.0, -24.8 - -19.0),
     npcLocalX: -0.4,
     npcLocalZ: -1.14,
   },
@@ -76,7 +78,7 @@ export const TOWN_SHOP_PLACEMENTS: Record<TownBuildingId, ShopPlacementSpec> = {
     id: 'fashion',
     x: 26.2,
     z: -24.8,
-    rotY: Math.atan2(14.5 - 26.2, -26.8 - -24.8), // ~-1.74 rad (West toward Fountain)
+    rotY: Math.atan2(14.5 - 26.2, -26.8 - -24.8),
     npcLocalX: 0.6,
     npcLocalZ: -1.15,
   },
@@ -84,7 +86,7 @@ export const TOWN_SHOP_PLACEMENTS: Record<TownBuildingId, ShopPlacementSpec> = {
     id: 'pets',
     x: 25.6,
     z: -30.8,
-    rotY: Math.atan2(14.5 - 25.6, -26.8 - -30.8), // ~-1.22 rad (WSW toward Fountain)
+    rotY: Math.atan2(14.5 - 25.6, -26.8 - -30.8),
     npcLocalX: -0.45,
     npcLocalZ: -1.15,
   },
@@ -92,7 +94,7 @@ export const TOWN_SHOP_PLACEMENTS: Record<TownBuildingId, ShopPlacementSpec> = {
     id: 'creatures',
     x: 21.2,
     z: -36.2,
-    rotY: Math.atan2(14.5 - 21.2, -26.8 - -36.2), // ~-0.62 rad (SW toward Fountain)
+    rotY: Math.atan2(14.5 - 21.2, -26.8 - -36.2),
     npcLocalX: -0.35,
     npcLocalZ: -1.15,
   },
@@ -178,7 +180,7 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
     apronColor: '#8B4F2E',
     hatKind: 'forge-bandana',
     greeting:
-      'Khà khà! Lò rèn luôn đỏ lửa! Cần cuốc đào khoáng, rìu gỗ, cần câu hay thỏi sắt rèn thì cứ ghé quầy của chú Bruno nhé.',
+      'Khà khà! Lò rèn luôn đỏ lửa! Mang gỗ và đá tới đây để chú Bruno rèn Rìu & Cuốc bền bỉ hơn nhé (cần câu và vợt sẽ mở ở bản cập nhật sau).',
   },
   {
     id: 'restaurant',
@@ -272,6 +274,88 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
   },
 ];
 
+// ---------------------------------------------------------------------------
+// TOOLS, DURABILITY & STACKING (Max 99 per tool stack)
+// ---------------------------------------------------------------------------
+export type ToolCategory = 'axe' | 'pickaxe';
+
+export type ToolId =
+  | 'tool_axe_wood'
+  | 'tool_pick_wood'
+  | 'tool_axe_stone'
+  | 'tool_pick_stone';
+
+export const MAX_TOOL_STACK = 99;
+
+export interface ToolDef {
+  id: ToolId;
+  name: string;
+  shortName: string;
+  category: ToolCategory;
+  tier: 'wood' | 'stone';
+  maxDurability: number;
+  recipe: { itemId: string; qty: number }[];
+  color: string;
+}
+
+export const TOOL_CATALOG: ToolDef[] = [
+  {
+    id: 'tool_axe_wood',
+    name: 'Rìu Gỗ',
+    shortName: 'Rìu gỗ',
+    category: 'axe',
+    tier: 'wood',
+    maxDurability: 15,
+    recipe: [{ itemId: 'mat_wood', qty: 3 }],
+    color: '#B87A4B',
+  },
+  {
+    id: 'tool_pick_wood',
+    name: 'Cuốc Gỗ',
+    shortName: 'Cuốc gỗ',
+    category: 'pickaxe',
+    tier: 'wood',
+    maxDurability: 15,
+    recipe: [{ itemId: 'mat_wood', qty: 3 }],
+    color: '#A76E44',
+  },
+  {
+    id: 'tool_axe_stone',
+    name: 'Rìu Đá',
+    shortName: 'Rìu đá',
+    category: 'axe',
+    tier: 'stone',
+    maxDurability: 35,
+    recipe: [
+      { itemId: 'mat_stone', qty: 3 },
+      { itemId: 'mat_wood', qty: 2 },
+    ],
+    color: '#64748B',
+  },
+  {
+    id: 'tool_pick_stone',
+    name: 'Cuốc Đá',
+    shortName: 'Cuốc đá',
+    category: 'pickaxe',
+    tier: 'stone',
+    maxDurability: 35,
+    recipe: [
+      { itemId: 'mat_stone', qty: 3 },
+      { itemId: 'mat_wood', qty: 2 },
+    ],
+    color: '#475569',
+  },
+];
+
+export function getToolDef(toolId: ToolId): ToolDef {
+  return TOOL_CATALOG.find((t) => t.id === toolId) ?? TOOL_CATALOG[0];
+}
+
+export interface ToolStackEntry {
+  count: number; // 1..99
+  currentDurability: number; // 1..maxDurability for the active tool on top of the stack
+}
+
 export interface GroceryItemDef {
   id: string;
   name: string;
@@ -299,10 +383,7 @@ export interface ForgeItemDef {
 }
 
 export const BLACKSMITH_CATALOG: ForgeItemDef[] = [
-  { id: 'tool_pickaxe', name: 'Cuốc Đào Khoáng', kind: 'tool', desc: 'Khai thác quặng đá & pha lê trên đảo', color: '#64748B' },
-  { id: 'tool_axe', name: 'Rìu Đốn Gỗ', kind: 'tool', desc: 'Thu hoạch gỗ thông xây dựng', color: '#A16207' },
-  { id: 'tool_rod', name: 'Cần Câu Mây', kind: 'tool', desc: 'Câu cá ở suối và hồ nước xanh', color: '#0EA5E9' },
-  { id: 'tool_net', name: 'Vợt Bắt Bọ', kind: 'tool', desc: 'Bắt bướm và bọ quý trong vườn hoa', color: '#10B981' },
+  { id: 'mat_stone', name: 'Đá Khoáng', kind: 'material', desc: 'Đá cứng đào từ tảng đá trên đảo', color: '#7D8590' },
   { id: 'mat_iron', name: 'Thỏi Sắt Rèn', kind: 'material', desc: 'Kim loại rèn tinh luyện cho bản vẽ', color: '#94A3B8' },
   { id: 'mat_crystal', name: 'Pha Lê Mây', kind: 'material', desc: 'Đá phát sáng dùng chế tạo đồ cao cấp', color: '#38BDF8' },
 ];
@@ -415,20 +496,34 @@ export const RESTAURANT_MENU: RestaurantMealDef[] = [
   },
 ];
 
+export type PetCategory = 'ground' | 'flying';
+
 export interface PetCatalogDef {
   id: string;
   name: string;
   speciesLabel: string;
+  category: PetCategory;
   trait: string;
   color: string;
 }
 
 export const PET_CATALOG: PetCatalogDef[] = [
-  { id: 'pet_corgi', name: 'Bơ', speciesLabel: 'Cún Corgi Mây', trait: 'Thích chạy quanh đài phun nước', color: '#E89E4C' },
-  { id: 'pet_calico', name: 'Mochi', speciesLabel: 'Mèo Tam Thể', trait: 'Hay ngủ gật dưới nắng chiều', color: '#F4A261' },
-  { id: 'pet_bunny', name: 'Bông', speciesLabel: 'Thỏ Bông Hồng', trait: 'Rất thích cà rốt và hoa cúc', color: '#F9A8D4' },
-  { id: 'pet_duckling', name: 'Chíp', speciesLabel: 'Vịt Vàng Nhỏ', trait: 'Khoái bơi lội ven bờ suối', color: '#FACC15' },
-  { id: 'pet_fox', name: 'Lửa Nhỏ', speciesLabel: 'Cáo Đuôi Xù', trait: 'Nhanh nhẹn, hay tìm đồ lấp lánh', color: '#EA580C' },
+  {
+    id: 'pet_mouse',
+    name: 'Chuột Bé',
+    speciesLabel: 'Chuột Trắng',
+    category: 'ground',
+    trait: 'Trắng muốt dễ thương, chạy lon ton bên bạn',
+    color: '#F8FAFC',
+  },
+  {
+    id: 'pet_chip',
+    name: 'Chuột Bé Chíp',
+    speciesLabel: 'Chuột Vàng Nắng',
+    category: 'ground',
+    trait: 'Lông vàng rực rỡ đáng yêu như nắng mai',
+    color: '#FACC15',
+  },
 ];
 
 export interface EggTypeDef {
@@ -485,22 +580,35 @@ export interface TownPlayerState {
   ownedBlueprints: string[];
   craftedProducts: Record<string, number>;
   ownedTools: string[];
+  toolStacks: Partial<Record<ToolId, ToolStackEntry>>;
+  equippedToolId: ToolId | null;
+  gatherGuideDismissed: boolean;
   adoptedPets: string[];
   activePetId: string | null;
+  starterMouseGranted?: boolean;
   incubatorSlots: IncubatorSlot[];
   hatchedCreatures: Record<string, number>;
   unlockedHats: string[];
-  unlockedProps: string[];
+  unlockedProps: PropOption[];
 }
 
 const TOWN_STATE_KEY = 'daomay_town_state_v1';
 
 export function getItemDisplayName(itemId: string): string {
+  const tool = TOOL_CATALOG.find((t) => t.id === itemId);
+  if (tool) return tool.name;
   const g = GROCERY_CATALOG.find((i) => i.id === itemId);
   if (g) return g.name;
   const b = BLACKSMITH_CATALOG.find((i) => i.id === itemId);
   if (b) return b.name;
   return itemId;
+}
+
+export function getDefaultToolStacks(): Partial<Record<ToolId, ToolStackEntry>> {
+  return {
+    tool_axe_wood: { count: 1, currentDurability: 15 },
+    tool_pick_wood: { count: 1, currentDurability: 15 },
+  };
 }
 
 export function getDefaultTownPlayerState(): TownPlayerState {
@@ -515,8 +623,12 @@ export function getDefaultTownPlayerState(): TownPlayerState {
     ownedBlueprints: [],
     craftedProducts: {},
     ownedTools: [],
-    adoptedPets: [],
-    activePetId: null,
+    toolStacks: getDefaultToolStacks(),
+    equippedToolId: null,
+    gatherGuideDismissed: false,
+    adoptedPets: ['pet_mouse'],
+    activePetId: 'pet_mouse',
+    starterMouseGranted: true,
     incubatorSlots: [],
     hatchedCreatures: {},
     unlockedHats: ['none', 'pot-hat', 'straw-hat', 'beret'],
@@ -530,6 +642,40 @@ export function loadTownPlayerState(): TownPlayerState {
     const raw = window.localStorage.getItem(TOWN_STATE_KEY);
     if (!raw) return def;
     const parsed = JSON.parse(raw) as Partial<TownPlayerState>;
+
+    // Migrate pre-existing saves so they receive starter wood axe & wood pickaxe once
+    const hasToolStacksField =
+      parsed.toolStacks !== undefined && typeof parsed.toolStacks === 'object';
+    const migratedToolStacks: Partial<Record<ToolId, ToolStackEntry>> =
+      hasToolStacksField ? { ...parsed.toolStacks } : getDefaultToolStacks();
+
+    const validPetIds = new Set(PET_CATALOG.map((p) => p.id));
+    const mapLegacyPetId = (id: string) =>
+      id === 'pet_duckling' ? 'pet_chip' : id;
+    const rawAdopted = Array.isArray(parsed.adoptedPets)
+      ? parsed.adoptedPets.map(mapLegacyPetId).filter((id) => validPetIds.has(id))
+      : [];
+    const dedupAdopted = Array.from(new Set(rawAdopted));
+    const needsStarterMouse = !parsed.starterMouseGranted;
+    const adoptedPets =
+      (needsStarterMouse || dedupAdopted.length === 0) &&
+      !dedupAdopted.includes('pet_mouse')
+        ? ['pet_mouse', ...dedupAdopted]
+        : dedupAdopted;
+
+    const rawActive =
+      typeof parsed.activePetId === 'string'
+        ? mapLegacyPetId(parsed.activePetId)
+        : null;
+    const sanitizedActive =
+      rawActive && validPetIds.has(rawActive) && adoptedPets.includes(rawActive)
+        ? rawActive
+        : null;
+    const activePetId =
+      needsStarterMouse && !sanitizedActive
+        ? 'pet_mouse'
+        : sanitizedActive;
+
     return {
       ...def,
       ...parsed,
@@ -538,10 +684,17 @@ export function loadTownPlayerState(): TownPlayerState {
       hatchedCreatures: { ...(parsed.hatchedCreatures ?? {}) },
       ownedBlueprints: Array.isArray(parsed.ownedBlueprints) ? parsed.ownedBlueprints : [],
       ownedTools: Array.isArray(parsed.ownedTools) ? parsed.ownedTools : [],
-      adoptedPets: Array.isArray(parsed.adoptedPets) ? parsed.adoptedPets : [],
+      toolStacks: migratedToolStacks,
+      equippedToolId: parsed.equippedToolId ?? null,
+      gatherGuideDismissed: Boolean(parsed.gatherGuideDismissed),
+      adoptedPets,
+      activePetId,
+      starterMouseGranted: true,
       incubatorSlots: Array.isArray(parsed.incubatorSlots) ? parsed.incubatorSlots : [],
       unlockedHats: Array.isArray(parsed.unlockedHats) ? parsed.unlockedHats : def.unlockedHats,
-      unlockedProps: Array.isArray(parsed.unlockedProps) ? parsed.unlockedProps : def.unlockedProps,
+      unlockedProps: Array.isArray(parsed.unlockedProps)
+        ? (parsed.unlockedProps as PropOption[])
+        : def.unlockedProps,
     };
   } catch {
     return def;

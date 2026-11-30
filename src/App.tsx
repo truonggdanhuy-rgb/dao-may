@@ -1,5 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Hand, ScrollText, Sparkles, Store, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowUp,
+  Axe,
+  Backpack,
+  Hand,
+  Pickaxe,
+  ScrollText,
+  Smile,
+  Sparkles,
+  Store,
+  X,
+} from 'lucide-react';
 import {
   ActionType,
   CameraPreset,
@@ -8,18 +19,24 @@ import {
   OutfitConfig,
 } from './types/character';
 import { CharacterViewport } from './components/CharacterViewport';
+import { BackpackModal, BackpackTab } from './components/BackpackModal';
+import { Item3DIcon } from './components/Item3DIcon';
 import { PhoneHUD } from './components/PhoneHUD';
 import { ShopNpcModal } from './components/ShopNpcModal';
 import { TouchJoystick } from './components/TouchJoystick';
-import type { PicnicSeatInfo } from './worlds/skyIslandStage';
+import type { HarvestNodeInfo, PicnicSeatInfo } from './worlds/skyIslandStage';
 import {
   PET_CATALOG,
+  ToolId,
   TownBuildingId,
   TownNpcSpec,
   TownPlayerState,
+  getItemDisplayName,
+  getToolDef,
   loadTownPlayerState,
   saveTownPlayerState,
 } from './types/townSystem';
+import { playToolBreakSound } from './utils/soundEffects';
 
 function getOrInitArrivalDate(): string {
   const key = 'daomay_arrival_date';
@@ -100,6 +117,16 @@ export default function App() {
     id: TownBuildingId;
     seq: number;
   } | null>(null);
+  const [backpackOpen, setBackpackOpen] = useState(false);
+  const [backpackTab, setBackpackTab] = useState<BackpackTab>('bag');
+  const [nearbyHarvestNode, setNearbyHarvestNode] =
+    useState<HarvestNodeInfo | null>(null);
+  const [harvestSignal, setHarvestSignal] = useState(0);
+  const [petMenuOpen, setPetMenuOpen] = useState(false);
+  const [petJoySignal, setPetJoySignal] = useState(0);
+  const [petWhistleSignal, setPetWhistleSignal] = useState(0);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const arrivalDateLabel = useMemo(() => getOrInitArrivalDate(), []);
   const moveInputRef = useRef({ x: 0, y: 0 });
@@ -107,7 +134,14 @@ export default function App() {
   const jacobLabelRef = useRef<HTMLDivElement | null>(null);
   const questBoardLabelRef = useRef<HTMLDivElement | null>(null);
   const townNpcLabelRef = useRef<HTMLDivElement | null>(null);
+  const petMenuAnchorRef = useRef<HTMLDivElement | null>(null);
   const seatButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  useEffect(() => {
+    if (!townState.activePetId) {
+      setPetMenuOpen(false);
+    }
+  }, [townState.activePetId]);
 
   useEffect(() => {
     saveTownPlayerState(townState);
@@ -129,12 +163,31 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [hasHatchingEgg]);
 
+  const showToast = useCallback((msg: string) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMsg(null);
+      toastTimerRef.current = null;
+    }, 2600);
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === 'h' || e.key === 'H') {
+        setPetMenuOpen(false);
+        setBackpackOpen(false);
         setPhoneOpen((prev) => !prev);
+      } else if (e.key === 'b' || e.key === 'B' || e.key === 'i' || e.key === 'I') {
+        setPetMenuOpen(false);
+        setPhoneOpen(false);
+        setBackpackOpen((prev) => !prev);
+      } else if (e.key === 'e' || e.key === 'E' || e.key === 'f' || e.key === 'F') {
+        setHarvestSignal((n) => n + 1);
       } else if (e.code === 'Space') {
         e.preventDefault();
         setJumpSignal((n) => n + 1);
@@ -176,6 +229,104 @@ export default function App() {
       setHappiness((h) => Math.max(0, Math.min(100, h + deltaHappiness)));
     }
   };
+
+  const handleEquipTool = (toolId: ToolId | null) => {
+    setTownState((prev) => ({
+      ...prev,
+      equippedToolId: toolId,
+    }));
+  };
+
+  const handleHarvestImpact = useCallback(
+    (node: HarvestNodeInfo, yieldedItemId: string | null) => {
+      if (!yieldedItemId) {
+        showToast(
+          node.kind === 'tree'
+            ? 'Cây vừa rụng hết gỗ, chờ chút hoặc qua cây khác nhé!'
+            : 'Tảng đá vừa khai thác xong, thử tảng đá bên cạnh nhé!',
+        );
+        return;
+      }
+
+      let breakNotice: string | null = null;
+      let didBreak = false;
+
+      setTownState((prev) => {
+        const activeId = prev.equippedToolId;
+        if (!activeId) return prev;
+        const curStack = prev.toolStacks[activeId];
+        if (!curStack || curStack.count <= 0) return prev;
+
+        const def = getToolDef(activeId);
+        if (curStack.currentDurability > 1) {
+          return {
+            ...prev,
+            toolStacks: {
+              ...prev.toolStacks,
+              [activeId]: {
+                count: curStack.count,
+                currentDurability: curStack.currentDurability - 1,
+              },
+            },
+          };
+        }
+
+        didBreak = true;
+        if (curStack.count > 1) {
+          const nextCount = curStack.count - 1;
+          breakNotice = `${def.name} đã hỏng — tự động cầm cây mới (còn x${nextCount})`;
+          return {
+            ...prev,
+            toolStacks: {
+              ...prev.toolStacks,
+              [activeId]: {
+                count: nextCount,
+                currentDurability: def.maxDurability,
+              },
+            },
+          };
+        }
+
+        const nextStacks = { ...prev.toolStacks };
+        delete nextStacks[activeId];
+        breakNotice = `${def.name} đã gãy! Ghé Xưởng Rèn Bruno để rèn thêm nhé.`;
+        return {
+          ...prev,
+          toolStacks: nextStacks,
+          equippedToolId: null,
+        };
+      });
+
+      if (didBreak) {
+        playToolBreakSound();
+      }
+      if (breakNotice) {
+        showToast(breakNotice);
+      }
+    },
+    [showToast],
+  );
+
+  const handleCollectDropItem = useCallback(
+    (itemId: string) => {
+      setTownState((prev) => ({
+        ...prev,
+        inventory: {
+          ...prev.inventory,
+          [itemId]: (prev.inventory[itemId] ?? 0) + 1,
+        },
+      }));
+      showToast(`+1 ${getItemDisplayName(itemId)}`);
+    },
+    [showToast],
+  );
+
+  const equippedToolId = townState.equippedToolId;
+  const equippedStack = equippedToolId ? townState.toolStacks[equippedToolId] : undefined;
+  const equippedDef =
+    equippedToolId && equippedStack && equippedStack.count > 0
+      ? getToolDef(equippedToolId)
+      : null;
 
   return (
     <main className="relative h-full w-full overflow-hidden bg-[#CBEBFB]">
@@ -223,6 +374,7 @@ export default function App() {
           if (!spec) setActiveTownNpcId(null);
         }}
         onInteractTownNpc={(id) => {
+          setPetMenuOpen(false);
           setPhoneOpen(false);
           setQuestBoardOpen(false);
           setActiveTownNpcId(id);
@@ -233,7 +385,118 @@ export default function App() {
           if (seats.length > 0) setPicnicSeats(seats);
         }}
         onActivePicnicSeatChange={setActivePicnicSeat}
+        equippedToolId={equippedDef ? equippedDef.id : null}
+        harvestSignal={harvestSignal}
+        onNearbyHarvestChange={setNearbyHarvestNode}
+        onHarvestImpact={handleHarvestImpact}
+        onCollectDropItem={handleCollectDropItem}
+        activePetId={townState.activePetId}
+        petJoySignal={petJoySignal}
+        petWhistleSignal={petWhistleSignal}
+        petMenuOpen={
+          petMenuOpen && !phoneOpen && !backpackOpen && !activeTownNpcId && !jacobOpen
+        }
+        petMenuAnchorRef={petMenuAnchorRef}
+        onInteractPet={() => {
+          if (!townState.activePetId) return;
+          setPetMenuOpen((prev) => !prev);
+        }}
+        onClosePetMenu={() => setPetMenuOpen(false)}
       />
+
+      {/* Radial 3-Button Fan Menu above Pet (strictly circular icons only, zero text) */}
+      <div
+        ref={petMenuAnchorRef}
+        style={{
+          visibility: 'hidden',
+          pointerEvents:
+            petMenuOpen &&
+            Boolean(townState.activePetId) &&
+            !phoneOpen &&
+            !backpackOpen &&
+            !activeTownNpcId &&
+            !jacobOpen
+              ? 'auto'
+              : 'none',
+        }}
+        className="fixed left-0 top-0 z-20"
+      >
+        <div className="relative h-0 w-0">
+          {/* Play with Pet (Smile icon -> character cheer + pet joy bounce) */}
+          <button
+            type="button"
+            aria-label="Đùa với pet"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              setAction('cheer');
+              setPetJoySignal((n) => n + 1);
+              setHappiness((h) => Math.min(100, h + 3));
+              setPetMenuOpen(false);
+            }}
+            style={{ transform: 'translate(calc(-50% - 46px), calc(-50% - 22px))' }}
+            className="absolute left-0 top-0 flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#F4729B] bg-[#FFFDF8] text-[#E11D62] shadow-md transition-transform hover:scale-110 active:scale-95"
+          >
+            <Smile className="h-5 w-5" />
+          </button>
+
+          {/* Whistle Recall (Còi -> call pet back from anywhere) */}
+          <button
+            type="button"
+            aria-label="Huýt sáo gọi pet"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              setPetWhistleSignal((n) => n + 1);
+              showToast('Huýt sáo gọi bé chạy lại!');
+              setPetMenuOpen(false);
+            }}
+            style={{ transform: 'translate(-50%, calc(-50% - 50px))' }}
+            className="absolute left-0 top-0 flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#38BDF8] bg-[#FFFDF8] text-[#0284C7] shadow-md transition-transform hover:scale-110 active:scale-95"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-5 w-5"
+            >
+              <path d="M3 12a5 5 0 1 0 9.4 2.4L14 13h6a2 2 0 0 0 0-4h-9a5 5 0 0 0-8 3Z" />
+              <circle cx="8" cy="14" r="1.4" fill="currentColor" stroke="none" />
+              <path d="M16 4v2M19.5 5l-1 1.5" />
+            </svg>
+          </button>
+
+          {/* Pet Food Bag (Túi thức ăn -> upcoming feeding feature) */}
+          <button
+            type="button"
+            aria-label="Cho pet ăn"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              showToast('Tính năng cho pet ăn sẽ mở ở bản cập nhật sau!');
+              setPetMenuOpen(false);
+            }}
+            style={{ transform: 'translate(calc(-50% + 46px), calc(-50% - 22px))' }}
+            className="absolute left-0 top-0 flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#F59E0B] bg-[#FFFDF8] text-[#D97706] shadow-md transition-transform hover:scale-110 active:scale-95"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="h-5 w-5"
+            >
+              <path d="M6 8h12l1 12a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20L6 8Z" />
+              <path d="M7.5 8 6.5 4.5h11L16.5 8" />
+              <circle cx="12" cy="15" r="1.6" />
+              <circle cx="9.6" cy="12.8" r="0.8" fill="currentColor" stroke="none" />
+              <circle cx="14.4" cy="12.8" r="0.8" fill="currentColor" stroke="none" />
+            </svg>
+          </button>
+        </div>
+      </div>
 
       {/* Floating 3D-projected Spatial Portal Label (visible only when near) */}
       <div
@@ -330,45 +593,174 @@ export default function App() {
         )}
       </div>
 
-      {/* Top-Right Compact Smartphone Icon & Phone Overlay */}
-      <PhoneHUD
-        open={phoneOpen}
-        onToggleOpen={() => {
-          setActiveTownNpcId(null);
-          setPhoneOpen((prev) => !prev);
-        }}
-        species={species}
-        onSelectSpecies={setSpecies}
-        characterName={customNames[species]}
-        customNames={customNames}
-        onChangeCharacterName={(nextName) => {
-          const clean = nextName.trim() || CHARACTER_PRESETS[species].name;
-          setCustomNames((prev) => {
-            const updated = { ...prev, [species]: clean };
-            try {
-              window.localStorage.setItem(
-                'daomay_custom_names',
-                JSON.stringify(updated),
-              );
-            } catch {
-              // ignore storage errors
-            }
-            return updated;
-          });
-        }}
-        outfit={currentOutfit}
-        onChangeOutfit={handleChangeOutfit}
-        action={action}
-        onSelectAction={handleSelectAction}
-        cameraPreset={cameraPreset}
-        onSelectCameraPreset={setCameraPreset}
-        onResetPosition={() => setResetPoseSignal((n) => n + 1)}
-        arrivalDateLabel={arrivalDateLabel}
-        energy={energy}
-        happiness={happiness}
-        xuMay={townState.xuMay}
-        activePetLabel={activePetLabel}
-      />
+      {/* Top-Right Compact Backpack + Smartphone Bar + Equipped Tool Pill */}
+      <div className="fixed right-3 top-3 z-20 flex flex-col items-end gap-2 sm:right-5 sm:top-5">
+        <div className="flex items-center gap-2">
+          {!phoneOpen && (
+            <button
+              type="button"
+              onClick={() => {
+                setPetMenuOpen(false);
+                setActiveTownNpcId(null);
+                setPhoneOpen(false);
+                setBackpackOpen(true);
+              }}
+              aria-label="Mở túi đồ"
+              title="Túi đồ"
+              className="relative flex h-11 w-11 items-center justify-center rounded-2xl border-2 border-[#C99B62] bg-[#FFFDF8] text-[#B86E2E] shadow-md transition-transform hover:scale-105 active:scale-95"
+            >
+              <Backpack className="h-5 w-5" />
+            </button>
+          )}
+
+          <PhoneHUD
+            open={phoneOpen}
+            inlineTrigger={true}
+            onToggleOpen={() => {
+              setPetMenuOpen(false);
+              setActiveTownNpcId(null);
+              setBackpackOpen(false);
+              setPhoneOpen((prev) => !prev);
+            }}
+            species={species}
+            onSelectSpecies={setSpecies}
+            characterName={customNames[species]}
+            customNames={customNames}
+            onChangeCharacterName={(nextName) => {
+              const clean = nextName.trim() || CHARACTER_PRESETS[species].name;
+              setCustomNames((prev) => {
+                const updated = { ...prev, [species]: clean };
+                try {
+                  window.localStorage.setItem(
+                    'daomay_custom_names',
+                    JSON.stringify(updated),
+                  );
+                } catch {
+                  // ignore storage errors
+                }
+                return updated;
+              });
+            }}
+            outfit={currentOutfit}
+            onChangeOutfit={handleChangeOutfit}
+            action={action}
+            onSelectAction={handleSelectAction}
+            cameraPreset={cameraPreset}
+            onSelectCameraPreset={setCameraPreset}
+            onResetPosition={() => setResetPoseSignal((n) => n + 1)}
+            arrivalDateLabel={arrivalDateLabel}
+            energy={energy}
+            happiness={happiness}
+            xuMay={townState.xuMay}
+            activePetLabel={activePetLabel}
+            adoptedPets={townState.adoptedPets}
+            activePetId={townState.activePetId}
+            onSelectActivePet={(petId) => {
+              setTownState((prev) => ({ ...prev, activePetId: petId }));
+              if (petId) {
+                const found = PET_CATALOG.find((p) => p.id === petId);
+                if (found) showToast(`${found.name} đang đi theo bạn!`);
+              } else {
+                showToast('Đã cho thú cưng nghỉ ngơi.');
+              }
+            }}
+            onWhistlePet={() => {
+              setPetWhistleSignal((n) => n + 1);
+              setPhoneOpen(false);
+              showToast('Huýt sáo gọi bé chạy lại!');
+            }}
+          />
+        </div>
+
+        {/* Equipped Tool Durability Mini-Pill */}
+        {!phoneOpen && equippedDef && equippedStack && (
+          <button
+            type="button"
+            onClick={() => {
+              setBackpackTab('equip');
+              setBackpackOpen(true);
+            }}
+            className="flex items-center gap-2 rounded-2xl border-2 border-[#D8C7AE] bg-[#FFFDF8]/95 px-2.5 py-1.5 shadow-md transition-transform hover:scale-[1.02] active:scale-95"
+          >
+            <div className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-[#F6EFE2]">
+              <Item3DIcon itemId={equippedDef.id} className="h-7 w-7" />
+              <span className="absolute -bottom-1 -right-1 rounded bg-[#2D2620] px-1 text-[8.5px] font-extrabold text-white">
+                x{equippedStack.count}
+              </span>
+            </div>
+            <div className="flex flex-col items-start">
+              <span className="text-[10.5px] font-extrabold leading-tight text-[#2D2620]">
+                {equippedDef.shortName}
+              </span>
+              <div className="mt-1 flex items-center gap-1">
+                <div className="h-1.5 w-14 overflow-hidden rounded-full bg-[#E5DAC7]">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      equippedStack.currentDurability / equippedDef.maxDurability > 0.35
+                        ? 'bg-[#469B6C]'
+                        : 'bg-[#E67E22]'
+                    }`}
+                    style={{
+                      width: `${Math.max(
+                        0,
+                        Math.min(
+                          100,
+                          (equippedStack.currentDurability / equippedDef.maxDurability) *
+                            100,
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
+                <span className="text-[9.5px] font-bold tabular-nums text-[#6B5D50]">
+                  {equippedStack.currentDurability}
+                </span>
+              </div>
+            </div>
+          </button>
+        )}
+      </div>
+
+      {/* Starter Gathering Guide (Dismissible 2-step tip for Wood & Stone tools) */}
+      {!townState.gatherGuideDismissed && !phoneOpen && !backpackOpen && !activeTownNpcId && (
+        <div className="fixed left-3 top-3 z-20 w-[min(250px,calc(100vw-116px))] rounded-2xl border-2 border-[#A8D5BA] bg-[#FFFDF7]/95 p-2.5 shadow-md sm:left-5 sm:top-5">
+          <div className="flex items-start justify-between gap-2">
+            <p className="font-display text-[11px] font-extrabold text-[#2B6E4A]">
+              Chặt gỗ & Cuốc đá
+            </p>
+            <button
+              type="button"
+              onClick={() =>
+                setTownState((prev) => ({ ...prev, gatherGuideDismissed: true }))
+              }
+              aria-label="Đóng hướng dẫn"
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#EEF6F0] text-[#5A4E43] hover:bg-[#DCECE1]"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+          <p className="mt-1 text-[10.5px] font-medium leading-snug text-[#4B3F35]">
+            Mở <b>Túi đồ → Trang bị</b> chọn <b>Rìu gỗ / Cuốc gỗ</b> rồi lại gần cây hoặc đá để thu thập (cây và đá không mất)!
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setBackpackTab('equip');
+              setBackpackOpen(true);
+            }}
+            className="mt-1.5 rounded-lg bg-[#469B6C] px-2.5 py-1 text-[10.5px] font-extrabold text-white active:scale-95"
+          >
+            Chọn công cụ
+          </button>
+        </div>
+      )}
+
+      {/* Floating Harvest / Pickup Toast */}
+      {toastMsg && (
+        <div className="pointer-events-none fixed left-1/2 top-16 z-30 -translate-x-1/2 rounded-full border-2 border-[#D9C7AC] bg-[#FFFDF7]/95 px-3.5 py-1.5 text-xs font-extrabold text-[#2D2620] shadow-lg">
+          {toastMsg}
+        </div>
+      )}
 
       {/* Mobile / Touch Virtual Joystick (bottom-left corner) */}
       <div className="fixed bottom-5 left-4 z-10 sm:left-6">
@@ -544,8 +936,45 @@ export default function App() {
         />
       )}
 
-      {/* Mobile / Touch Jump Button (bottom-right corner) */}
-      <div className="fixed bottom-5 right-4 z-10 sm:right-6">
+      {/* Backpack & Equipment Modal */}
+      <BackpackModal
+        open={backpackOpen && !phoneOpen}
+        activeTab={backpackTab}
+        onChangeTab={setBackpackTab}
+        onClose={() => setBackpackOpen(false)}
+        townState={townState}
+        onEquipTool={handleEquipTool}
+      />
+
+      {/* Mobile / Touch Harvest + Jump Buttons (bottom-right corner) */}
+      <div className="fixed bottom-5 right-4 z-10 flex flex-col items-center gap-2.5 sm:right-6">
+        {nearbyHarvestNode &&
+          equippedDef &&
+          !phoneOpen &&
+          !backpackOpen &&
+          !activeTownNpcId && (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                setHarvestSignal((n) => n + 1);
+              }}
+              aria-label={
+                nearbyHarvestNode.kind === 'tree' ? 'Chặt gỗ' : 'Cuốc đá'
+              }
+              className="flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 border-[#C98548] bg-[#FFF8EB] text-[#8F4D1C] shadow-md active:scale-95 active:bg-[#D97A38] active:text-white"
+            >
+              {nearbyHarvestNode.kind === 'tree' ? (
+                <Axe className="h-5 w-5" />
+              ) : (
+                <Pickaxe className="h-5 w-5" />
+              )}
+              <span className="mt-0.5 text-[9.5px] font-extrabold leading-none">
+                {nearbyHarvestNode.kind === 'tree' ? 'Chặt gỗ' : 'Cuốc đá'}
+              </span>
+            </button>
+          )}
+
         <button
           type="button"
           onPointerDown={(e) => {
