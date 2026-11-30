@@ -1084,7 +1084,16 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         );
         if (pendingPetJoyRef.current) {
           pendingPetJoyRef.current = false;
-          pet?.triggerJoyJump();
+          if (pet && pet.root.visible) {
+            pet.triggerJoyJump(
+              rig.root.position.x,
+              playerY,
+              rig.root.position.z,
+              rig.root.rotation.y,
+              stage.getGroundHeight,
+              stage.resolveCollision,
+            );
+          }
         }
         if (pendingPetWhistleRef.current) {
           pendingPetWhistleRef.current = false;
@@ -1120,6 +1129,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           isClimbing,
           stage.getGroundHeight,
           stage.resolveCollision,
+          petMenuOpenRef.current,
         );
         townNpcs?.update(
           delta,

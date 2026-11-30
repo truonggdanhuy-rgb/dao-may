@@ -127,6 +127,7 @@ export default function App() {
   const [petWhistleSignal, setPetWhistleSignal] = useState(0);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const cheerTimerRef = useRef<number | null>(null);
 
   const arrivalDateLabel = useMemo(() => getOrInitArrivalDate(), []);
   const moveInputRef = useRef({ x: 0, y: 0 });
@@ -204,6 +205,24 @@ export default function App() {
     return found ? `${found.name} (${found.speciesLabel})` : null;
   }, [townState.activePetId]);
 
+  const clearCheerTimer = useCallback(() => {
+    if (cheerTimerRef.current !== null) {
+      window.clearTimeout(cheerTimerRef.current);
+      cheerTimerRef.current = null;
+    }
+  }, []);
+
+  const startTimedCheer = useCallback(() => {
+    clearCheerTimer();
+    setAction('cheer');
+    cheerTimerRef.current = window.setTimeout(() => {
+      cheerTimerRef.current = null;
+      setAction((cur) => (cur === 'cheer' ? 'idle' : cur));
+    }, 3000);
+  }, [clearCheerTimer]);
+
+  useEffect(() => () => clearCheerTimer(), [clearCheerTimer]);
+
   const handleChangeOutfit = (nextOutfit: OutfitConfig) => {
     setOutfitsBySpecies((prev) => ({
       ...prev,
@@ -213,8 +232,14 @@ export default function App() {
   };
 
   const handleSelectAction = (nextAction: ActionType) => {
+    if (nextAction === 'cheer') {
+      startTimedCheer();
+      setHappiness((h) => Math.min(100, h + 2));
+      return;
+    }
+    clearCheerTimer();
     setAction(nextAction);
-    if (nextAction === 'wave' || nextAction === 'cheer') {
+    if (nextAction === 'wave') {
       setHappiness((h) => Math.min(100, h + 2));
     } else if (nextAction === 'sit') {
       setEnergy((en) => Math.min(100, en + 2));
@@ -350,7 +375,10 @@ export default function App() {
         jacobWaveSignal={jacobWaveSignal}
         activeTownNpcId={activeTownNpcId}
         townNpcWaveSignal={townNpcWaveSignal}
-        onActionCancel={() => setAction('idle')}
+        onActionCancel={() => {
+          clearCheerTimer();
+          setAction('idle');
+        }}
         onPortalProximityChange={setNearPortal}
         onJacobProximityChange={(near) => {
           setNearJacob(near);
@@ -428,7 +456,7 @@ export default function App() {
             aria-label="Đùa với pet"
             onPointerDown={(e) => {
               e.stopPropagation();
-              setAction('cheer');
+              startTimedCheer();
               setPetJoySignal((n) => n + 1);
               setHappiness((h) => Math.min(100, h + 3));
               setPetMenuOpen(false);

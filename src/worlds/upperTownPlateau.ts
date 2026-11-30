@@ -1143,129 +1143,250 @@ export function buildUpperTownAndLandmarks(
   parentGroup.add(vineGroup);
 
   // ---------------------------------------------------------------------------
-  // 4. SPATIAL PORTAL ("Cổng Không Gian") ON LOWER ISLAND
+  // 4. SPATIAL PORTAL ("Cổng Không Gian") ON LOWER ISLAND — STRAIGHT & ORNATE
   // ---------------------------------------------------------------------------
   const portalY = lowerTerrainHeight(PORTAL_X, PORTAL_Z);
   const portalGroup = new THREE.Group();
   portalGroup.position.set(PORTAL_X, portalY, PORTAL_Z);
-  portalGroup.rotation.y = -1.18;
+  // Face squarely South (+Z) toward the main camera & stone approach path
+  portalGroup.rotation.y = 0;
 
-  const pStoneLight = createToonMaterial('#9FA7B0');
-  const pStoneDark = createToonMaterial('#7D858E');
+  const pStoneLight = createToonMaterial('#B5BCC4');
+  const pStoneMid = createToonMaterial('#939CA6');
+  const pStoneDark = createToonMaterial('#6E7782');
+  const pGoldTrim = createToonMaterial('#E6C367');
   const pRuneGlow = createToonMaterial('#67E8F9', {
-    emissive: '#38BDF8',
-    emissiveIntensity: 0.65,
+    emissive: '#22D3EE',
+    emissiveIntensity: 0.75,
   });
   const pCrystalMat = createToonMaterial('#C084FC', {
     emissive: '#A855F7',
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0.55,
   });
+  const pMossMat = createToonMaterial('#64B554');
+  const pBlossomMat = createToonMaterial('#F9A8D4');
 
-  const daisBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.75, 1.92, 0.22, 14),
+  // Deeply seated octagonal stepped stone sanctuary dais + wide front stairs (+Z)
+  const daisSub = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.88, 2.04, 0.34, 8),
     pStoneDark,
   );
-  daisBase.position.y = 0.08;
+  daisSub.rotation.y = Math.PI / 8;
+  daisSub.position.y = 0.02;
+  const daisMid = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.56, 1.72, 0.16, 8),
+    pStoneMid,
+  );
+  daisMid.rotation.y = Math.PI / 8;
+  daisMid.position.y = 0.22;
   const daisTop = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.38, 1.48, 0.16, 14),
+    new THREE.CylinderGeometry(1.28, 1.38, 0.12, 8),
     pStoneLight,
   );
-  daisTop.position.y = 0.22;
+  daisTop.rotation.y = Math.PI / 8;
+  daisTop.position.y = 0.33;
   const daisRuneRing = new THREE.Mesh(
-    new THREE.TorusGeometry(1.16, 0.045, 6, 24),
+    new THREE.TorusGeometry(1.04, 0.038, 6, 32),
     pRuneGlow,
   );
   daisRuneRing.rotation.x = Math.PI / 2;
-  daisRuneRing.position.y = 0.305;
-  portalGroup.add(daisBase, daisTop, daisRuneRing);
+  daisRuneRing.position.y = 0.395;
+  portalGroup.add(daisSub, daisMid, daisTop, daisRuneRing);
 
+  // Two tidy wide stone steps on South (+Z) entrance
+  const stepLower = new THREE.Mesh(
+    new THREE.BoxGeometry(1.74, 0.14, 0.42),
+    pStoneDark,
+  );
+  stepLower.position.set(0, 0.07, 1.82);
+  const stepUpper = new THREE.Mesh(
+    new THREE.BoxGeometry(1.52, 0.14, 0.38),
+    pStoneMid,
+  );
+  stepUpper.position.set(0, 0.2, 1.56);
+  portalGroup.add(stepLower, stepUpper);
+
+  // Sculpted stone columns with stepped plinths, rune inlays, capitals & flanking lanterns
   for (const side of [-1, 1]) {
-    const pillar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.24, 0.32, 1.85, 8),
-      pStoneLight,
-    );
-    pillar.position.set(side * 1.02, 1.15, 0);
+    const px = side * 1.04;
     const plinth = new THREE.Mesh(
-      new THREE.BoxGeometry(0.62, 0.26, 0.56),
+      new THREE.BoxGeometry(0.6, 0.28, 0.58),
       pStoneDark,
     );
-    plinth.position.set(side * 1.02, 0.4, 0);
-    const runeBand = new THREE.Mesh(
-      new THREE.TorusGeometry(0.265, 0.032, 6, 14),
+    plinth.position.set(px, 0.5, 0);
+    const plinthTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.52, 0.09, 0.5),
+      pStoneMid,
+    );
+    plinthTrim.position.set(px, 0.67, 0);
+
+    const pillar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 1.52, 0.38),
+      pStoneLight,
+    );
+    pillar.position.set(px, 1.44, 0);
+
+    const inlay = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 1.06, 0.41),
       pRuneGlow,
     );
-    runeBand.rotation.x = Math.PI / 2;
-    runeBand.position.set(side * 1.02, 1.35, 0);
-    portalGroup.add(pillar, plinth, runeBand);
-  }
+    inlay.position.set(px, 1.44, 0);
 
-  const arch = new THREE.Mesh(
-    new THREE.TorusGeometry(1.02, 0.23, 9, 20, Math.PI),
-    pStoneLight,
-  );
-  arch.position.set(0, 1.98, 0);
-  portalGroup.add(arch);
+    const capital = new THREE.Mesh(
+      new THREE.BoxGeometry(0.54, 0.18, 0.52),
+      pStoneMid,
+    );
+    capital.position.set(px, 2.25, 0);
 
-  const keystone = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.26, 0),
-    pCrystalMat,
-  );
-  keystone.scale.set(0.85, 1.35, 0.85);
-  keystone.position.set(0, 3.06, 0);
-  portalGroup.add(keystone);
+    const goldCollar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.46, 0.06, 0.46),
+      pGoldTrim,
+    );
+    goldCollar.position.set(px, 2.13, 0);
 
-  const pMossMat = createToonMaterial('#64B554');
-  for (const side of [-1, 1]) {
+    // Flanking stone lantern posts sitting cleanly on the front terrace corners
+    const lanBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.19, 0.42, 6),
+      pStoneDark,
+    );
+    lanBase.position.set(side * 1.48, 0.46, 0.72);
+    const lanCrystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.13, 0),
+      pRuneGlow,
+    );
+    lanCrystal.scale.set(0.85, 1.35, 0.85);
+    lanCrystal.position.set(side * 1.48, 0.82, 0.72);
+    const lanCap = new THREE.Mesh(
+      new THREE.ConeGeometry(0.19, 0.14, 6),
+      pStoneMid,
+    );
+    lanCap.position.set(side * 1.48, 1.02, 0.72);
+
+    // Subtle moss & sky-flower accents nestled on column shoulders
     const moss = new THREE.Mesh(
-      new THREE.SphereGeometry(0.28, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      new THREE.SphereGeometry(0.24, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.55),
       pMossMat,
     );
-    moss.scale.set(1.1, 0.55, 1.0);
-    moss.position.set(side * 1.02, 2.02, 0.08);
-    portalGroup.add(moss);
+    moss.scale.set(1.1, 0.52, 0.95);
+    moss.position.set(px + side * 0.08, 2.34, 0.06);
+    const bloom = new THREE.Mesh(
+      new THREE.SphereGeometry(0.065, 6, 5),
+      pBlossomMat,
+    );
+    bloom.position.set(px + side * 0.14, 2.41, 0.14);
+
+    portalGroup.add(
+      plinth,
+      plinthTrim,
+      pillar,
+      inlay,
+      capital,
+      goldCollar,
+      lanBase,
+      lanCrystal,
+      lanCap,
+      moss,
+      bloom,
+    );
   }
 
-  const vortexCore = new THREE.Mesh(
-    new THREE.CircleGeometry(0.86, 22),
+  // Ornate arch ring + carved stone voussoir blocks + glowing keystone crown
+  const arch = new THREE.Mesh(
+    new THREE.TorusGeometry(1.04, 0.2, 8, 28, Math.PI),
+    pStoneLight,
+  );
+  arch.position.set(0, 2.26, 0);
+  const archInnerRim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.87, 0.04, 6, 24, Math.PI),
+    pGoldTrim,
+  );
+  archInnerRim.position.set(0, 2.26, 0);
+  portalGroup.add(arch, archInnerRim);
+
+  for (let v = 1; v <= 5; v++) {
+    const va = (v / 6) * Math.PI;
+    const vx = Math.cos(va) * 1.06;
+    const vy = 2.26 + Math.sin(va) * 1.06;
+    const voussoir = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.28, 0.44),
+      v === 3 ? pStoneMid : pStoneDark,
+    );
+    voussoir.position.set(vx, vy, 0);
+    voussoir.rotation.z = va - Math.PI / 2;
+    portalGroup.add(voussoir);
+  }
+
+  // Crown crystal housing & levitating amethyst keystone
+  const crownHolder = new THREE.Mesh(
+    new THREE.ConeGeometry(0.22, 0.26, 6),
+    pGoldTrim,
+  );
+  crownHolder.rotation.x = Math.PI;
+  crownHolder.position.set(0, 3.36, 0);
+  const keystone = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.24, 0),
+    pCrystalMat,
+  );
+  keystone.scale.set(0.85, 1.42, 0.85);
+  keystone.position.set(0, 3.62, 0);
+  portalGroup.add(crownHolder, keystone);
+
+  // Layered magical starlight portal mirror & twin swirling rune rings
+  const portalCenterY = 1.9;
+  const vortexBack = new THREE.Mesh(
+    new THREE.CircleGeometry(0.86, 28),
     new THREE.MeshBasicMaterial({
-      color: '#7DD3FC',
+      color: '#1E3A8A',
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.44,
       side: THREE.DoubleSide,
       depthWrite: false,
     }),
   );
-  vortexCore.position.set(0, 1.56, 0);
-  vortexCore.scale.set(0.92, 1.25, 1);
+  vortexBack.position.set(0, portalCenterY, -0.02);
+  vortexBack.scale.set(0.96, 1.32, 1);
+
+  const vortexCore = new THREE.Mesh(
+    new THREE.CircleGeometry(0.82, 28),
+    new THREE.MeshBasicMaterial({
+      color: '#67E8F9',
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  vortexCore.position.set(0, portalCenterY, 0.01);
+  vortexCore.scale.set(0.94, 1.28, 1);
 
   const vortexRingOuter = new THREE.Mesh(
-    new THREE.TorusGeometry(0.78, 0.042, 6, 24),
+    new THREE.TorusGeometry(0.76, 0.036, 6, 28),
     new THREE.MeshBasicMaterial({
       color: '#BAE6FD',
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.9,
     }),
   );
-  vortexRingOuter.position.set(0, 1.56, 0);
+  vortexRingOuter.position.set(0, portalCenterY, 0.02);
   vortexRingOuter.scale.set(0.92, 1.24, 1);
 
   const vortexRingInner = new THREE.Mesh(
-    new THREE.TorusGeometry(0.52, 0.036, 6, 20),
+    new THREE.TorusGeometry(0.48, 0.03, 6, 24),
     new THREE.MeshBasicMaterial({
-      color: '#E9D5FF',
+      color: '#F3E8FF',
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.92,
     }),
   );
-  vortexRingInner.position.set(0, 1.56, 0.02);
+  vortexRingInner.position.set(0, portalCenterY, 0.04);
   vortexRingInner.scale.set(0.92, 1.22, 1);
 
-  portalGroup.add(vortexCore, vortexRingOuter, vortexRingInner);
+  portalGroup.add(vortexBack, vortexCore, vortexRingOuter, vortexRingInner);
 
   const portalShards: THREE.Mesh[] = [];
   for (let i = 0; i < 6; i++) {
     const shard = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.085, 0),
+      new THREE.OctahedronGeometry(0.075, 0),
       i % 2 === 0 ? pRuneGlow : pCrystalMat,
     );
     portalGroup.add(shard);
@@ -1273,7 +1394,7 @@ export function buildUpperTownAndLandmarks(
   }
 
   parentGroup.add(portalGroup);
-  lowerCircleColliders.push({ x: PORTAL_X, z: PORTAL_Z, radius: 1.45 });
+  lowerCircleColliders.push({ x: PORTAL_X, z: PORTAL_Z, radius: 1.48 });
 
   // ---------------------------------------------------------------------------
   // 5. GRACEFUL SOFT SAKURA TREE + 4-SEAT PICNIC BLANKET & FOOD TABLE ON HILLTOP
@@ -1986,18 +2107,18 @@ export function buildUpperTownAndLandmarks(
       townPlaza.update(elapsed, onTown && playerY < 16.5);
 
       if (onLower) {
-        keystone.position.y = 3.06 + Math.sin(elapsed * 2.2) * 0.07;
+        keystone.position.y = 3.62 + Math.sin(elapsed * 2.2) * 0.07;
         keystone.rotation.y = elapsed * 0.9;
         vortexRingOuter.rotation.z = elapsed * 0.55;
         vortexRingInner.rotation.z = -elapsed * 0.85;
         const coreScale = 1 + Math.sin(elapsed * 2.6) * 0.04;
-        vortexCore.scale.set(0.92 * coreScale, 1.25 * coreScale, 1);
+        vortexCore.scale.set(0.94 * coreScale, 1.28 * coreScale, 1);
 
         for (let i = 0; i < portalShards.length; i++) {
           const a = elapsed * 0.85 + (i / portalShards.length) * Math.PI * 2;
           portalShards[i].position.set(
-            Math.cos(a) * 0.94,
-            1.56 + Math.sin(a) * 1.18,
+            Math.cos(a) * 0.9,
+            portalCenterY + Math.sin(a) * 1.15,
             Math.sin(elapsed * 1.6 + i) * 0.14,
           );
           portalShards[i].rotation.y = elapsed * 1.5 + i;

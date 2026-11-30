@@ -143,11 +143,12 @@ const PATH_POLYLINES: [number, number][][] = [
     [1.6, -8.3],
     [1.6, -10.5],
   ],
-  // East Plaza -> Spatial Portal Clearing
+  // East Plaza -> Spatial Portal Clearing (leads straight to South stone stairs)
   [
     [1.6, 2.0],
-    [4.1, 1.5],
-    [6.0, 1.1],
+    [4.2, 2.55],
+    [6.3, 2.65],
+    [7.4, 2.55],
   ],
   // Plaza -> South Cloud Lookout
   [
@@ -2495,7 +2496,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     }),
     getPortalAnchor: () => ({
       x: PORTAL_X,
-      y: getTerrainHeight(PORTAL_X, PORTAL_Z) + 3.25,
+      y: getTerrainHeight(PORTAL_X, PORTAL_Z) + 3.9,
       z: PORTAL_Z,
       groundX: PORTAL_X,
       groundZ: PORTAL_Z,

@@ -84,6 +84,11 @@ export class CritterCharacterRig {
   private earBounce = 0;
   private earBounceVel = 0;
   private jumpPhase = 0;
+  private earBaseRightX = 0;
+  private earBaseRightZ = -0.1;
+  private earBaseLeftX = 0;
+  private earBaseLeftZ = 0.1;
+  private earHatCleared = false;
 
   constructor(species: CharacterSpecies, outfit: OutfitConfig) {
     this.species = species;
@@ -332,18 +337,29 @@ export class CritterCharacterRig {
       tailTip.position.set(0, 0.135, -0.175);
       this.tailPivot.add(tailTip);
     } else {
-      const pom = new THREE.Mesh(
-        new THREE.SphereGeometry(0.092, 18, 14),
-        furMat,
-      );
-      pom.position.set(0, 0.01, -0.032);
-      this.tailPivot.add(pom);
-      const pomTop = new THREE.Mesh(
-        new THREE.SphereGeometry(0.058, 14, 10),
+      // Longer, silky sculpted plush bunny tail with soft secondary fur plume tip
+      const bunnyTailPts = [
+        new THREE.Vector2(0.001, 0.0),
+        new THREE.Vector2(0.048, 0.015),
+        new THREE.Vector2(0.078, 0.065),
+        new THREE.Vector2(0.072, 0.125),
+        new THREE.Vector2(0.044, 0.172),
+        new THREE.Vector2(0.001, 0.195),
+      ];
+      const bunnyTailGeo = new THREE.LatheGeometry(bunnyTailPts, 18);
+      const bunnyTailMesh = new THREE.Mesh(bunnyTailGeo, furMat);
+      bunnyTailMesh.scale.set(1.06, 1.0, 0.96);
+      bunnyTailMesh.rotation.x = -0.76;
+      this.tailPivot.add(bunnyTailMesh);
+
+      const tailPlumeTip = new THREE.Mesh(
+        new THREE.SphereGeometry(0.052, 16, 12),
         secMat,
       );
-      pomTop.position.set(0, 0.028, -0.075);
-      this.tailPivot.add(pomTop);
+      tailPlumeTip.scale.set(0.95, 1.12, 0.95);
+      tailPlumeTip.position.set(0, 0.112, -0.108);
+      tailPlumeTip.rotation.x = -0.76;
+      this.tailPivot.add(tailPlumeTip);
     }
 
     // 5. Head (Slightly smaller, cuter Puppy head + Petite Bunny head)
@@ -445,30 +461,63 @@ export class CritterCharacterRig {
       happyRim.position.set(0, 0.258, 0.47);
       this.mouthHappyGroup.add(happySmile, happyRim);
 
-      // Soft rounded teardrop floppy ears scaled cleanly for 0.405 head
-      this.earRightPivot.position.set(-0.37, 0.52, 0.0);
-      this.earLeftPivot.position.set(0.37, 0.52, 0.0);
+      // Plush double-layered floppy puppy ears seated cleanly at temple below hats
       this.headPivot.add(this.earRightPivot, this.earLeftPivot);
 
       const dogEarPts = [
         new THREE.Vector2(0.001, 0.0),
-        new THREE.Vector2(0.056, 0.03),
-        new THREE.Vector2(0.102, 0.13),
-        new THREE.Vector2(0.115, 0.24),
-        new THREE.Vector2(0.082, 0.32),
-        new THREE.Vector2(0.001, 0.34),
+        new THREE.Vector2(0.052, 0.024),
+        new THREE.Vector2(0.088, 0.095),
+        new THREE.Vector2(0.114, 0.19),
+        new THREE.Vector2(0.106, 0.29),
+        new THREE.Vector2(0.072, 0.345),
+        new THREE.Vector2(0.001, 0.365),
       ];
-      const dogEarGeo = new THREE.LatheGeometry(dogEarPts, 20);
+      const dogEarGeo = new THREE.LatheGeometry(dogEarPts, 22);
       dogEarGeo.rotateX(Math.PI);
+
+      const innerEarPts = [
+        new THREE.Vector2(0.001, 0.05),
+        new THREE.Vector2(0.048, 0.11),
+        new THREE.Vector2(0.068, 0.21),
+        new THREE.Vector2(0.054, 0.295),
+        new THREE.Vector2(0.001, 0.325),
+      ];
+      const innerEarGeo = new THREE.LatheGeometry(innerEarPts, 16);
+      innerEarGeo.rotateX(Math.PI);
 
       const earMat = createToonMaterial(
         new THREE.Color(outfit.furColor).multiplyScalar(0.84).getStyle(),
       );
+      const innerEarMat = createToonMaterial(
+        new THREE.Color(outfit.furColor)
+          .lerp(new THREE.Color(outfit.secondaryFurColor), 0.52)
+          .getStyle(),
+      );
       const buildDogEar = (pivot: THREE.Group, isNegX: boolean) => {
-        const ear = new THREE.Mesh(dogEarGeo.clone(), earMat);
-        ear.scale.set(0.54, 1.0, 1.12);
-        ear.rotation.z = isNegX ? -0.34 : 0.34;
-        pivot.add(ear);
+        const earWrap = new THREE.Group();
+        earWrap.rotation.z = isNegX ? -0.14 : 0.14;
+        earWrap.rotation.y = isNegX ? 0.12 : -0.12;
+
+        // Smooth fur hinge tuft so ear never detaches during movement
+        const hingeBall = new THREE.Mesh(
+          new THREE.SphereGeometry(0.056, 14, 12),
+          earMat,
+        );
+        hingeBall.scale.set(0.85, 0.9, 1.0);
+        earWrap.add(hingeBall);
+
+        const outerEar = new THREE.Mesh(dogEarGeo.clone(), earMat);
+        outerEar.scale.set(0.56, 1.0, 1.12);
+        outerEar.position.set(isNegX ? -0.015 : 0.015, -0.01, 0.0);
+        earWrap.add(outerEar);
+
+        const innerPad = new THREE.Mesh(innerEarGeo.clone(), innerEarMat);
+        innerPad.scale.set(0.32, 0.92, 0.78);
+        innerPad.position.set(isNegX ? -0.004 : 0.004, -0.012, 0.018);
+        earWrap.add(innerPad);
+
+        pivot.add(earWrap);
       };
       buildDogEar(this.earRightPivot, true);
       buildDogEar(this.earLeftPivot, false);
@@ -508,35 +557,45 @@ export class CritterCharacterRig {
       happyDRim.position.set(0, 0.266, 0.374);
       this.mouthHappyGroup.add(happyD, happyDRim);
 
-      this.earRightPivot.position.set(-0.148, 0.66, -0.02);
-      this.earLeftPivot.position.set(0.148, 0.66, -0.02);
       this.headPivot.add(this.earRightPivot, this.earLeftPivot);
 
-      const buildBunnyEar = (pivot: THREE.Group, isNegX: boolean) => {
-        const earGroup = new THREE.Group();
-        earGroup.rotation.z = isNegX ? 0.17 : -0.15;
-        earGroup.rotation.x = isNegX ? 0.04 : 0.08;
+      const bunnyEarPts = [
+        new THREE.Vector2(0.001, 0.0),
+        new THREE.Vector2(0.056, 0.035),
+        new THREE.Vector2(0.094, 0.16),
+        new THREE.Vector2(0.098, 0.31),
+        new THREE.Vector2(0.072, 0.43),
+        new THREE.Vector2(0.032, 0.485),
+        new THREE.Vector2(0.001, 0.505),
+      ];
+      const bunnyEarGeo = new THREE.LatheGeometry(bunnyEarPts, 22);
 
-        const outer = new THREE.Mesh(
-          new THREE.SphereGeometry(0.096, 24, 20),
+      const buildBunnyEar = (pivot: THREE.Group) => {
+        const earGroup = new THREE.Group();
+
+        const baseTuft = new THREE.Mesh(
+          new THREE.SphereGeometry(0.054, 14, 10),
           furMat,
         );
-        outer.scale.set(0.94, 2.55, 0.45);
-        outer.position.set(0, 0.24, 0);
+        baseTuft.scale.set(0.95, 0.78, 0.75);
+        earGroup.add(baseTuft);
+
+        const outer = new THREE.Mesh(bunnyEarGeo.clone(), furMat);
+        outer.scale.set(0.94, 1.0, 0.46);
         earGroup.add(outer);
 
         const inner = new THREE.Mesh(
-          new THREE.SphereGeometry(0.068, 20, 16),
+          new THREE.SphereGeometry(0.064, 18, 14),
           secMat,
         );
-        inner.scale.set(0.7, 1.9, 0.2);
-        inner.position.set(0, 0.225, 0.033);
+        inner.scale.set(0.66, 2.25, 0.18);
+        inner.position.set(0, 0.24, 0.028);
         earGroup.add(inner);
 
         pivot.add(earGroup);
       };
-      buildBunnyEar(this.earRightPivot, true);
-      buildBunnyEar(this.earLeftPivot, false);
+      buildBunnyEar(this.earRightPivot);
+      buildBunnyEar(this.earLeftPivot);
     }
 
     this.applyOutfit(outfit);
@@ -1094,119 +1153,294 @@ export class CritterCharacterRig {
 
       this.handAnchorRight.add(stickGroup);
     } else if (outfit.prop === 'leaf-umbrella' && !this.equippedToolId) {
-      const stemMat = createToonMaterial('#73AA5E');
-      const stemRingMat = createToonMaterial('#5B8E48');
-      const handleMat = createToonMaterial('#8B5E3B');
-      const leafMat = createToonMaterial('#4B9E5C', { side: THREE.DoubleSide });
-      const leafTopAccentMat = createToonMaterial('#63B96E');
-      const ribMat = createToonMaterial('#3F824B');
+      const stemMat = createToonMaterial('#6CA655');
+      const stemNodeMat = createToonMaterial('#4E7E3D');
+      const handleMat = createToonMaterial('#8B5B38');
+      const twineMat = createToonMaterial('#E4C796');
+      const leafMat = createToonMaterial('#4CA65A', { side: THREE.DoubleSide });
+      const topVeinMat = createToonMaterial('#8BE06E');
+      const underRibMat = createToonMaterial('#357843');
+      const sproutLeafMat = createToonMaterial('#7CD263', { side: THREE.DoubleSide });
+      const blossomMat = createToonMaterial('#F7A4BA');
+      const blossomCoreMat = createToonMaterial('#FAE06B');
+      const dewMat = new THREE.MeshStandardMaterial({
+        color: '#E6FBFF',
+        roughness: 0.08,
+        metalness: 0.12,
+        transparent: true,
+        opacity: 0.9,
+      });
 
       const umbGroup = new THREE.Group();
       umbGroup.position.set(-0.025, 0.0, 0.025);
 
-      // Smooth wooden grip + cute J-hook handle held cleanly in paw
+      // Smooth carved wooden J-hook handle with cozy twine wrap held cleanly in paw
       const grip = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.022, 0.022, 0.15, 12),
+        new THREE.CylinderGeometry(0.023, 0.023, 0.16, 12),
         handleMat,
       );
       grip.position.y = -0.015;
       umbGroup.add(grip);
 
+      const twineBand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0255, 0.0255, 0.048, 12),
+        twineMat,
+      );
+      twineBand.position.y = 0.048;
+      umbGroup.add(twineBand);
+
       const hookCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, -0.08, 0),
-        new THREE.Vector3(-0.022, -0.135, 0),
-        new THREE.Vector3(-0.065, -0.125, 0),
+        new THREE.Vector3(0, -0.085, 0),
+        new THREE.Vector3(-0.024, -0.145, 0),
+        new THREE.Vector3(-0.072, -0.135, 0.008),
       ]);
       const hook = new THREE.Mesh(
-        new THREE.TubeGeometry(hookCurve, 10, 0.018, 8, false),
+        new THREE.TubeGeometry(hookCurve, 12, 0.019, 8, false),
         handleMat,
       );
       umbGroup.add(hook);
 
-      // Cozy height: comfortably right above head (clears dog head & bunny ears without floating too high!)
-      const stemHeight = isRabbit ? 1.38 : 1.18;
-      const stem = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.017, 0.021, stemHeight, 10),
+      // Curved natural bamboo stalk that rises from the right hand and arches cleanly ABOVE head center!
+      const isCrownHat =
+        outfit.hat === 'straw-hat' || outfit.hat === 'pot-hat';
+      const stemHeight =
+        isRabbit && !isCrownHat ? 1.48 : isCrownHat ? 1.32 : 1.25;
+      const canopyOffsetX = 0.36;
+      const canopyOffsetZ = -0.16;
+
+      const stemCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.06, 0),
+        new THREE.Vector3(0.03, stemHeight * 0.34, -0.02),
+        new THREE.Vector3(0.16, stemHeight * 0.72, -0.09),
+        new THREE.Vector3(canopyOffsetX, stemHeight, canopyOffsetZ),
+      ]);
+      const stemTube = new THREE.Mesh(
+        new THREE.TubeGeometry(stemCurve, 20, 0.019, 10, false),
         stemMat,
       );
-      stem.position.y = stemHeight / 2 + 0.05;
-      umbGroup.add(stem);
+      umbGroup.add(stemTube);
 
-      // Subtle bamboo/plant node rings along stem for craft detail
-      for (const frac of [0.35, 0.7]) {
+      // Bamboo joint rings placed along the curved stalk
+      for (const tNode of [0.28, 0.62, 0.88]) {
+        const pt = stemCurve.getPoint(tNode);
+        const tangent = stemCurve.getTangent(tNode).normalize();
         const nodeRing = new THREE.Mesh(
-          new THREE.TorusGeometry(0.022, 0.005, 6, 12),
-          stemRingMat,
+          new THREE.TorusGeometry(0.024, 0.0055, 6, 12),
+          stemNodeMat,
         );
-        nodeRing.rotation.x = Math.PI / 2;
-        nodeRing.position.y = 0.05 + stemHeight * frac;
+        nodeRing.position.copy(pt);
+        nodeRing.quaternion.setFromUnitVectors(
+          new THREE.Vector3(0, 0, 1),
+          tangent,
+        );
         umbGroup.add(nodeRing);
       }
 
-      // Sculpted Curved Leaf Canopy (Lathe dome + underside ribs + cute leaf curl tip, stem stops cleanly inside!)
-      const canopyGroup = new THREE.Group();
-      canopyGroup.position.set(0.04, stemHeight + 0.03, -0.02);
-      canopyGroup.rotation.z = -0.07;
-      canopyGroup.rotation.x = -0.05;
+      // Cute sprouting side twig & twin baby leaves partway up the stalk
+      const sproutPt = stemCurve.getPoint(0.46);
+      const sproutGroup = new THREE.Group();
+      sproutGroup.position.copy(sproutPt);
 
-      const domePts = [
-        new THREE.Vector2(0.001, 0.18),
-        new THREE.Vector2(0.16, 0.165),
-        new THREE.Vector2(0.34, 0.115),
-        new THREE.Vector2(0.49, 0.04),
-        new THREE.Vector2(0.58, -0.045),
-        new THREE.Vector2(0.56, -0.06),
-        new THREE.Vector2(0.46, 0.02),
-        new THREE.Vector2(0.16, 0.14),
-        new THREE.Vector2(0.001, 0.155),
-      ];
-      const domeGeo = new THREE.LatheGeometry(domePts, 24);
-      const domeMesh = new THREE.Mesh(domeGeo, leafMat);
-      domeMesh.scale.set(1.04, 1.0, 0.96);
-      canopyGroup.add(domeMesh);
-
-      // Center wooden hub underneath where stem attaches cleanly
-      const underHub = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.042, 0.032, 0.04, 12),
-        handleMat,
+      const twigCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(-0.055, 0.045, 0.025),
+        new THREE.Vector3(-0.09, 0.078, 0.035),
+      ]);
+      sproutGroup.add(
+        new THREE.Mesh(
+          new THREE.TubeGeometry(twigCurve, 8, 0.007, 6, false),
+          stemMat,
+        ),
       );
-      underHub.position.y = 0.125;
-      canopyGroup.add(underHub);
 
-      // 8 delicate leaf ribs radiating cleanly on the underside + subtle top vein ridges
-      for (let i = 0; i < 8; i++) {
-        const angle = (i / 8) * Math.PI * 2;
-        const ribCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0, 0.135, 0),
-          new THREE.Vector3(Math.cos(angle) * 0.28, 0.09, Math.sin(angle) * 0.28),
-          new THREE.Vector3(Math.cos(angle) * 0.54, -0.04, Math.sin(angle) * 0.54),
-        ]);
-        const rib = new THREE.Mesh(
-          new THREE.TubeGeometry(ribCurve, 8, 0.008, 6, false),
-          ribMat,
+      const buildSmallSproutLeaf = (scale: number, rotZ: number, rotY: number) => {
+        const sLeaf = new THREE.Mesh(
+          new THREE.SphereGeometry(0.048, 12, 8),
+          sproutLeafMat,
         );
-        canopyGroup.add(rib);
+        sLeaf.scale.set(1.45 * scale, 0.22 * scale, 0.78 * scale);
+        sLeaf.rotation.set(0.18, rotY, rotZ);
+        return sLeaf;
+      };
+      const miniLeafA = buildSmallSproutLeaf(1.0, 0.42, 0.3);
+      miniLeafA.position.set(-0.115, 0.09, 0.042);
+      const miniLeafB = buildSmallSproutLeaf(0.76, -0.25, -0.5);
+      miniLeafB.position.set(-0.068, 0.072, 0.056);
+      sproutGroup.add(miniLeafA, miniLeafB);
+      umbGroup.add(sproutGroup);
+
+      // Sculpted Large Scalloped 8-Lobe Botanical Leaf Canopy (generous 0.84m radius covering full head!)
+      const canopyGroup = new THREE.Group();
+      canopyGroup.position.set(canopyOffsetX, stemHeight + 0.015, canopyOffsetZ);
+      canopyGroup.rotation.z = -0.05;
+      canopyGroup.rotation.x = 0.03;
+
+      const lobes = 8;
+      const radialSegs = 12;
+      const angularSegs = 64;
+      const canopyRadius = 0.84;
+
+      const positions: number[] = [];
+      const indices: number[] = [];
+      for (let i = 0; i <= radialSegs; i++) {
+        const u = i / radialSegs;
+        for (let j = 0; j <= angularSegs; j++) {
+          const theta = (j / angularSegs) * Math.PI * 2;
+          const lobeCos = Math.cos(lobes * theta);
+          // Soft scalloped lotus-leaf margin + gentle organic leaf asymmetry
+          const scallopedR =
+            canopyRadius *
+            u *
+            (0.94 + 0.065 * lobeCos * Math.pow(u, 1.3)) *
+            (1 + 0.03 * Math.cos(theta - 0.5));
+          const x = Math.cos(theta) * scallopedR;
+          const z = Math.sin(theta) * scallopedR;
+          // Graceful dome arch + slight center dimple + subtle undulating rib pleats
+          const baseArch = 0.24 * (1 - Math.pow(u, 1.65));
+          const centerDimple = -0.024 * Math.exp(-u * u * 38);
+          const veinPleat =
+            0.015 * Math.sin(u * Math.PI) * lobeCos * Math.pow(u, 0.65);
+          const y = baseArch + centerDimple + veinPleat - 0.04 * Math.pow(u, 2.2);
+          positions.push(x, y, z);
+        }
       }
 
-      // Cute small curled leaf bud finial on top (NOT a long stem piercing through!)
-      const topButton = new THREE.Mesh(
-        new THREE.SphereGeometry(0.032, 12, 10),
-        leafTopAccentMat,
-      );
-      topButton.scale.set(1, 0.85, 1);
-      topButton.position.y = 0.185;
-      canopyGroup.add(topButton);
+      const stride = angularSegs + 1;
+      for (let i = 0; i < radialSegs; i++) {
+        for (let j = 0; j < angularSegs; j++) {
+          const a = i * stride + j;
+          const b = (i + 1) * stride + j;
+          const c = (i + 1) * stride + (j + 1);
+          const d = i * stride + (j + 1);
+          indices.push(a, d, b);
+          indices.push(b, d, c);
+        }
+      }
 
-      const leafCurlCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 0.19, 0),
-        new THREE.Vector3(0.02, 0.245, 0),
-        new THREE.Vector3(0.055, 0.255, 0.015),
-      ]);
-      const leafCurl = new THREE.Mesh(
-        new THREE.TubeGeometry(leafCurlCurve, 8, 0.011, 6, false),
-        stemMat,
+      const canopyGeo = new THREE.BufferGeometry();
+      canopyGeo.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(positions, 3),
       );
-      canopyGroup.add(leafCurl);
+      canopyGeo.setIndex(indices);
+      canopyGeo.computeVertexNormals();
+
+      const domeMesh = new THREE.Mesh(canopyGeo, leafMat);
+      canopyGroup.add(domeMesh);
+
+      // Wooden carved hub collar underneath where vine enters canopy
+      const underHub = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.036, 0.055, 12),
+        handleMat,
+      );
+      underHub.position.y = 0.19;
+      canopyGroup.add(underHub);
+
+      // Small hanging leaf-dew charm right beneath hub collar
+      const charmDrop = new THREE.Mesh(
+        new THREE.SphereGeometry(0.022, 10, 8),
+        dewMat,
+      );
+      charmDrop.scale.set(0.85, 1.3, 0.85);
+      charmDrop.position.set(-0.04, 0.145, 0.02);
+      canopyGroup.add(charmDrop);
+
+      // 8 delicate dual-sided botanical vein ribs along top & underside of every lobe
+      for (let i = 0; i < lobes; i++) {
+        const angle = (i / lobes) * Math.PI * 2;
+        const tipR =
+          canopyRadius * 0.96 * (1 + 0.03 * Math.cos(angle - 0.5));
+        const midR = tipR * 0.54;
+        const c = Math.cos(angle);
+        const s = Math.sin(angle);
+
+        const topVeinCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(c * 0.05, 0.228, s * 0.05),
+          new THREE.Vector3(c * midR, 0.165, s * midR),
+          new THREE.Vector3(c * tipR * 0.93, 0.008, s * tipR * 0.93),
+        ]);
+        canopyGroup.add(
+          new THREE.Mesh(
+            new THREE.TubeGeometry(topVeinCurve, 10, 0.0085, 6, false),
+            topVeinMat,
+          ),
+        );
+
+        const underRibCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0, 0.195, 0),
+          new THREE.Vector3(c * midR, 0.145, s * midR),
+          new THREE.Vector3(c * tipR * 0.9, -0.008, s * tipR * 0.9),
+        ]);
+        canopyGroup.add(
+          new THREE.Mesh(
+            new THREE.TubeGeometry(underRibCurve, 10, 0.0095, 6, false),
+            underRibMat,
+          ),
+        );
+      }
+
+      // 3 glossy morning dewdrops resting naturally on different leaf lobes
+      const dewSpots = [
+        { ang: 0.42, rad: 0.52, y: 0.148, sc: 1.0 },
+        { ang: 2.35, rad: 0.62, y: 0.104, sc: 0.82 },
+        { ang: 4.5, rad: 0.44, y: 0.172, sc: 0.72 },
+      ];
+      for (const d of dewSpots) {
+        const dew = new THREE.Mesh(
+          new THREE.SphereGeometry(0.026 * d.sc, 12, 10),
+          dewMat,
+        );
+        dew.scale.set(1.1, 0.75, 1.1);
+        dew.position.set(
+          Math.cos(d.ang) * d.rad,
+          d.y,
+          Math.sin(d.ang) * d.rad,
+        );
+        canopyGroup.add(dew);
+      }
+
+      // Cute 5-petal pastel blossom + curled vine tendril crowning the top dimple!
+      const crownGroup = new THREE.Group();
+      crownGroup.position.set(0, 0.228, 0);
+
+      const calyx = new THREE.Mesh(
+        new THREE.SphereGeometry(0.036, 12, 8),
+        sproutLeafMat,
+      );
+      calyx.scale.set(1.2, 0.55, 1.2);
+      crownGroup.add(calyx);
+
+      for (let p = 0; p < 5; p++) {
+        const pa = (p / 5) * Math.PI * 2;
+        const petal = new THREE.Mesh(
+          new THREE.SphereGeometry(0.034, 10, 8),
+          blossomMat,
+        );
+        petal.scale.set(1.05, 0.42, 0.82);
+        petal.position.set(Math.cos(pa) * 0.044, 0.018, Math.sin(pa) * 0.044);
+        petal.rotation.y = -pa;
+        crownGroup.add(petal);
+      }
+      const flowerCenter = new THREE.Mesh(
+        new THREE.SphereGeometry(0.024, 10, 8),
+        blossomCoreMat,
+      );
+      flowerCenter.position.y = 0.026;
+      crownGroup.add(flowerCenter);
+
+      const tendrilCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.02, 0.02, -0.015),
+        new THREE.Vector3(0.048, 0.085, -0.022),
+        new THREE.Vector3(0.085, 0.095, 0.01),
+        new THREE.Vector3(0.068, 0.065, 0.03),
+      ]);
+      crownGroup.add(
+        new THREE.Mesh(
+          new THREE.TubeGeometry(tendrilCurve, 12, 0.0085, 6, false),
+          stemMat,
+        ),
+      );
+      canopyGroup.add(crownGroup);
 
       umbGroup.add(canopyGroup);
 
@@ -1433,6 +1667,50 @@ export class CritterCharacterRig {
       this.umbrellaStemGroup = body;
       this.handAnchorRight.add(lanGroup);
     }
+
+    this.updateEarPlacementForHat(outfit.hat);
+  }
+
+  private updateEarPlacementForHat(hat: OutfitConfig['hat']) {
+    if (this.species === 'dog') {
+      const hasCrownHat = hat === 'straw-hat' || hat === 'pot-hat';
+      this.earRightPivot.position.set(-0.352, 0.468, 0.01);
+      this.earLeftPivot.position.set(0.352, 0.468, 0.01);
+      this.earBaseRightX = hasCrownHat ? 0.04 : 0.02;
+      this.earBaseLeftX = hasCrownHat ? 0.04 : 0.02;
+      this.earBaseRightZ = hasCrownHat ? -0.18 : -0.1;
+      this.earBaseLeftZ = hasCrownHat ? 0.18 : 0.1;
+      this.earHatCleared = hasCrownHat;
+    } else if (hat === 'none') {
+      this.earRightPivot.position.set(-0.152, 0.655, -0.02);
+      this.earLeftPivot.position.set(0.152, 0.655, -0.02);
+      this.earBaseRightX = 0.04;
+      this.earBaseLeftX = 0.07;
+      this.earBaseRightZ = 0.16;
+      this.earBaseLeftZ = -0.15;
+      this.earHatCleared = false;
+    } else if (hat === 'beret') {
+      // Positioned smoothly behind the front-tilted beret cap so ears never graze it
+      this.earRightPivot.position.set(-0.175, 0.64, -0.105);
+      this.earLeftPivot.position.set(0.175, 0.64, -0.105);
+      this.earBaseRightX = -0.16;
+      this.earBaseLeftX = -0.13;
+      this.earBaseRightZ = 0.24;
+      this.earBaseLeftZ = -0.23;
+      this.earHatCleared = false;
+    } else {
+      // Full-crown / wide-brimmed hats (straw-hat, pot-hat, etc.): sweep bunny ears cleanly out beneath brim!
+      this.earRightPivot.position.set(-0.295, 0.455, -0.035);
+      this.earLeftPivot.position.set(0.295, 0.455, -0.035);
+      this.earBaseRightX = -0.14;
+      this.earBaseLeftX = -0.12;
+      this.earBaseRightZ = 1.48;
+      this.earBaseLeftZ = -1.48;
+      this.earHatCleared = true;
+    }
+
+    this.earRightPivot.rotation.set(this.earBaseRightX, 0, this.earBaseRightZ);
+    this.earLeftPivot.rotation.set(this.earBaseLeftX, 0, this.earBaseLeftZ);
   }
 
   public setEquippedTool(toolId: ToolId | null) {
@@ -1855,7 +2133,12 @@ export class CritterCharacterRig {
     }
 
     this.tailPivot.rotation.y = damp(this.tailPivot.rotation.y, tailYaw);
-    this.tailPivot.rotation.x = damp(this.tailPivot.rotation.x, tailPitch);
+    const rabbitIdleTailPitch =
+      this.species === 'rabbit' ? Math.sin(elapsed * 4.2) * 0.065 : 0;
+    this.tailPivot.rotation.x = damp(
+      this.tailPivot.rotation.x,
+      tailPitch + rabbitIdleTailPitch,
+    );
 
     this.characterGroup.scale.x = damp(this.characterGroup.scale.x, squashX);
     this.characterGroup.scale.y = damp(this.characterGroup.scale.y, squashY);
@@ -1868,25 +2151,70 @@ export class CritterCharacterRig {
     this.earBounce += this.earBounceVel * dt;
 
     if (this.species === 'dog') {
+      const idleSwayZ =
+        Math.sin(elapsed * 2.15) * 0.05 + Math.sin(elapsed * 0.95) * 0.022;
+      const perkR =
+        Math.pow(Math.max(0, Math.sin(elapsed * 1.05)), 16) * 0.085;
+      const perkL =
+        Math.pow(Math.max(0, Math.sin(elapsed * 1.05 + 2.1)), 16) * 0.085;
+      const idlePitch = Math.sin(elapsed * 1.8) * 0.055;
       const earFlap =
-        Math.abs(this.earBounce) * 0.42 + (effectiveAction === 'run' ? 0.22 : 0);
+        Math.abs(this.earBounce) * 0.48 +
+        (effectiveAction === 'run'
+          ? 0.22
+          : effectiveAction === 'cheer'
+            ? 0.14
+            : 0);
       this.earRightPivot.rotation.z = damp(
         this.earRightPivot.rotation.z,
-        -0.08 - earFlap,
+        this.earBaseRightZ - earFlap - Math.max(0, idleSwayZ) - perkR,
       );
       this.earLeftPivot.rotation.z = damp(
         this.earLeftPivot.rotation.z,
-        0.08 + earFlap,
+        this.earBaseLeftZ + earFlap + Math.max(0, -idleSwayZ) + perkL,
       );
-    } else {
-      const earTilt = THREE.MathUtils.clamp(-this.earBounce * 0.55, -0.4, 0.4);
       this.earRightPivot.rotation.x = damp(
         this.earRightPivot.rotation.x,
-        earTilt + Math.sin(elapsed * 1.9) * 0.035,
+        this.earBaseRightX + idlePitch - this.earBounce * 0.32,
       );
       this.earLeftPivot.rotation.x = damp(
         this.earLeftPivot.rotation.x,
-        earTilt * 0.92 + Math.cos(elapsed * 2.1) * 0.035,
+        this.earBaseLeftX + idlePitch * 0.9 - this.earBounce * 0.32,
+      );
+    } else {
+      const earTilt = THREE.MathUtils.clamp(-this.earBounce * 0.6, -0.4, 0.4);
+      const swayX = Math.sin(elapsed * 2.05) * 0.075;
+      const swayZ = Math.sin(elapsed * 1.4) * 0.045;
+      const twitchR =
+        Math.pow(Math.max(0, Math.sin(elapsed * 1.25)), 18) * 0.15;
+      const twitchL =
+        Math.pow(Math.max(0, Math.sin(elapsed * 1.25 + 2.4)), 18) * 0.15;
+      const cheerFlop =
+        effectiveAction === 'cheer' ? Math.sin(elapsed * 11.5) * 0.12 : 0;
+
+      // When swept out beneath wide-brimmed/crown hats, keep rotation.z flared outward-downward cleanly
+      const hatSafeFlapR = this.earHatCleared
+        ? Math.max(0, swayZ) + twitchR * 0.4 + Math.abs(this.earBounce) * 0.16
+        : swayZ + twitchR * 0.35 + cheerFlop;
+      const hatSafeFlapL = this.earHatCleared
+        ? Math.max(0, -swayZ) + twitchL * 0.4 + Math.abs(this.earBounce) * 0.16
+        : swayZ - twitchL * 0.35 + cheerFlop;
+
+      this.earRightPivot.rotation.x = damp(
+        this.earRightPivot.rotation.x,
+        this.earBaseRightX + earTilt + swayX + twitchR,
+      );
+      this.earLeftPivot.rotation.x = damp(
+        this.earLeftPivot.rotation.x,
+        this.earBaseLeftX + earTilt * 0.92 - swayX * 0.85 + twitchL,
+      );
+      this.earRightPivot.rotation.z = damp(
+        this.earRightPivot.rotation.z,
+        this.earBaseRightZ + hatSafeFlapR,
+      );
+      this.earLeftPivot.rotation.z = damp(
+        this.earLeftPivot.rotation.z,
+        this.earBaseLeftZ - hatSafeFlapL,
       );
     }
 

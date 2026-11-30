@@ -8,41 +8,29 @@ export interface JacobPatrolWaypoint {
 }
 
 /**
- * Connected lower-island dirt-path patrol loop ("Đảo nhỏ bên dưới")
- * covering the East plaza, South lookout, Portal trail, NE hill, and North trail.
+ * Connected West-bank lower-island patrol loop ("Bờ Tây bên kia suối")
+ * across the wooden bridge along the West Mossy Grove trail and riverside meadow,
+ * well away from the player's East Plaza spawn point.
  */
 export const JACOB_INITIAL_SPAWN = {
-  x: 4.65,
-  z: -3.75,
-  waypointIndex: 16,
-  rotY: 0.85,
+  x: -9.8,
+  z: 1.75,
+  waypointIndex: 3,
+  rotY: 0.75,
 };
 
 const JACOB_PATH_WAYPOINTS: JacobPatrolWaypoint[] = [
-  { x: 1.0, z: 1.6, pauseSec: 1.8 },
-  { x: 1.15, z: 2.8 },
-  { x: 1.7, z: 5.0 },
-  { x: 2.25, z: 8.1 },
-  { x: 1.85, z: 9.7, pauseSec: 2.6 },
-  { x: 2.25, z: 8.1 },
-  { x: 1.7, z: 5.0 },
-  { x: 1.15, z: 2.8 },
-  { x: 1.5, z: 1.9, pauseSec: 1.2 },
-  { x: 3.9, z: 1.55 },
-  { x: 4.85, z: 1.35, pauseSec: 2.2 },
-  { x: 3.9, z: 1.55 },
-  { x: 1.5, z: 1.9 },
-  { x: 0.75, z: 0.8 },
-  { x: 2.55, z: -1.6 },
-  { x: 4.65, z: -3.75 },
-  { x: 6.05, z: -5.05, pauseSec: 2.4 },
-  { x: 4.65, z: -3.75 },
-  { x: 2.55, z: -1.6 },
-  { x: 2.0, z: -5.1 },
-  { x: 1.65, z: -7.6, pauseSec: 2.0 },
-  { x: 2.0, z: -5.1 },
-  { x: 2.55, z: -1.6 },
-  { x: 0.75, z: 0.8 },
+  { x: -7.1, z: 0.0, pauseSec: 2.0 },
+  { x: -8.6, z: 0.65 },
+  { x: -10.0, z: 1.8, pauseSec: 2.0 },
+  { x: -10.8, z: 2.9, pauseSec: 2.5 },
+  { x: -10.0, z: 1.8 },
+  { x: -8.6, z: 0.65 },
+  { x: -7.3, z: -0.25 },
+  { x: -6.2, z: -2.9 },
+  { x: -6.3, z: -5.8, pauseSec: 2.4 },
+  { x: -6.2, z: -2.9 },
+  { x: -7.3, z: -0.25 },
 ];
 
 function createRoundedBox(

@@ -172,42 +172,6 @@ export function buildRiverRocksAndWakes(
     new THREE.Color('#8A887E'),
   ];
 
-  // Upstream bow-wave crescent foam (wraps around the -flow side where water hits the rock)
-  const bowArcGeo = new THREE.TorusGeometry(0.62, 0.052, 5, 14, Math.PI * 0.92);
-  bowArcGeo.rotateX(Math.PI / 2);
-  // Orient arc toward -Z (upstream) by default
-  bowArcGeo.rotateY(Math.PI * 0.04);
-
-  const bowMat = new THREE.MeshBasicMaterial({
-    color: '#F2FCFF',
-    transparent: true,
-    opacity: 0.78,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -4,
-    polygonOffsetUnits: -4,
-  });
-  const bowInst = new THREE.InstancedMesh(bowArcGeo, bowMat, rocks.length);
-  bowInst.renderOrder = 4;
-
-  // Downstream V-wake / trailing ripple arcs (2 animated waves per rock)
-  const wakeGeo = new THREE.TorusGeometry(0.58, 0.032, 4, 14, Math.PI * 0.65);
-  wakeGeo.rotateX(Math.PI / 2);
-  wakeGeo.rotateY(Math.PI * 1.175);
-
-  const wakeMat = new THREE.MeshBasicMaterial({
-    color: '#E6FAFF',
-    transparent: true,
-    opacity: 0.54,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -3,
-    polygonOffsetUnits: -3,
-  });
-  const wakeCount = rocks.length * 2;
-  const wakeInst = new THREE.InstancedMesh(wakeGeo, wakeMat, wakeCount);
-  wakeInst.renderOrder = 3;
-
   const rockMeta: {
     x: number;
     z: number;
@@ -281,53 +245,10 @@ export function buildRiverRocksAndWakes(
     group.add(inst);
   });
 
-  bowInst.frustumCulled = false;
-  wakeInst.frustumCulled = false;
-  group.add(bowInst, wakeInst);
-
   return {
-    update: (elapsed: number) => {
-      for (let i = 0; i < rockMeta.length; i++) {
-        const rm = rockMeta[i];
-        const sinA = Math.sin(rm.flowAngle);
-        const cosA = Math.cos(rm.flowAngle);
-
-        // 1) Water slamming into upstream rock face creates pulsing bow foam
-        const pulse = 1 + Math.sin(elapsed * 2.8 + rm.phase) * 0.08;
-        const bowOffset = -0.08 * rm.scale;
-        dummy.position.set(
-          rm.x + sinA * bowOffset,
-          rm.wy + 0.028,
-          rm.z + cosA * bowOffset,
-        );
-        dummy.rotation.set(0, rm.flowAngle, 0);
-        dummy.scale.set(
-          rm.scale * 0.92 * pulse,
-          1,
-          rm.scale * 0.88 * pulse,
-        );
-        dummy.updateMatrix();
-        bowInst.setMatrixAt(i, dummy.matrix);
-
-        // 2) Two downstream wake arcs drifting & widening past the rock
-        for (let k = 0; k < 2; k++) {
-          const t = ((elapsed * 0.48 + rm.phase + k * 0.5) % 1);
-          const drift = (0.14 + t * 0.85) * rm.scale;
-          const expand = rm.scale * (0.82 + t * 0.72);
-          const thinFade = Math.max(0.05, 1 - t);
-          dummy.position.set(
-            rm.x + sinA * drift,
-            rm.wy + 0.02,
-            rm.z + cosA * drift,
-          );
-          dummy.rotation.set(0, rm.flowAngle, 0);
-          dummy.scale.set(expand, thinFade, expand * 1.15);
-          dummy.updateMatrix();
-          wakeInst.setMatrixAt(i * 2 + k, dummy.matrix);
-        }
-      }
-      bowInst.instanceMatrix.needsUpdate = true;
-      wakeInst.instanceMatrix.needsUpdate = true;
+    update: () => {
+      // Static sculpted wet river rocks (no floating white torus wake rings)
+      void rockMeta;
     },
   };
 }
