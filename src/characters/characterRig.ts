@@ -1312,6 +1312,111 @@ export class CritterCharacterRig {
       packGroup.add(handleLoop);
 
       this.backAnchor.add(packGroup);
+    } else if (outfit.prop === 'pastel-parasol') {
+      const handleMat = createToonMaterial('#8B5E3B');
+      const pinkMat = createToonMaterial('#F472B6', { side: THREE.DoubleSide });
+      const creamMat = createToonMaterial('#FFF6FA', { side: THREE.DoubleSide });
+      const goldMat = createToonMaterial('#F6C953');
+
+      const paraGroup = new THREE.Group();
+      paraGroup.position.set(-0.025, 0.0, 0.025);
+
+      const grip = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.02, 0.14, 10),
+        handleMat,
+      );
+      grip.position.y = -0.015;
+      paraGroup.add(grip);
+
+      const stemHeight = isRabbit ? 1.38 : 1.18;
+      const stem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.016, 0.019, stemHeight, 10),
+        handleMat,
+      );
+      stem.position.y = stemHeight / 2 + 0.05;
+      paraGroup.add(stem);
+
+      const domeGroup = new THREE.Group();
+      domeGroup.position.set(0.03, stemHeight + 0.03, -0.02);
+      domeGroup.rotation.z = -0.06;
+
+      // 8-gore striped pastel canopy
+      const sliceAngle = (Math.PI * 2) / 8;
+      for (let i = 0; i < 8; i++) {
+        const gorePts = [
+          new THREE.Vector2(0.001, 0.18),
+          new THREE.Vector2(0.22, 0.14),
+          new THREE.Vector2(0.45, 0.04),
+          new THREE.Vector2(0.58, -0.06),
+        ];
+        const goreGeo = new THREE.LatheGeometry(
+          gorePts,
+          4,
+          i * sliceAngle,
+          sliceAngle + 0.02,
+        );
+        domeGroup.add(
+          new THREE.Mesh(goreGeo, i % 2 === 0 ? pinkMat : creamMat),
+        );
+      }
+
+      const finial = new THREE.Mesh(
+        new THREE.SphereGeometry(0.038, 10, 8),
+        goldMat,
+      );
+      finial.position.y = 0.2;
+      domeGroup.add(finial);
+
+      paraGroup.add(domeGroup);
+      this.umbrellaStemGroup = paraGroup;
+      this.handAnchorRight.add(paraGroup);
+    } else if (outfit.prop === 'star-lantern') {
+      const poleMat = createToonMaterial('#7C4E2E');
+      const ironMat = createToonMaterial('#474D57');
+      const glowMat = createToonMaterial('#FFF3A8', {
+        emissive: '#FBBF24',
+        emissiveIntensity: 0.72,
+      });
+
+      const lanGroup = new THREE.Group();
+      lanGroup.position.set(-0.02, 0.0, 0.03);
+
+      const handle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.018, 0.02, 0.44, 8),
+        poleMat,
+      );
+      handle.rotation.x = Math.PI * 0.36;
+      handle.position.set(0, 0.12, 0.14);
+      lanGroup.add(handle);
+
+      const body = new THREE.Group();
+      body.position.set(0, 0.22, 0.34);
+
+      const cord = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.009, 0.009, 0.1, 6),
+        ironMat,
+      );
+      cord.position.y = -0.04;
+      const cap = new THREE.Mesh(
+        new THREE.ConeGeometry(0.11, 0.07, 6),
+        ironMat,
+      );
+      cap.position.y = -0.11;
+      const glass = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.085, 0.075, 0.16, 6),
+        glowMat,
+      );
+      glass.position.y = -0.22;
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.09, 0.07, 0.03, 6),
+        ironMat,
+      );
+      base.position.y = -0.31;
+
+      body.add(cord, cap, glass, base);
+      lanGroup.add(body);
+      this.umbrellaStemGroup = body;
+      this.handAnchorRight.add(lanGroup);
     }
   }
 
@@ -1361,8 +1466,12 @@ export class CritterCharacterRig {
       }
     }
 
-    const holdingUmbrella = this.outfit.prop === 'leaf-umbrella';
-    const holdingStick = this.outfit.prop === 'wooden-stick';
+    const holdingUmbrella =
+      this.outfit.prop === 'leaf-umbrella' ||
+      this.outfit.prop === 'pastel-parasol';
+    const holdingStick =
+      this.outfit.prop === 'wooden-stick' ||
+      this.outfit.prop === 'star-lantern';
 
     let pelvisY = 0.36;
     let pelvisPitch = 0;

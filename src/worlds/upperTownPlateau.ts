@@ -12,6 +12,15 @@ import {
   RiverWaterTextures,
   StreamRockSpec,
 } from './waterEffects';
+import {
+  buildGenshinUpperTown,
+  isInsideTownPlazaClearZone,
+  QuestBoardAnchorInfo,
+  TOWN_CENTER_X,
+  TOWN_CENTER_Z,
+} from './upperTownBuildings';
+
+export type { QuestBoardAnchorInfo };
 
 export interface BoxCollider {
   minX: number;
@@ -256,14 +265,14 @@ export function getUpperTerrainHeightRaw(x: number, z: number): number {
     h = THREE.MathUtils.lerp(h, rampTarget, blend * 0.75);
   }
 
-  // Gentle scenic NE terrace mound
-  const dNeMound = Math.hypot(x - 21.0, z + 45.0);
-  h += (1 - smoothstep(2.2, 7.2, dNeMound)) * 0.95;
+  // Gentle scenic NE terrace mound pushed North clear of Town Square
+  const dNeMound = Math.hypot(x - 22.8, z + 49.5);
+  h += (1 - smoothstep(2.0, 6.2, dNeMound)) * 0.95;
 
   // Smooth wide river channel carve so grass edges never poke through water surface!
   const wd = getUpperStreamDistance(x, z);
-  const carveDepth = z < -32.0 ? 0.62 : 0.56;
-  const carve = (1 - smoothstep(0.65, 2.38, wd)) * carveDepth;
+  const carveDepth = z < -32.0 ? 0.74 : 0.7;
+  const carve = (1 - smoothstep(0.72, 2.55, wd)) * carveDepth;
   h -= carve;
 
   return h;
@@ -328,6 +337,10 @@ export interface UpperTownResult {
   update: (elapsed: number) => void;
   upperCircleColliders: CircleCollider[];
   upperBoxColliders: BoxCollider[];
+  diningSeats: PicnicSeatInfo[];
+  tableCenters: { id: number; x: number; z: number; seatIds: number[] }[];
+  questBoardAnchor: QuestBoardAnchorInfo;
+  questBoardRayTargets: THREE.Object3D[];
 }
 
 export function buildUpperTownAndLandmarks(
@@ -359,7 +372,7 @@ export function buildUpperTownAndLandmarks(
   // 1. EXPANDED SOLID UPPER TOWN PLATEAU + EARTH-STONE SAKURA HILL + CLIFF WALL
   // ---------------------------------------------------------------------------
   const segs = 112;
-  const topRings = 34; // Smooth dense mesh for clean curved riverbanks & hill trails
+  const topRings = 44; // Smooth dense mesh for clean curved riverbanks & hill trails
   const cliffRings = 9;
   const underRings = 6;
   const totalRings = topRings + 1 + cliffRings + underRings;
@@ -450,6 +463,11 @@ export function buildUpperTownAndLandmarks(
           if (wd < 1.15) {
             tmpColor.lerp(cBed, 1 - smoothstep(0.3, 1.15, wd));
           }
+        }
+
+        const dPlaza = Math.hypot(px - TOWN_CENTER_X, pz - TOWN_CENTER_Z);
+        if (dPlaza < 12.2) {
+          tmpColor.lerp(cPlazaGrass, 1 - smoothstep(8.5, 12.2, dPlaza));
         }
       } else if (r === topRings + 1) {
         const lipScale = 1.015;
@@ -563,9 +581,12 @@ export function buildUpperTownAndLandmarks(
     map: waterTextures.streamTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.88,
-    side: THREE.DoubleSide,
-    depthWrite: false,
+    opacity: 0.92,
+    side: THREE.FrontSide,
+    depthWrite: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
 
   const fallMat = new THREE.MeshLambertMaterial({
@@ -573,9 +594,12 @@ export function buildUpperTownAndLandmarks(
     map: waterTextures.fallTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.9,
-    side: THREE.DoubleSide,
-    depthWrite: false,
+    opacity: 0.92,
+    side: THREE.FrontSide,
+    depthWrite: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
 
   const cFoam = new THREE.Color('#CBEFFB');
@@ -600,10 +624,10 @@ export function buildUpperTownAndLandmarks(
     const lipCurve = smoothstep(uLipZ - 0.85, uLipZ, z);
     wy -= lipCurve * 0.14;
 
-    let halfW = z < -32.5 ? 1.2 : 1.48;
+    let halfW = z < -32.5 ? 1.12 : 1.38;
     if (z > -14.2) {
       const taper = smoothstep(-14.2, uLipZ, z);
-      halfW = THREE.MathUtils.lerp(1.48, 1.18, taper);
+      halfW = THREE.MathUtils.lerp(1.38, 1.14, taper);
     }
 
     for (let c = 0; c < uCols; c++) {
@@ -1538,6 +1562,15 @@ export function buildUpperTownAndLandmarks(
   parentGroup.add(driftInst);
 
   // ---------------------------------------------------------------------------
+  // 5B. MONDSTADT-STYLE TOWN SQUARE, 9 SHOPS, QUEST BOARD & 2 DINING TABLES
+  // ---------------------------------------------------------------------------
+  const townPlaza = buildGenshinUpperTown(
+    parentGroup,
+    UPPER_PLATEAU_Y,
+    upperCircleColliders,
+  );
+
+  // ---------------------------------------------------------------------------
   // 6. COHESIVE SHARED FLORA (TREES, ROCKS, BUSHES, FLOWERS, MUSHROOMS, GRASS)
   // ---------------------------------------------------------------------------
   const isBlockedForProp = (px: number, pz: number, clearTrail = 1.7) => {
@@ -1549,7 +1582,7 @@ export function buildUpperTownAndLandmarks(
     }
     if (Math.hypot(px - sakuraX, pz - sakuraZ) < 3.6) return true;
     if (Math.hypot(px - PICNIC_X, pz - PICNIC_Z) < 2.75) return true;
-    if (px >= 1.8 && px <= 22.0 && pz <= -15.2 && pz >= -36.0) return true;
+    if (isInsideTownPlazaClearZone(px, pz)) return true;
     return false;
   };
 
@@ -1561,14 +1594,14 @@ export function buildUpperTownAndLandmarks(
     [-1.2, -57.2, 1.15, false],
     [10.8, -55.8, 1.22, true],
     [20.6, -49.2, 1.18, false],
-    [26.5, -39.5, 1.16, false],
-    [26.8, -28.0, 1.18, true],
-    [24.8, -17.5, 1.1, false],
+    [29.8, -39.2, 1.16, false],
+    [30.4, -28.0, 1.18, true],
+    [29.2, -17.5, 1.1, false],
     [-16.2, -15.2, 1.12, true],
-    [12.5, -14.2, 1.08, false],
+    [3.5, -45.8, 1.08, false],
     [-16.8, -27.5, 1.14, false],
-    [19.2, -40.2, 1.15, true],
-    [5.8, -46.8, 1.1, false],
+    [20.8, -42.8, 1.15, true],
+    [11.8, -45.5, 1.1, false],
   ];
 
   const uHeroBoulders: [number, number, number, number][] = [
@@ -1576,8 +1609,8 @@ export function buildUpperTownAndLandmarks(
     [-17.2, -54.2, 1.28, 2.2],
     [-4.8, -56.2, 1.15, 1.1],
     [-21.5, -17.5, 1.12, 0.3],
-    [24.5, -33.5, 1.22, 1.9],
-    [15.8, -13.6, 1.08, 2.7],
+    [30.2, -34.5, 1.12, 1.9],
+    [24.5, -44.8, 1.08, 2.7],
   ];
 
   const uMedRocks: [number, number, number][] = [
@@ -1587,9 +1620,9 @@ export function buildUpperTownAndLandmarks(
     [-14.5, -24.5, 0.64],
     [-12.2, -14.8, 0.6],
     [-4.8, -14.2, 0.56],
-    [10.2, -41.5, 0.66],
+    [9.0, -44.5, 0.66],
     [15.5, -48.2, 0.7],
-    [23.5, -22.5, 0.62],
+    [30.0, -23.0, 0.62],
     [4.5, -54.0, 0.65],
     [-22.5, -35.5, 0.68],
     [-23.8, -24.5, 0.6],
@@ -1605,9 +1638,9 @@ export function buildUpperTownAndLandmarks(
     [8.2, -51.5, 1.05],
     [15.8, -44.5, 1.02],
     [24.2, -43.0, 0.98],
-    [25.5, -23.5, 1.04],
-    [20.2, -14.8, 0.96],
-    [6.5, -13.8, 0.92],
+    [29.6, -21.0, 1.04],
+    [27.4, -15.6, 0.96],
+    [-7.2, -14.2, 0.92],
     [-12.5, -31.8, 0.94],
     [-4.2, -37.5, 0.9],
     [-7.8, -54.8, 0.95],
@@ -1867,7 +1900,12 @@ export function buildUpperTownAndLandmarks(
   return {
     upperCircleColliders,
     upperBoxColliders,
+    diningSeats: townPlaza.diningSeats,
+    tableCenters: townPlaza.tableCenters,
+    questBoardAnchor: townPlaza.questBoardAnchor,
+    questBoardRayTargets: townPlaza.questBoardRayTargets,
     update: (elapsed: number) => {
+      townPlaza.update(elapsed);
       keystone.position.y = 3.06 + Math.sin(elapsed * 2.2) * 0.07;
       keystone.rotation.y = elapsed * 0.9;
       vortexRingOuter.rotation.z = elapsed * 0.55;

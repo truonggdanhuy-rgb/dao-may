@@ -56,6 +56,8 @@ interface PhoneHUDProps {
   arrivalDateLabel: string;
   energy: number;
   happiness: number;
+  xuMay: number;
+  activePetLabel?: string | null;
 }
 
 const SHORT_TOP_LABELS: Record<string, string> = {
@@ -83,6 +85,8 @@ const SHORT_PROP_LABELS: Record<string, string> = {
   'wooden-stick': 'Gậy gỗ',
   'leaf-umbrella': 'Ô lá',
   'explorer-pack': 'Ba lô',
+  'pastel-parasol': 'Ô dù hoa',
+  'star-lantern': 'Đèn sao',
 };
 
 export const PhoneHUD: React.FC<PhoneHUDProps> = ({
@@ -103,6 +107,8 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
   arrivalDateLabel,
   energy,
   happiness,
+  xuMay,
+  activePetLabel = null,
 }) => {
   const [screen, setScreen] = useState<PhoneScreen>('home');
   const [wardrobeTab, setWardrobeTab] = useState<WardrobeTab>('top');
@@ -286,9 +292,18 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                     </button>
                   )}
 
-                  <p className="mt-0.5 text-[10px] font-medium text-[#6B5D50]">
-                    Đến đảo: {arrivalDateLabel}
-                  </p>
+                  <div className="mt-0.5 flex items-center justify-between gap-1 text-[10px] font-medium text-[#6B5D50]">
+                    <span>Đến đảo: {arrivalDateLabel}</span>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-1.5 py-0.5 font-bold text-[#9A5B13]">
+                      <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
+                      {xuMay} Xu Mây
+                    </span>
+                  </div>
+                  {activePetLabel && (
+                    <p className="mt-0.5 truncate text-[10px] font-semibold text-[#3E8E63]">
+                      Thú cưng: {activePetLabel}
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -550,7 +565,7 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
             )}
 
             {wardrobeTab === 'prop' && (
-              <div className="grid grid-cols-4 gap-1">
+              <div className="grid grid-cols-3 gap-1.5">
                 {PROP_OPTIONS.map((opt) => {
                   const selected = outfit.prop === opt.id;
                   return (

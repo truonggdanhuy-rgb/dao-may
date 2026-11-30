@@ -186,5 +186,21 @@ export const PropItemIcon: React.FC<{ id: PropOption }> = ({ id }) => {
           <rect x="9" y="5.5" width="10" height="3" rx="1.5" fill="#D5B98E" />
         </svg>
       );
+    case 'pastel-parasol':
+      return (
+        <svg viewBox="0 0 28 28" className="h-6 w-6">
+          <path d="M4.5 14C4.5 8 23.5 8 23.5 14Z" fill="#F472B6" />
+          <path d="M10.5 14C10.5 8.5 17.5 8.5 17.5 14Z" fill="#FFF7FB" />
+          <path d="M14 14V21.5C14 23 12 23 11.5 22" fill="none" stroke="#8B5E3B" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      );
+    case 'star-lantern':
+      return (
+        <svg viewBox="0 0 28 28" className="h-6 w-6">
+          <path d="M7 10H14V13" fill="none" stroke="#6C4A33" strokeWidth="2" strokeLinecap="round" />
+          <rect x="10.5" y="13" width="7" height="8" rx="1.8" fill="#FDE047" stroke="#6C4A33" strokeWidth="1.2" />
+          <path d="M10 13H18L14 10.5Z" fill="#525864" />
+        </svg>
+      );
   }
 };

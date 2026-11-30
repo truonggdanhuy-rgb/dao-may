@@ -18,7 +18,9 @@ export type PropOption =
   | 'none'
   | 'wooden-stick'
   | 'leaf-umbrella'
-  | 'explorer-pack';
+  | 'explorer-pack'
+  | 'pastel-parasol'
+  | 'star-lantern';
 
 export interface OutfitConfig {
   furColor: string;
@@ -133,6 +135,8 @@ export const PROP_OPTIONS: { id: PropOption; label: string }[] = [
   { id: 'wooden-stick', label: 'Gậy Gỗ' },
   { id: 'leaf-umbrella', label: 'Ô Lá Xanh' },
   { id: 'explorer-pack', label: 'Ba Lô' },
+  { id: 'pastel-parasol', label: 'Ô Dù Hoa' },
+  { id: 'star-lantern', label: 'Đèn Lồng Sao' },
 ];
 
 export const CAMERA_PRESETS: { id: CameraPreset; label: string }[] = [

@@ -179,6 +179,9 @@ export function buildRiverRocksAndWakes(
     transparent: true,
     opacity: 0.78,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
   });
   const bowInst = new THREE.InstancedMesh(bowArcGeo, bowMat, rocks.length);
   bowInst.renderOrder = 4;
@@ -193,10 +196,13 @@ export function buildRiverRocksAndWakes(
     transparent: true,
     opacity: 0.54,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
   });
   const wakeCount = rocks.length * 2;
   const wakeInst = new THREE.InstancedMesh(wakeGeo, wakeMat, wakeCount);
-  wakeInst.renderOrder = 4;
+  wakeInst.renderOrder = 3;
 
   const rockMeta: {
     x: number;
@@ -258,7 +264,7 @@ export function buildRiverRocksAndWakes(
         const bowOffset = -0.08 * rm.scale;
         dummy.position.set(
           rm.x + sinA * bowOffset,
-          rm.wy + 0.016,
+          rm.wy + 0.028,
           rm.z + cosA * bowOffset,
         );
         dummy.rotation.set(0, rm.flowAngle, 0);
@@ -278,7 +284,7 @@ export function buildRiverRocksAndWakes(
           const thinFade = Math.max(0.05, 1 - t);
           dummy.position.set(
             rm.x + sinA * drift,
-            rm.wy + 0.012,
+            rm.wy + 0.02,
             rm.z + cosA * drift,
           );
           dummy.rotation.set(0, rm.flowAngle, 0);

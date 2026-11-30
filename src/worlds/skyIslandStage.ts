@@ -13,6 +13,7 @@ import {
   PicnicSeatInfo,
   PORTAL_X,
   PORTAL_Z,
+  QuestBoardAnchorInfo,
   UPPER_BRIDGE_HALF_LEN,
   UPPER_BRIDGE_HALF_WIDTH,
   UPPER_BRIDGE_X,
@@ -34,7 +35,7 @@ import {
   StreamRockSpec,
 } from './waterEffects';
 
-export type { PicnicSeatInfo };
+export type { PicnicSeatInfo, QuestBoardAnchorInfo };
 
 export type SurfaceType =
   | 'bridge'
@@ -90,6 +91,10 @@ export interface SkyIslandStage {
   getPortalAnchor: () => PortalAnchorInfo;
   getPicnicSeats: () => PicnicSeatInfo[];
   getPicnicCenter: () => { x: number; z: number };
+  getDiningSeats: () => PicnicSeatInfo[];
+  getDiningTables: () => { id: number; x: number; z: number; seatIds: number[] }[];
+  getQuestBoardAnchor: () => QuestBoardAnchorInfo;
+  getQuestBoardRayTargets: () => THREE.Object3D[];
   clampCameraPosition: (
     camPos: THREE.Vector3,
     playerY: number,
@@ -228,8 +233,8 @@ function getWaterDistance(x: number, z: number): number {
     streamDist = Math.hypot(x - cx, z + 11.0);
   }
 
-  // Serene pond widening in South-West around (-4.9, 6.2)
-  const pondDist = Math.hypot((x + 4.9) * 0.84, z - 6.2) - 1.05;
+  // Serene pond widening in South-West around (-5.22, 6.2)
+  const pondDist = Math.hypot((x + 5.22) * 0.72, (z - 6.2) * 0.85) - 1.35;
   return Math.min(streamDist, pondDist);
 }
 
@@ -258,7 +263,7 @@ function getHillHeight(x: number, z: number): number {
 export function getTerrainHeight(x: number, z: number): number {
   const hill = getHillHeight(x, z);
   const wd = getWaterDistance(x, z);
-  const carve = (1 - smoothstep(0.55, 2.42, wd)) * 0.74;
+  const carve = (1 - smoothstep(0.75, 2.72, wd)) * 0.88;
   const micro =
     Math.sin(x * 0.35) *
     Math.cos(z * 0.35) *
@@ -376,8 +381,8 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   // ---------------------------------------------------------------------------
   // 1. SCULPTED SKY ISLAND TERRAIN TOP + MOSSY OVERHANG LIP + ROCKY UNDERSIDE
   // ---------------------------------------------------------------------------
-  const rings = 36;
-  const segs = 64;
+  const rings = 48;
+  const segs = 76;
   const terrainPositions: number[] = [];
   const terrainColors: number[] = [];
   const terrainIndices: number[] = [];
@@ -578,9 +583,12 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     map: waterTextures.streamTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.88,
-    side: THREE.DoubleSide,
-    depthWrite: false,
+    opacity: 0.92,
+    side: THREE.FrontSide,
+    depthWrite: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
 
   const fallWaterMat = new THREE.MeshLambertMaterial({
@@ -588,9 +596,12 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     map: waterTextures.fallTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.9,
-    side: THREE.DoubleSide,
-    depthWrite: false,
+    opacity: 0.92,
+    side: THREE.FrontSide,
+    depthWrite: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
 
   const cWaterFoam = new THREE.Color('#CBEFFB');
@@ -611,10 +622,10 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     const z = THREE.MathUtils.lerp(brookStartZ, brookEndZ, frac);
     const cx = brookCenterX(z);
     // Smooth cosine bell widening into the cozy pond around z = 6.2
-    const pondDist = Math.abs(z - 6.2) / 2.95;
-    const pondBulge = pondDist < 1 ? Math.pow(Math.cos(pondDist * Math.PI * 0.5), 1.35) * 1.48 : 0;
+    const pondDist = Math.abs(z - 6.2) / 2.85;
+    const pondBulge = pondDist < 1 ? Math.pow(Math.cos(pondDist * Math.PI * 0.5), 1.35) * 1.28 : 0;
     const lipTaper = z > 12.2 ? smoothstep(12.2, brookEndZ, z) : 0;
-    const halfW = THREE.MathUtils.lerp(1.74, 1.16, lipTaper) + pondBulge;
+    const halfW = THREE.MathUtils.lerp(1.58, 1.14, lipTaper) + pondBulge;
     const pondCenterShift = pondDist < 1 ? -0.38 * Math.pow(Math.cos(pondDist * Math.PI * 0.5), 1.35) : 0;
     const lipDrop = z > 13.05 ? smoothstep(13.05, brookEndZ, z) * 0.12 : 0;
     for (let c = 0; c < brookCols; c++) {
@@ -2420,6 +2431,10 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     }),
     getPicnicSeats,
     getPicnicCenter: () => ({ x: PICNIC_X, z: PICNIC_Z }),
+    getDiningSeats: () => upperTown.diningSeats,
+    getDiningTables: () => upperTown.tableCenters,
+    getQuestBoardAnchor: () => upperTown.questBoardAnchor,
+    getQuestBoardRayTargets: () => upperTown.questBoardRayTargets,
     clampCameraPosition,
     update: (elapsed: number, delta: number) => {
       waterTextures.update(elapsed, delta);

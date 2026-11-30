@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Hand, ScrollText, Sparkles, X } from 'lucide-react';
+import { ArrowUp, Hand, ScrollText, Sparkles, Store, X } from 'lucide-react';
 import {
   ActionType,
   CameraPreset,
@@ -9,8 +9,17 @@ import {
 } from './types/character';
 import { CharacterViewport } from './components/CharacterViewport';
 import { PhoneHUD } from './components/PhoneHUD';
+import { ShopNpcModal } from './components/ShopNpcModal';
 import { TouchJoystick } from './components/TouchJoystick';
 import type { PicnicSeatInfo } from './worlds/skyIslandStage';
+import {
+  PET_CATALOG,
+  TownBuildingId,
+  TownNpcSpec,
+  TownPlayerState,
+  loadTownPlayerState,
+  saveTownPlayerState,
+} from './types/townSystem';
 
 function getOrInitArrivalDate(): string {
   const key = 'daomay_arrival_date';
@@ -71,6 +80,8 @@ export default function App() {
   const [jacobMessage, setJacobMessage] = useState(
     'Chào bạn nhỏ! Chú là Jacob. Hôm nay đi dạo quanh đảo nhỏ thật thích phải không?',
   );
+  const [nearQuestBoard, setNearQuestBoard] = useState(false);
+  const [questBoardOpen, setQuestBoardOpen] = useState(false);
   const [nearPicnic, setNearPicnic] = useState(false);
   const [picnicSeats, setPicnicSeats] = useState<PicnicSeatInfo[]>([]);
   const [selectedPicnicSeat, setSelectedPicnicSeat] = useState<number | null>(
@@ -80,12 +91,43 @@ export default function App() {
   const [picnicSeatSignal, setPicnicSeatSignal] = useState(0);
   const [energy, setEnergy] = useState(88);
   const [happiness, setHappiness] = useState(92);
+  const [townState, setTownState] = useState<TownPlayerState>(() =>
+    loadTownPlayerState(),
+  );
+  const [nearestTownNpc, setNearestTownNpc] = useState<TownNpcSpec | null>(null);
+  const [activeTownNpcId, setActiveTownNpcId] = useState<TownBuildingId | null>(null);
+  const [townNpcWaveSignal, setTownNpcWaveSignal] = useState<{
+    id: TownBuildingId;
+    seq: number;
+  } | null>(null);
 
   const arrivalDateLabel = useMemo(() => getOrInitArrivalDate(), []);
   const moveInputRef = useRef({ x: 0, y: 0 });
   const portalLabelRef = useRef<HTMLDivElement | null>(null);
   const jacobLabelRef = useRef<HTMLDivElement | null>(null);
+  const questBoardLabelRef = useRef<HTMLDivElement | null>(null);
+  const townNpcLabelRef = useRef<HTMLDivElement | null>(null);
   const seatButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  useEffect(() => {
+    saveTownPlayerState(townState);
+  }, [townState]);
+
+  const hasHatchingEgg = townState.incubatorSlots.some((s) => s.progress < 100);
+  useEffect(() => {
+    if (!hasHatchingEgg) return;
+    const timer = window.setInterval(() => {
+      setTownState((prev) => ({
+        ...prev,
+        incubatorSlots: prev.incubatorSlots.map((slot) =>
+          slot.progress < 100
+            ? { ...slot, progress: Math.min(100, slot.progress + 2.5) }
+            : slot,
+        ),
+      }));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [hasHatchingEgg]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -103,6 +145,11 @@ export default function App() {
   }, []);
 
   const currentOutfit = outfitsBySpecies[species];
+  const activePetLabel = useMemo(() => {
+    if (!townState.activePetId) return null;
+    const found = PET_CATALOG.find((p) => p.id === townState.activePetId);
+    return found ? `${found.name} (${found.speciesLabel})` : null;
+  }, [townState.activePetId]);
 
   const handleChangeOutfit = (nextOutfit: OutfitConfig) => {
     setOutfitsBySpecies((prev) => ({
@@ -121,6 +168,15 @@ export default function App() {
     }
   };
 
+  const handleAdjustStats = (deltaEnergy: number, deltaHappiness: number) => {
+    if (deltaEnergy !== 0) {
+      setEnergy((e) => Math.max(0, Math.min(100, e + deltaEnergy)));
+    }
+    if (deltaHappiness !== 0) {
+      setHappiness((h) => Math.max(0, Math.min(100, h + deltaHappiness)));
+    }
+  };
+
   return (
     <main className="relative h-full w-full overflow-hidden bg-[#CBEBFB]">
       {/* Full-Viewport 3D Sky Island Stage */}
@@ -134,11 +190,15 @@ export default function App() {
         jumpSignal={jumpSignal}
         portalLabelRef={portalLabelRef}
         jacobLabelRef={jacobLabelRef}
+        questBoardLabelRef={questBoardLabelRef}
+        townNpcLabelRef={townNpcLabelRef}
         seatButtonRefs={seatButtonRefs}
         selectedPicnicSeat={selectedPicnicSeat}
         picnicSeatSignal={picnicSeatSignal}
         jacobOpen={jacobOpen}
         jacobWaveSignal={jacobWaveSignal}
+        activeTownNpcId={activeTownNpcId}
+        townNpcWaveSignal={townNpcWaveSignal}
         onActionCancel={() => setAction('idle')}
         onPortalProximityChange={setNearPortal}
         onJacobProximityChange={(near) => {
@@ -150,6 +210,23 @@ export default function App() {
             'Chào bạn nhỏ! Chú là Jacob. Chạm vào chú bất cứ lúc nào khi đứng gần nhé!',
           );
           setJacobOpen(true);
+        }}
+        onQuestBoardProximityChange={(near) => {
+          setNearQuestBoard(near);
+          if (!near) setQuestBoardOpen(false);
+        }}
+        onInteractQuestBoard={() => {
+          setQuestBoardOpen(true);
+        }}
+        onNearestTownNpcChange={(spec) => {
+          setNearestTownNpc(spec);
+          if (!spec) setActiveTownNpcId(null);
+        }}
+        onInteractTownNpc={(id) => {
+          setPhoneOpen(false);
+          setQuestBoardOpen(false);
+          setActiveTownNpcId(id);
+          setTownNpcWaveSignal((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }));
         }}
         onPicnicProximityChange={(near, seats) => {
           setNearPicnic(near);
@@ -192,10 +269,74 @@ export default function App() {
         </div>
       </div>
 
+      {/* Floating 3D-projected Town Square Quest Board Label */}
+      <div
+        ref={questBoardLabelRef}
+        style={{
+          opacity: nearQuestBoard && !phoneOpen ? 1 : 0,
+          pointerEvents: nearQuestBoard && !phoneOpen ? 'auto' : 'none',
+        }}
+        className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+      >
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            setQuestBoardOpen(true);
+          }}
+          className="flex items-center gap-1.5 rounded-xl border-2 border-[#D99B4E] bg-[#FFFDF7] px-2.5 py-1 shadow-md active:scale-95"
+        >
+          <ScrollText className="h-3.5 w-3.5 text-[#D97A38]" />
+          <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#3B2618]">
+            Bảng nhiệm vụ
+          </span>
+        </button>
+      </div>
+
+      {/* Floating 3D-projected Nearest Shopkeeper NPC Label */}
+      <div
+        ref={townNpcLabelRef}
+        style={{
+          opacity: nearestTownNpc && !phoneOpen && !activeTownNpcId ? 1 : 0,
+          pointerEvents:
+            nearestTownNpc && !phoneOpen && !activeTownNpcId ? 'auto' : 'none',
+        }}
+        className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+      >
+        {nearestTownNpc && (
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              setPhoneOpen(false);
+              setQuestBoardOpen(false);
+              setActiveTownNpcId(nearestTownNpc.id);
+              setTownNpcWaveSignal((prev) => ({
+                id: nearestTownNpc.id,
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
+            style={{ borderColor: nearestTownNpc.accentColor }}
+            className="flex items-center gap-1.5 rounded-xl border-2 bg-[#FFFDF7] px-2.5 py-1 shadow-md active:scale-95"
+          >
+            <Store
+              className="h-3.5 w-3.5 shrink-0"
+              style={{ color: nearestTownNpc.accentColor }}
+            />
+            <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
+              {nearestTownNpc.name} • {nearestTownNpc.buildingName}
+            </span>
+          </button>
+        )}
+      </div>
+
       {/* Top-Right Compact Smartphone Icon & Phone Overlay */}
       <PhoneHUD
         open={phoneOpen}
-        onToggleOpen={() => setPhoneOpen((prev) => !prev)}
+        onToggleOpen={() => {
+          setActiveTownNpcId(null);
+          setPhoneOpen((prev) => !prev);
+        }}
         species={species}
         onSelectSpecies={setSpecies}
         characterName={customNames[species]}
@@ -225,6 +366,8 @@ export default function App() {
         arrivalDateLabel={arrivalDateLabel}
         energy={energy}
         happiness={happiness}
+        xuMay={townState.xuMay}
+        activePetLabel={activePetLabel}
       />
 
       {/* Mobile / Touch Virtual Joystick (bottom-left corner) */}
@@ -340,6 +483,65 @@ export default function App() {
             </button>
           </div>
         </section>
+      )}
+
+      {/* Town Square Quest Board Notice Card */}
+      {questBoardOpen && nearQuestBoard && !phoneOpen && (
+        <section
+          aria-label="Bảng nhiệm vụ thị trấn"
+          className="fixed bottom-24 left-1/2 z-20 w-[min(340px,calc(100vw-24px))] -translate-x-1/2 rounded-2xl border-2 border-[#D99B4E] bg-[#FFFDF7] p-3.5 shadow-lg sm:bottom-6"
+        >
+          <div className="mb-2 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#E39A42] text-white">
+                <ScrollText className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="font-display text-xs font-extrabold leading-tight text-[#2D2620]">
+                  Bảng Nhiệm Vụ Thị Trấn
+                </h2>
+                <p className="text-[10px] font-semibold text-[#7A6350]">
+                  Quảng trường Đảo Mây
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setQuestBoardOpen(false)}
+              aria-label="Đóng bảng nhiệm vụ"
+              className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F5EDE0] text-[#5A4E43] hover:bg-[#EAE0CE] active:scale-95"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="space-y-1.5 rounded-xl bg-[#F7EFE2] p-2.5 text-xs text-[#3B3128]">
+            <p className="font-bold text-[#8A4F22]">
+              {townState.townName} đã mở cửa 9 gian hàng!
+            </p>
+            <p className="leading-relaxed">
+              Hãy ghé từng cửa hàng quanh quảng trường để trò chuyện với NPC, nhận
+              Xu Mây hàng ngày ở Tòa Thị Chính, mua bản vẽ, rèn công cụ, ăn uống,
+              sắm phụ kiện, nhận nuôi thú cưng và ấp trứng sinh vật!
+            </p>
+          </div>
+        </section>
+      )}
+
+      {/* 9-Shop Interactive NPC Modal */}
+      {activeTownNpcId && !phoneOpen && (
+        <ShopNpcModal
+          buildingId={activeTownNpcId}
+          townState={townState}
+          outfit={currentOutfit}
+          onUpdateTownState={(updater) => setTownState((prev) => updater(prev))}
+          onChangeOutfit={handleChangeOutfit}
+          onAdjustStats={handleAdjustStats}
+          onWaveNpc={(id) =>
+            setTownNpcWaveSignal((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }))
+          }
+          onClose={() => setActiveTownNpcId(null)}
+        />
       )}
 
       {/* Mobile / Touch Jump Button (bottom-right corner) */}

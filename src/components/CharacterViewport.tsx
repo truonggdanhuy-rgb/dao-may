@@ -10,12 +10,14 @@ import {
 import { createCompatibleRenderer } from '../engine/rendererSetup';
 import { CritterCharacterRig } from '../characters/characterRig';
 import { JacobBearNpc } from '../characters/jacobNpc';
+import { TownNpcManager } from '../characters/townNpcs';
 import {
   createSkyIslandStage,
   PicnicSeatInfo,
   SurfaceType,
 } from '../worlds/skyIslandStage';
 import { disposeSharedMaterialResources } from '../engine/materials';
+import type { TownBuildingId, TownNpcSpec } from '../types/townSystem';
 
 interface CharacterViewportProps {
   species: CharacterSpecies;
@@ -27,11 +29,15 @@ interface CharacterViewportProps {
   jumpSignal: number;
   portalLabelRef: React.RefObject<HTMLDivElement | null>;
   jacobLabelRef: React.RefObject<HTMLDivElement | null>;
+  questBoardLabelRef: React.RefObject<HTMLDivElement | null>;
+  townNpcLabelRef: React.RefObject<HTMLDivElement | null>;
   seatButtonRefs: React.MutableRefObject<(HTMLButtonElement | null)[]>;
   selectedPicnicSeat?: number | null;
   picnicSeatSignal?: number;
   jacobOpen?: boolean;
   jacobWaveSignal?: number;
+  activeTownNpcId?: TownBuildingId | null;
+  townNpcWaveSignal?: { id: TownBuildingId; seq: number } | null;
   onActionCancel?: () => void;
   onSurfaceChange?: (surface: SurfaceType) => void;
   onPortalProximityChange?: (near: boolean) => void;
@@ -39,6 +45,10 @@ interface CharacterViewportProps {
   onActivePicnicSeatChange?: (seatId: number | null) => void;
   onJacobProximityChange?: (near: boolean) => void;
   onInteractJacob?: () => void;
+  onQuestBoardProximityChange?: (near: boolean) => void;
+  onInteractQuestBoard?: () => void;
+  onNearestTownNpcChange?: (spec: TownNpcSpec | null) => void;
+  onInteractTownNpc?: (id: TownBuildingId) => void;
 }
 
 const _moveVec = new THREE.Vector3();
@@ -47,6 +57,8 @@ const _targetLookAt = new THREE.Vector3();
 const _portalProj = new THREE.Vector3();
 const _jacobProj = new THREE.Vector3();
 const _jacobHead = new THREE.Vector3();
+const _townNpcProj = new THREE.Vector3();
+const _townNpcHead = new THREE.Vector3();
 const _seatProj = new THREE.Vector3();
 const _camOffset = new THREE.Vector3();
 const _spherical = new THREE.Spherical();
@@ -63,11 +75,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   jumpSignal,
   portalLabelRef,
   jacobLabelRef,
+  questBoardLabelRef,
+  townNpcLabelRef,
   seatButtonRefs,
   selectedPicnicSeat = null,
   picnicSeatSignal = 0,
   jacobOpen = false,
   jacobWaveSignal = 0,
+  activeTownNpcId = null,
+  townNpcWaveSignal = null,
   onActionCancel,
   onSurfaceChange,
   onPortalProximityChange,
@@ -75,12 +91,17 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onActivePicnicSeatChange,
   onJacobProximityChange,
   onInteractJacob,
+  onQuestBoardProximityChange,
+  onInteractQuestBoard,
+  onNearestTownNpcChange,
+  onInteractTownNpc,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [fallbackError, setFallbackError] = useState<string | null>(null);
 
   const rigRef = useRef<CritterCharacterRig | null>(null);
   const jacobRef = useRef<JacobBearNpc | null>(null);
+  const townNpcManagerRef = useRef<TownNpcManager | null>(null);
   const stageRef = useRef<ReturnType<typeof createSkyIslandStage> | null>(null);
   const cameraPresetRef = useRef<CameraPreset>(cameraPreset);
   const isTransitioningCamRef = useRef<boolean>(true);
@@ -89,6 +110,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   const actionRef = useRef<ActionType>(action);
   const jacobOpenRef = useRef<boolean>(jacobOpen);
   jacobOpenRef.current = jacobOpen;
+  const activeTownNpcIdRef = useRef<TownBuildingId | null>(activeTownNpcId);
+  activeTownNpcIdRef.current = activeTownNpcId;
   const selectedPicnicSeatRef = useRef<number | null>(selectedPicnicSeat);
   selectedPicnicSeatRef.current = selectedPicnicSeat;
   const onActionCancelRef = useRef(onActionCancel);
@@ -105,6 +128,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onJacobProximityRef.current = onJacobProximityChange;
   const onInteractJacobRef = useRef(onInteractJacob);
   onInteractJacobRef.current = onInteractJacob;
+  const onQuestBoardProximityRef = useRef(onQuestBoardProximityChange);
+  onQuestBoardProximityRef.current = onQuestBoardProximityChange;
+  const onInteractQuestBoardRef = useRef(onInteractQuestBoard);
+  onInteractQuestBoardRef.current = onInteractQuestBoard;
+  const onNearestTownNpcRef = useRef(onNearestTownNpcChange);
+  onNearestTownNpcRef.current = onNearestTownNpcChange;
+  const onInteractTownNpcRef = useRef(onInteractTownNpc);
+  onInteractTownNpcRef.current = onInteractTownNpc;
 
   // Physics refs synced from React signals
   const pendingJumpRef = useRef<boolean>(false);
@@ -164,6 +195,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   }, [jacobWaveSignal]);
 
   useEffect(() => {
+    if (townNpcWaveSignal) {
+      townNpcManagerRef.current?.triggerWave(townNpcWaveSignal.id);
+    }
+  }, [townNpcWaveSignal]);
+
+  useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
@@ -175,6 +212,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
     let stage: ReturnType<typeof createSkyIslandStage> | null = null;
     let rig: CritterCharacterRig | null = null;
     let jacob: JacobBearNpc | null = null;
+    let townNpcs: TownNpcManager | null = null;
 
     const keysPressed: Record<string, boolean> = {};
     const onKeyDown = (e: KeyboardEvent) => {
@@ -195,7 +233,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       const width = container.clientWidth || window.innerWidth;
       const height = container.clientHeight || window.innerHeight;
 
-      const camera = new THREE.PerspectiveCamera(42, width / height, 0.15, 165);
+      const camera = new THREE.PerspectiveCamera(42, width / height, 0.3, 165);
 
       stage = createSkyIslandStage(scene);
       stageRef.current = stage;
@@ -204,6 +242,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       const portalAnchor = stage.getPortalAnchor();
       const picnicSeats = stage.getPicnicSeats();
       const picnicCenter = stage.getPicnicCenter();
+      const diningSeats = stage.getDiningSeats();
+      const diningTables = stage.getDiningTables();
+      const allSeats: PicnicSeatInfo[] = [...picnicSeats, ...diningSeats];
+      const questBoardAnchor = stage.getQuestBoardAnchor();
+      const questBoardRayTargets = stage.getQuestBoardRayTargets();
       onPicnicProximityRef.current?.(false, picnicSeats);
 
       camera.position.set(spawn.x, spawn.y + 4.35, spawn.z + 7.2);
@@ -243,6 +286,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       jacobRef.current = jacob;
       scene.add(jacob.root);
 
+      townNpcs = new TownNpcManager();
+      townNpcManagerRef.current = townNpcs;
+      scene.add(townNpcs.root);
+
       let playerY = spawn.y;
       let velY = 0;
       let isAirborne = false;
@@ -252,8 +299,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let vineCooldown = 0;
       let activeSeatId: number | null = null;
       let lastNearPortal = false;
-      let lastNearPicnic = false;
+      let lastSeatZoneKey = '';
+      let activeZoneSeats: PicnicSeatInfo[] = [];
       let lastNearJacob = false;
+      let lastNearQuestBoard = false;
+      let lastNearestTownNpcId: TownBuildingId | null = null;
       let lastSurface: SurfaceType = stage.getSurfaceType(spawn.x, spawn.z, playerY);
       onSurfaceChangeRef.current?.(lastSurface);
 
@@ -279,16 +329,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       const onCanvasPointerUp = (e: PointerEvent) => {
         if (e.pointerId !== downId) return;
         downId = -1;
-        if (!jacob || !rig) return;
+        if (!rig) return;
         if (Math.hypot(e.clientX - downX, e.clientY - downY) > 9) return;
         if (performance.now() - downTime > 380) return;
-        if (isClimbing || playerY >= 5.5) return;
-
-        const dist = Math.hypot(
-          rig.root.position.x - jacob.root.position.x,
-          rig.root.position.z - jacob.root.position.z,
-        );
-        if (dist > 3.6) return;
+        if (isClimbing) return;
 
         const rect = canvas.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) return;
@@ -297,9 +341,52 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           -((e.clientY - rect.top) / rect.height) * 2 + 1,
         );
         _raycaster.setFromCamera(_pointerNdc, camera);
-        const hits = _raycaster.intersectObjects(jacob.rayTargets, false);
-        if (hits.length > 0) {
-          onInteractJacobRef.current?.();
+
+        if (jacob && playerY < 5.5) {
+          const dist = Math.hypot(
+            rig.root.position.x - jacob.root.position.x,
+            rig.root.position.z - jacob.root.position.z,
+          );
+          if (dist <= 3.6) {
+            const hits = _raycaster.intersectObjects(jacob.rayTargets, false);
+            if (hits.length > 0) {
+              onInteractJacobRef.current?.();
+              return;
+            }
+          }
+        }
+
+        if (playerY >= 10.2 && playerY < 15.8) {
+          if (townNpcs) {
+            const npcHits = _raycaster.intersectObjects(townNpcs.allRayTargets, false);
+            if (npcHits.length > 0) {
+              const hitId = npcHits[0].object.userData.townNpcId as TownBuildingId | undefined;
+              if (hitId) {
+                const inst = townNpcs.npcs.find((n) => n.spec.id === hitId);
+                if (
+                  inst &&
+                  Math.hypot(
+                    rig.root.position.x - inst.root.position.x,
+                    rig.root.position.z - inst.root.position.z,
+                  ) <= 4.3
+                ) {
+                  onInteractTownNpcRef.current?.(hitId);
+                  return;
+                }
+              }
+            }
+          }
+
+          const qbDist = Math.hypot(
+            rig.root.position.x - questBoardAnchor.groundX,
+            rig.root.position.z - questBoardAnchor.groundZ,
+          );
+          if (qbDist <= 4.2) {
+            const hits = _raycaster.intersectObjects(questBoardRayTargets, false);
+            if (hits.length > 0) {
+              onInteractQuestBoardRef.current?.();
+            }
+          }
         }
       };
       canvas.addEventListener('pointerdown', onCanvasPointerDown);
@@ -399,7 +486,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               onActivePicnicSeatRef.current?.(null);
             }
           } else if (!isClimbing) {
-            const seat = picnicSeats.find((s) => s.id === targetId);
+            const seat = allSeats.find((s) => s.id === targetId);
             if (seat) {
               activeSeatId = seat.id;
               isAirborne = false;
@@ -529,7 +616,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
 
           if (activeSeatId !== null) {
-            const seat = picnicSeats.find((s) => s.id === activeSeatId);
+            const seat = allSeats.find((s) => s.id === activeSeatId);
             if (seat) {
               rig.root.position.set(seat.x, seat.y, seat.z);
               rig.root.rotation.y = seat.yaw;
@@ -555,7 +642,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                 rig.root.position.z + moveDirZ * speed * delta;
               let resolved = stage.resolveCollision(nx, nz, 0.36, playerY);
 
-              // Prevent walking straight through Jacob NPC on lower island
+              // Prevent walking straight through Jacob NPC on lower island or 9 shopkeepers in town
               if (jacob && playerY < 5.5) {
                 const jdx = resolved.x - jacob.root.position.x;
                 const jdz = resolved.z - jacob.root.position.z;
@@ -569,6 +656,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                     0.36,
                     playerY,
                   );
+                }
+              } else if (townNpcs && playerY >= 10.2 && playerY < 15.8) {
+                const afterNpc = townNpcs.resolvePlayerCollision(resolved.x, resolved.z, 0.36);
+                if (afterNpc.x !== resolved.x || afterNpc.z !== resolved.z) {
+                  resolved = stage.resolveCollision(afterNpc.x, afterNpc.z, 0.36, playerY);
                 }
               }
 
@@ -668,6 +760,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           jacobOpenRef.current,
           stage.getGroundHeight,
           stage.resolveCollision,
+        );
+        townNpcs?.update(
+          delta,
+          elapsed,
+          rig.root.position.x,
+          rig.root.position.z,
+          !isClimbing && playerY >= 10.2 && playerY < 15.8,
+          activeTownNpcIdRef.current ?? null,
         );
         stage.update(elapsed, delta);
 
@@ -862,26 +962,106 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onJacobProximityRef.current?.(isNearJacob);
         }
 
-        // 4-seat hilltop picnic blanket strict close-range proximity + per-cushion 3D projection
-        const nearPicnic =
-          !isClimbing &&
-          playerY >= 15.8 &&
-          Math.hypot(charPos.x - picnicCenter.x, charPos.z - picnicCenter.z) < 2.25;
-        if (nearPicnic !== lastNearPicnic) {
-          lastNearPicnic = nearPicnic;
-          onPicnicProximityRef.current?.(nearPicnic, picnicSeats);
-          if (!nearPicnic && activeSeatId !== null) {
+        // Zero-GC 3D-to-2D projection for "Bảng nhiệm vụ" in Upper Town Square
+        let isNearQuestBoard = false;
+        if (!isClimbing && playerY >= 10.2 && playerY < 15.8) {
+          const qbDist = Math.hypot(
+            charPos.x - questBoardAnchor.groundX,
+            charPos.z - questBoardAnchor.groundZ,
+          );
+          if (qbDist < 3.8) {
+            _portalProj
+              .set(questBoardAnchor.x, questBoardAnchor.y, questBoardAnchor.z)
+              .project(camera);
+            if (_portalProj.z <= 1) {
+              isNearQuestBoard = true;
+              if (questBoardLabelRef.current) {
+                const w = container.clientWidth || window.innerWidth;
+                const h = container.clientHeight || window.innerHeight;
+                const sx = (_portalProj.x * 0.5 + 0.5) * w;
+                const sy = (-_portalProj.y * 0.5 + 0.5) * h;
+                questBoardLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+              }
+            }
+          }
+        }
+        if (isNearQuestBoard !== lastNearQuestBoard) {
+          lastNearQuestBoard = isNearQuestBoard;
+          onQuestBoardProximityRef.current?.(isNearQuestBoard);
+        }
+
+        // Zero-GC 3D-to-2D projection for nearest Town Shopkeeper NPC
+        let nearestTownNpc = null;
+        if (townNpcs && !isClimbing && playerY >= 10.2 && playerY < 15.8) {
+          const candidate = townNpcs.getNearestNpc(charPos.x, charPos.z, 3.6);
+          if (candidate) {
+            townNpcs.getHeadAnchor(candidate, _townNpcHead);
+            _townNpcProj.copy(_townNpcHead).project(camera);
+            if (_townNpcProj.z <= 1) {
+              nearestTownNpc = candidate;
+              if (townNpcLabelRef.current) {
+                const w = container.clientWidth || window.innerWidth;
+                const h = container.clientHeight || window.innerHeight;
+                const sx = (_townNpcProj.x * 0.5 + 0.5) * w;
+                const sy = (-_townNpcProj.y * 0.5 + 0.5) * h;
+                townNpcLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+              }
+            }
+          }
+        }
+        const nextTownNpcId = nearestTownNpc ? nearestTownNpc.spec.id : null;
+        if (nextTownNpcId !== lastNearestTownNpcId) {
+          lastNearestTownNpcId = nextTownNpcId;
+          onNearestTownNpcRef.current?.(nearestTownNpc ? nearestTownNpc.spec : null);
+        }
+
+        // Hilltop picnic blanket (4 cushions) + Restaurant 2 tables (8 chairs) proximity & projection
+        let nextZoneKey = '';
+        if (!isClimbing && playerY >= 15.8) {
+          if (Math.hypot(charPos.x - picnicCenter.x, charPos.z - picnicCenter.z) < 2.25) {
+            nextZoneKey = 'picnic';
+          }
+        } else if (!isClimbing && playerY >= 10.2 && playerY < 15.8) {
+          let bestDist = 2.45;
+          let bestTableId: number | null = null;
+          for (const tbl of diningTables) {
+            const d = Math.hypot(charPos.x - tbl.x, charPos.z - tbl.z);
+            if (d < bestDist) {
+              bestDist = d;
+              bestTableId = tbl.id;
+            }
+          }
+          if (bestTableId !== null) {
+            nextZoneKey = `table-${bestTableId}`;
+          }
+        }
+
+        if (nextZoneKey !== lastSeatZoneKey) {
+          lastSeatZoneKey = nextZoneKey;
+          if (nextZoneKey === 'picnic') {
+            activeZoneSeats = picnicSeats;
+          } else if (nextZoneKey.startsWith('table-')) {
+            const tblId = Number(nextZoneKey.slice(6));
+            const tbl = diningTables.find((t) => t.id === tblId);
+            activeZoneSeats = tbl
+              ? diningSeats.filter((s) => tbl.seatIds.includes(s.id))
+              : [];
+          } else {
+            activeZoneSeats = [];
+          }
+          onPicnicProximityRef.current?.(activeZoneSeats.length > 0, activeZoneSeats);
+          if (activeZoneSeats.length === 0 && activeSeatId !== null) {
             activeSeatId = null;
             onActivePicnicSeatRef.current?.(null);
           }
         }
 
-        if (nearPicnic && activeSeatId === null) {
+        if (activeZoneSeats.length > 0 && activeSeatId === null) {
           const w = container.clientWidth || window.innerWidth;
           const h = container.clientHeight || window.innerHeight;
-          for (let i = 0; i < picnicSeats.length; i++) {
+          for (let i = 0; i < activeZoneSeats.length; i++) {
             const btn = seatButtonRefs.current[i];
-            const seat = picnicSeats[i];
+            const seat = activeZoneSeats[i];
             if (!btn || !seat) continue;
             _seatProj.set(seat.x, seat.y + 0.45, seat.z).project(camera);
             if (_seatProj.z > 1) {
@@ -919,6 +1099,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         controls?.dispose();
         rig?.dispose();
         jacob?.dispose();
+        townNpcs?.dispose();
         stage?.dispose();
         disposeSharedMaterialResources();
         if (renderer) {
@@ -935,6 +1116,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         }
         rigRef.current = null;
         jacobRef.current = null;
+        townNpcManagerRef.current = null;
         stageRef.current = null;
       };
     } catch (err) {
