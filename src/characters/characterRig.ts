@@ -1334,16 +1334,21 @@ export class CritterCharacterRig {
     lookYaw = 0,
     airHeight = 0,
     isAirborne = false,
+    isClimbing = false,
+    climbPhase = 0,
+    forceSit = false,
   ) {
     const dt = Math.min(delta, 0.05);
 
     const effectiveAction: ActionType = isAirborne
       ? 'jump'
-      : moveSpeedNormalized > 0.62
-        ? 'run'
-        : moveSpeedNormalized > 0.08
-          ? 'walk'
-          : this.currentAction;
+      : forceSit
+        ? 'sit'
+        : moveSpeedNormalized > 0.62
+          ? 'run'
+          : moveSpeedNormalized > 0.08
+            ? 'walk'
+            : this.currentAction;
 
     this.blinkTimer -= dt;
     if (this.blinkTimer <= 0) {
@@ -1384,7 +1389,21 @@ export class CritterCharacterRig {
     let isHappyEyes = false;
     let isSmiling = false;
 
-    if (effectiveAction === 'idle') {
+    if (isClimbing) {
+      const climbOsc = Math.sin(climbPhase * 12);
+      pelvisY = 0.37 + Math.abs(climbOsc) * 0.035;
+      pelvisPitch = -0.04;
+      torsoPitch = -0.04;
+      torsoRoll = climbOsc * 0.09;
+      headPitch = -0.16;
+      armCharRightX = -1.72 + climbOsc * 0.68;
+      armCharRightZ = -0.24;
+      armCharLeftX = -1.72 - climbOsc * 0.68;
+      armCharLeftZ = 0.24;
+      legRX = -0.62 - climbOsc * 0.56;
+      legLX = -0.62 + climbOsc * 0.56;
+      tailYaw = Math.sin(elapsed * 5.5) * 0.18;
+    } else if (effectiveAction === 'idle') {
       const breath = Math.sin(elapsed * 2.4);
       pelvisY = 0.36 + breath * 0.012;
       squashY = 1 + breath * 0.016;
@@ -1507,11 +1526,11 @@ export class CritterCharacterRig {
     }
 
     // Proper natural arm pose when holding Umbrella or Stick in Character's Right Hand (-X)!
-    if (holdingUmbrella && effectiveAction !== 'jump') {
+    if (holdingUmbrella && effectiveAction !== 'jump' && !isClimbing) {
       // Hold right arm comfortably outward & forward so umbrella stands clear of body & face!
       armCharRightX = -0.62;
       armCharRightZ = -0.48;
-    } else if (holdingStick && effectiveAction === 'idle') {
+    } else if (holdingStick && effectiveAction === 'idle' && !isClimbing) {
       armCharRightX = -0.38;
       armCharRightZ = -0.4;
     }
@@ -1602,6 +1621,7 @@ export class CritterCharacterRig {
       );
     }
 
+    this.shadowMesh.visible = !isClimbing;
     const heightAboveGround =
       Math.max(0, this.pelvisGroup.position.y - 0.36) + Math.max(0, airHeight);
     this.shadowMesh.position.y = 0.024 - Math.max(0, airHeight);

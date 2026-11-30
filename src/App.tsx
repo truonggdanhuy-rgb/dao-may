@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, Sparkles } from 'lucide-react';
 import {
   ActionType,
   CameraPreset,
@@ -10,6 +10,7 @@ import {
 import { CharacterViewport } from './components/CharacterViewport';
 import { PhoneHUD } from './components/PhoneHUD';
 import { TouchJoystick } from './components/TouchJoystick';
+import type { PicnicSeatInfo } from './worlds/skyIslandStage';
 
 function getOrInitArrivalDate(): string {
   const key = 'daomay_arrival_date';
@@ -42,11 +43,20 @@ export default function App() {
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [resetPoseSignal, setResetPoseSignal] = useState(0);
   const [jumpSignal, setJumpSignal] = useState(0);
+  const [nearPortal, setNearPortal] = useState(false);
+  const [nearPicnic, setNearPicnic] = useState(false);
+  const [picnicSeats, setPicnicSeats] = useState<PicnicSeatInfo[]>([]);
+  const [selectedPicnicSeat, setSelectedPicnicSeat] = useState<number | null>(
+    null,
+  );
+  const [activePicnicSeat, setActivePicnicSeat] = useState<number | null>(null);
+  const [picnicSeatSignal, setPicnicSeatSignal] = useState(0);
   const [energy, setEnergy] = useState(88);
   const [happiness, setHappiness] = useState(92);
 
   const arrivalDateLabel = useMemo(() => getOrInitArrivalDate(), []);
   const moveInputRef = useRef({ x: 0, y: 0 });
+  const portalLabelRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -91,7 +101,33 @@ export default function App() {
         moveInputRef={moveInputRef}
         resetPoseSignal={resetPoseSignal}
         jumpSignal={jumpSignal}
+        portalLabelRef={portalLabelRef}
+        selectedPicnicSeat={selectedPicnicSeat}
+        picnicSeatSignal={picnicSeatSignal}
+        onPortalProximityChange={setNearPortal}
+        onPicnicProximityChange={(near, seats) => {
+          setNearPicnic(near);
+          if (seats.length > 0) setPicnicSeats(seats);
+        }}
+        onActivePicnicSeatChange={setActivePicnicSeat}
       />
+
+      {/* Floating 3D-projected Spatial Portal Label (visible only when near) */}
+      <div
+        ref={portalLabelRef}
+        style={{
+          opacity: nearPortal ? 1 : 0,
+          pointerEvents: 'none',
+        }}
+        className="fixed left-0 top-0 z-10 transition-opacity duration-200"
+      >
+        <div className="flex items-center gap-1.5 rounded-xl border-2 border-[#7DD3FC] bg-[#FFFDF7] px-3 py-1.5 shadow-md">
+          <Sparkles className="h-3.5 w-3.5 text-[#0284C7]" />
+          <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#1E293B]">
+            Cổng không gian
+          </span>
+        </div>
+      </div>
 
       {/* Top-Right Compact Smartphone Icon & Phone Overlay */}
       <PhoneHUD
@@ -115,6 +151,42 @@ export default function App() {
       <div className="fixed bottom-5 left-4 z-10 sm:left-6">
         <TouchJoystick moveInputRef={moveInputRef} visible={true} />
       </div>
+
+      {/* 4-Seat Picnic Blanket Bar (visible only when near the hilltop picnic mat) */}
+      {nearPicnic && !phoneOpen && picnicSeats.length > 0 && (
+        <div className="fixed bottom-5 left-1/2 z-10 -translate-x-1/2">
+          <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-[#D9CCB8] bg-[#FFFDF7] p-1.5 shadow-md sm:flex sm:items-center sm:px-2.5">
+            {picnicSeats.map((seat) => {
+              const isSeatedHere = activePicnicSeat === seat.id;
+              return (
+                <button
+                  key={seat.id}
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    setSelectedPicnicSeat(seat.id);
+                    setPicnicSeatSignal((n) => n + 1);
+                    if (!isSeatedHere) {
+                      setHappiness((h) => Math.min(100, h + 1));
+                    }
+                  }}
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-transform active:scale-95 ${
+                    isSeatedHere
+                      ? 'border-[#E07A42] bg-[#FCEAD8] text-[#7A3818]'
+                      : 'border-[#E5DAC8] bg-[#FAF4E8] text-[#4B3F35] hover:bg-[#F3E9D7]'
+                  }`}
+                >
+                  <span
+                    className="h-2.5 w-2.5 shrink-0 rounded-full border border-[#4B3F35]/20"
+                    style={{ backgroundColor: seat.color }}
+                  />
+                  <span className="whitespace-nowrap">{seat.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Mobile / Touch Jump Button (bottom-right corner) */}
       <div className="fixed bottom-5 right-4 z-10 sm:right-6">

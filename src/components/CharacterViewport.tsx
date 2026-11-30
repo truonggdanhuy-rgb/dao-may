@@ -9,7 +9,11 @@ import {
 } from '../types/character';
 import { createCompatibleRenderer } from '../engine/rendererSetup';
 import { CritterCharacterRig } from '../characters/characterRig';
-import { createSkyIslandStage, SurfaceType } from '../worlds/skyIslandStage';
+import {
+  createSkyIslandStage,
+  PicnicSeatInfo,
+  SurfaceType,
+} from '../worlds/skyIslandStage';
 import { disposeSharedMaterialResources } from '../engine/materials';
 
 interface CharacterViewportProps {
@@ -20,12 +24,19 @@ interface CharacterViewportProps {
   moveInputRef: React.MutableRefObject<{ x: number; y: number }>;
   resetPoseSignal: number;
   jumpSignal: number;
+  portalLabelRef: React.RefObject<HTMLDivElement | null>;
+  selectedPicnicSeat?: number | null;
+  picnicSeatSignal?: number;
   onSurfaceChange?: (surface: SurfaceType) => void;
+  onPortalProximityChange?: (near: boolean) => void;
+  onPicnicProximityChange?: (near: boolean, seats: PicnicSeatInfo[]) => void;
+  onActivePicnicSeatChange?: (seatId: number | null) => void;
 }
 
 const _moveVec = new THREE.Vector3();
 const _targetCamPos = new THREE.Vector3();
 const _targetLookAt = new THREE.Vector3();
+const _portalProj = new THREE.Vector3();
 
 export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   species,
@@ -35,7 +46,13 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   moveInputRef,
   resetPoseSignal,
   jumpSignal,
+  portalLabelRef,
+  selectedPicnicSeat = null,
+  picnicSeatSignal = 0,
   onSurfaceChange,
+  onPortalProximityChange,
+  onPicnicProximityChange,
+  onActivePicnicSeatChange,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [fallbackError, setFallbackError] = useState<string | null>(null);
@@ -46,12 +63,21 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   const isTransitioningCamRef = useRef<boolean>(true);
   const speciesRef = useRef<CharacterSpecies>(species);
   const outfitRef = useRef<OutfitConfig>(outfit);
+  const selectedPicnicSeatRef = useRef<number | null>(selectedPicnicSeat);
+  selectedPicnicSeatRef.current = selectedPicnicSeat;
   const onSurfaceChangeRef = useRef(onSurfaceChange);
   onSurfaceChangeRef.current = onSurfaceChange;
+  const onPortalProximityRef = useRef(onPortalProximityChange);
+  onPortalProximityRef.current = onPortalProximityChange;
+  const onPicnicProximityRef = useRef(onPicnicProximityChange);
+  onPicnicProximityRef.current = onPicnicProximityChange;
+  const onActivePicnicSeatRef = useRef(onActivePicnicSeatChange);
+  onActivePicnicSeatRef.current = onActivePicnicSeatChange;
 
   // Physics refs synced from React signals
   const pendingJumpRef = useRef<boolean>(false);
   const pendingResetRef = useRef<boolean>(false);
+  const pendingPicnicSeatRef = useRef<boolean>(false);
 
   useEffect(() => {
     const rig = rigRef.current;
@@ -93,6 +119,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   }, [jumpSignal]);
 
   useEffect(() => {
+    if (picnicSeatSignal > 0) {
+      pendingPicnicSeatRef.current = true;
+    }
+  }, [picnicSeatSignal]);
+
+  useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
@@ -121,11 +153,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       const width = container.clientWidth || window.innerWidth;
       const height = container.clientHeight || window.innerHeight;
 
-      const camera = new THREE.PerspectiveCamera(42, width / height, 0.15, 110);
+      const camera = new THREE.PerspectiveCamera(42, width / height, 0.15, 165);
 
       stage = createSkyIslandStage(scene);
       stageRef.current = stage;
       const spawn = stage.getSpawnPoint();
+      const vineZone = stage.getVineZone();
+      const portalAnchor = stage.getPortalAnchor();
+      const picnicSeats = stage.getPicnicSeats();
+      const picnicCenter = stage.getPicnicCenter();
 
       camera.position.set(spawn.x, spawn.y + 4.35, spawn.z + 7.2);
 
@@ -134,9 +170,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       controls.dampingFactor = 0.08;
       controls.enablePan = false;
       controls.minPolarAngle = 0.25;
-      controls.maxPolarAngle = Math.PI * 0.62; // Allow tilting slightly to admire floating island underside!
+      controls.maxPolarAngle = Math.PI * 0.46; // Keep camera strictly above terrain so map rotation never clips underground
       controls.minDistance = 2.0;
-      controls.maxDistance = 32;
+      controls.maxDistance = 58;
       controls.target.set(spawn.x, spawn.y + 0.72, spawn.z);
       controls.update();
 
@@ -153,7 +189,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let playerY = spawn.y;
       let velY = 0;
       let isAirborne = false;
-      let lastSurface: SurfaceType = stage.getSurfaceType(spawn.x, spawn.z);
+      let isClimbing = false;
+      let climbProgress = 0;
+      let climbAnimPhase = 0;
+      let vineCooldown = 0;
+      let activeSeatId: number | null = null;
+      let lastNearPortal = false;
+      let lastNearPicnic = false;
+      let lastSurface: SurfaceType = stage.getSurfaceType(spawn.x, spawn.z, playerY);
       onSurfaceChangeRef.current?.(lastSurface);
 
       const onContextLost = (event: Event) => {
@@ -218,6 +261,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         const delta = Math.min(clock.getDelta(), 0.05);
         const elapsed = clock.getElapsedTime();
 
+        vineCooldown = Math.max(0, vineCooldown - delta);
+
         if (pendingResetRef.current) {
           pendingResetRef.current = false;
           const sp = stage.getSpawnPoint();
@@ -226,107 +271,279 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           playerY = sp.y;
           velY = 0;
           isAirborne = false;
+          isClimbing = false;
+          vineCooldown = 0.4;
+          if (activeSeatId !== null) {
+            activeSeatId = null;
+            onActivePicnicSeatRef.current?.(null);
+          }
+        }
+
+        if (pendingPicnicSeatRef.current) {
+          pendingPicnicSeatRef.current = false;
+          const targetId = selectedPicnicSeatRef.current;
+          if (targetId === null || targetId === activeSeatId) {
+            if (activeSeatId !== null) {
+              activeSeatId = null;
+              onActivePicnicSeatRef.current?.(null);
+            }
+          } else if (!isClimbing) {
+            const seat = picnicSeats.find((s) => s.id === targetId);
+            if (seat) {
+              activeSeatId = seat.id;
+              isAirborne = false;
+              velY = 0;
+              rig.root.position.set(seat.x, seat.y, seat.z);
+              rig.root.rotation.y = seat.yaw;
+              playerY = seat.y;
+              onActivePicnicSeatRef.current?.(seat.id);
+            }
+          }
         }
 
         if (pendingJumpRef.current) {
           pendingJumpRef.current = false;
-          if (!isAirborne) {
+          if (activeSeatId !== null) {
+            activeSeatId = null;
+            onActivePicnicSeatRef.current?.(null);
+          }
+          if (isClimbing) {
+            if (climbProgress > 0.72) {
+              const exitY = stage.getGroundHeight(
+                vineZone.x,
+                vineZone.exitZ,
+                vineZone.topY,
+              );
+              rig.root.position.set(vineZone.x, exitY, vineZone.exitZ);
+              playerY = exitY;
+            } else {
+              rig.root.position.set(
+                vineZone.x,
+                vineZone.bottomY,
+                vineZone.bottomZ + 0.95,
+              );
+              playerY = vineZone.bottomY;
+            }
+            isClimbing = false;
+            vineCooldown = 0.65;
+          } else if (!isAirborne) {
             velY = 6.35;
             isAirborne = true;
           }
         }
 
-        // Combine keyboard + touch joystick input
-        let ix = moveInputRef.current.x;
-        let iy = moveInputRef.current.y;
-        if (keysPressed['KeyA'] || keysPressed['ArrowLeft']) ix -= 1;
-        if (keysPressed['KeyD'] || keysPressed['ArrowRight']) ix += 1;
-        if (keysPressed['KeyW'] || keysPressed['ArrowUp']) iy -= 1;
-        if (keysPressed['KeyS'] || keysPressed['ArrowDown']) iy += 1;
-
-        _moveVec.set(ix, 0, iy);
-        const inputLen = Math.min(_moveVec.length(), 1);
+        let inputLen = 0;
         let lookYaw = 0;
+        let groundY = playerY;
 
-        if (inputLen > 0.08) {
-          _moveVec.normalize();
-          const camYaw = Math.atan2(
-            camera.position.x - controls.target.x,
-            camera.position.z - controls.target.z,
+        if (isClimbing) {
+          // Free climb control: up/down with W/S, ArrowUp/ArrowDown, or Joystick Y; pause when idle!
+          let climbInput = 0;
+          if (keysPressed['KeyW'] || keysPressed['ArrowUp']) climbInput += 1;
+          if (keysPressed['KeyS'] || keysPressed['ArrowDown']) climbInput -= 1;
+          if (Math.abs(moveInputRef.current.y) > 0.14) {
+            climbInput -= moveInputRef.current.y;
+          }
+          climbInput = THREE.MathUtils.clamp(climbInput, -1, 1);
+
+          climbProgress = THREE.MathUtils.clamp(
+            climbProgress + climbInput * 0.28 * delta,
+            0,
+            1,
           );
-          const worldAngle = Math.atan2(_moveVec.x, _moveVec.z) + camYaw;
-          const speed = inputLen > 0.62 ? 3.55 : 1.95;
+          if (Math.abs(climbInput) > 0.12) {
+            climbAnimPhase += climbInput * delta * 1.45;
+          }
 
-          const nx = rig.root.position.x + Math.sin(worldAngle) * speed * delta;
-          const nz = rig.root.position.z + Math.cos(worldAngle) * speed * delta;
-          const resolved = stage.resolveCollision(nx, nz, 0.36);
+          const cy = THREE.MathUtils.lerp(
+            vineZone.bottomY,
+            vineZone.topY,
+            climbProgress,
+          );
+          // Place character +0.70m in front of rock cliff (+0.28m from vine stems at +0.42m)
+          // so hands/feet visibly hold onto the hanging vine itself with zero cliff sinking
+          const cz = vineZone.getCliffZAtY(cy) + 0.70;
 
-          rig.root.position.x = resolved.x;
-          rig.root.position.z = resolved.z;
+          rig.root.position.set(vineZone.x, cy, cz);
+          rig.root.rotation.y = Math.PI; // Face North into the vine & cliff wall
+          playerY = cy;
+          groundY = cy;
 
-          let angleDiff = worldAngle - rig.root.rotation.y;
-          while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
-          while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-          rig.root.rotation.y += angleDiff * Math.min(1, delta * 12);
-          lookYaw = THREE.MathUtils.clamp(angleDiff, -1, 1);
-        }
-
-        const groundY = stage.getGroundHeight(
-          rig.root.position.x,
-          rig.root.position.z,
-        );
-
-        if (isAirborne) {
-          velY -= 17.5 * delta;
-          playerY += velY * delta;
-          if (playerY <= groundY) {
-            playerY = groundY;
-            velY = 0;
-            isAirborne = false;
+          if (climbProgress >= 0.995 && climbInput > 0.12) {
+            isClimbing = false;
+            vineCooldown = 0.7;
+            const exitY = stage.getGroundHeight(
+              vineZone.x,
+              vineZone.exitZ,
+              vineZone.topY,
+            );
+            rig.root.position.set(vineZone.x, exitY, vineZone.exitZ);
+            playerY = exitY;
+            groundY = exitY;
+          } else if (climbProgress <= 0.005 && climbInput < -0.12) {
+            isClimbing = false;
+            vineCooldown = 0.7;
+            rig.root.position.set(
+              vineZone.x,
+              vineZone.bottomY,
+              vineZone.bottomZ + 0.95,
+            );
+            playerY = vineZone.bottomY;
+            groundY = vineZone.bottomY;
           }
         } else {
-          playerY = THREE.MathUtils.damp(playerY, groundY, 24, delta);
-          if (Math.abs(playerY - groundY) < 0.004) playerY = groundY;
+          // Normal walking / running / jumping on lower island or upper town plateau
+          let ix = moveInputRef.current.x;
+          let iy = moveInputRef.current.y;
+          if (keysPressed['KeyA'] || keysPressed['ArrowLeft']) ix -= 1;
+          if (keysPressed['KeyD'] || keysPressed['ArrowRight']) ix += 1;
+          if (keysPressed['KeyW'] || keysPressed['ArrowUp']) iy -= 1;
+          if (keysPressed['KeyS'] || keysPressed['ArrowDown']) iy += 1;
+
+          _moveVec.set(ix, 0, iy);
+          inputLen = Math.min(_moveVec.length(), 1);
+
+          if (activeSeatId !== null && inputLen > 0.14) {
+            activeSeatId = null;
+            onActivePicnicSeatRef.current?.(null);
+          }
+
+          if (activeSeatId !== null) {
+            const seat = picnicSeats.find((s) => s.id === activeSeatId);
+            if (seat) {
+              rig.root.position.set(seat.x, seat.y, seat.z);
+              rig.root.rotation.y = seat.yaw;
+              playerY = seat.y;
+              groundY = seat.y;
+            }
+            inputLen = 0;
+          } else {
+            let moveDirZ = 0;
+            if (inputLen > 0.08) {
+              _moveVec.normalize();
+              const camYaw = Math.atan2(
+                camera.position.x - controls.target.x,
+                camera.position.z - controls.target.z,
+              );
+              const worldAngle = Math.atan2(_moveVec.x, _moveVec.z) + camYaw;
+              moveDirZ = Math.cos(worldAngle);
+              const speed = inputLen > 0.62 ? 3.7 : 2.05;
+
+              const nx =
+                rig.root.position.x + Math.sin(worldAngle) * speed * delta;
+              const nz =
+                rig.root.position.z + moveDirZ * speed * delta;
+              const resolved = stage.resolveCollision(nx, nz, 0.36, playerY);
+
+              rig.root.position.x = resolved.x;
+              rig.root.position.z = resolved.z;
+
+              let angleDiff = worldAngle - rig.root.rotation.y;
+              while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+              while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+              rig.root.rotation.y += angleDiff * Math.min(1, delta * 12);
+              lookYaw = THREE.MathUtils.clamp(angleDiff, -1, 1);
+            }
+
+            groundY = stage.getGroundHeight(
+              rig.root.position.x,
+              rig.root.position.z,
+              playerY,
+            );
+
+            if (isAirborne) {
+              velY -= 17.5 * delta;
+              playerY += velY * delta;
+              if (playerY <= groundY) {
+                playerY = groundY;
+                velY = 0;
+                isAirborne = false;
+              }
+            } else {
+              playerY = THREE.MathUtils.damp(playerY, groundY, 24, delta);
+              if (Math.abs(playerY - groundY) < 0.004) playerY = groundY;
+            }
+
+            rig.root.position.y = playerY;
+
+            // Buttonless automatic vine latch when approaching the bottom or top of the vine
+            if (vineCooldown <= 0 && !isAirborne && inputLen > 0.14) {
+              if (playerY < 5.5) {
+                const dBottom = Math.hypot(
+                  rig.root.position.x - vineZone.x,
+                  rig.root.position.z - (vineZone.bottomZ + 0.35),
+                );
+                if (dBottom < 1.05 && (moveDirZ < -0.15 || dBottom < 0.72)) {
+                  isClimbing = true;
+                  climbProgress = 0.03;
+                  velY = 0;
+                  rig.root.rotation.y = Math.PI;
+                }
+              } else {
+                const dTop = Math.hypot(
+                  rig.root.position.x - vineZone.x,
+                  rig.root.position.z - (vineZone.topZ - 1.05),
+                );
+                if (dTop < 1.15 && moveDirZ > 0.2) {
+                  isClimbing = true;
+                  climbProgress = 0.96;
+                  velY = 0;
+                  rig.root.rotation.y = Math.PI;
+                }
+              }
+            }
+          }
         }
 
-        rig.root.position.y = playerY;
-        const airHeight = Math.max(0, playerY - groundY);
+        const airHeight = isClimbing ? 0 : Math.max(0, playerY - groundY);
 
         const surface = stage.getSurfaceType(
           rig.root.position.x,
           rig.root.position.z,
+          playerY,
         );
         if (surface !== lastSurface) {
           lastSurface = surface;
           onSurfaceChangeRef.current?.(surface);
         }
 
-        rig.update(delta, elapsed, inputLen, lookYaw, airHeight, isAirborne);
+        rig.update(
+          delta,
+          elapsed,
+          inputLen,
+          lookYaw,
+          airHeight,
+          isAirborne,
+          isClimbing,
+          climbAnimPhase,
+          activeSeatId !== null,
+        );
         stage.update(elapsed, delta);
 
         // Smooth camera tracking & presets
         const charPos = rig.root.position;
         const preset = cameraPresetRef.current;
+        const focusY = isClimbing ? charPos.y : groundY;
 
         if (isTransitioningCamRef.current) {
           if (preset === 'animal-crossing') {
-            _targetLookAt.set(charPos.x, groundY + 0.72, charPos.z);
-            _targetCamPos.set(charPos.x, groundY + 4.35, charPos.z + 7.2);
+            _targetLookAt.set(charPos.x, focusY + 0.72, charPos.z);
+            _targetCamPos.set(charPos.x, focusY + 4.35, charPos.z + 7.2);
           } else if (preset === 'overview') {
-            _targetLookAt.set(0, 0.2, 0.5);
-            _targetCamPos.set(0, 14.2, 24.5);
+            _targetLookAt.set(-2.5, 7.0, -24.0);
+            _targetCamPos.set(22.0, 29.5, 27.0);
           } else if (preset === 'closeup') {
-            _targetLookAt.set(charPos.x, groundY + 1.05, charPos.z);
+            _targetLookAt.set(charPos.x, focusY + 1.05, charPos.z);
             _targetCamPos.set(
               charPos.x + 0.25,
-              groundY + 1.48,
+              focusY + 1.48,
               charPos.z + 2.55,
             );
           } else {
-            _targetLookAt.set(charPos.x, groundY + 0.75, charPos.z);
+            _targetLookAt.set(charPos.x, focusY + 0.75, charPos.z);
             _targetCamPos.set(
               charPos.x + 3.4,
-              groundY + 2.6,
+              focusY + 2.6,
               charPos.z + 5.1,
             );
           }
@@ -375,10 +592,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         } else if (
           preset !== 'overview' &&
-          (inputLen > 0.08 || Math.abs(groundY + 0.72 - controls.target.y) > 0.02)
+          (isClimbing ||
+            inputLen > 0.08 ||
+            Math.abs(focusY + 0.72 - controls.target.y) > 0.02)
         ) {
-          // Smooth Animal Crossing follow cam across terrain & bridges
-          const followK = 6.0;
+          // Smooth Animal Crossing follow cam across terrain, bridges & cliff climb
+          const followK = 6.4;
           const prevX = controls.target.x;
           const prevY = controls.target.y;
           const prevZ = controls.target.z;
@@ -391,7 +610,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           );
           controls.target.y = THREE.MathUtils.damp(
             controls.target.y,
-            groundY + 0.72,
+            focusY + 0.72,
             followK,
             delta,
           );
@@ -408,7 +627,53 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         }
 
         controls.update();
+
+        // Keep camera strictly above terrain and outside steep cliff walls
+        stage.clampCameraPosition(camera.position, playerY, focusY);
+
         renderer.render(scene, camera);
+
+        // Zero-GC 3D-to-2D projection for "Cổng không gian" proximity floating label
+        const portalDist =
+          playerY < 5.5
+            ? Math.hypot(
+                charPos.x - portalAnchor.groundX,
+                charPos.z - portalAnchor.groundZ,
+              )
+            : 99;
+        let isNearPortal = portalDist < 4.0;
+        if (isNearPortal) {
+          _portalProj
+            .set(portalAnchor.x, portalAnchor.y, portalAnchor.z)
+            .project(camera);
+          if (_portalProj.z > 1) {
+            isNearPortal = false;
+          } else if (portalLabelRef.current) {
+            const w = container.clientWidth || window.innerWidth;
+            const h = container.clientHeight || window.innerHeight;
+            const sx = (_portalProj.x * 0.5 + 0.5) * w;
+            const sy = (-_portalProj.y * 0.5 + 0.5) * h;
+            portalLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          }
+        }
+        if (isNearPortal !== lastNearPortal) {
+          lastNearPortal = isNearPortal;
+          onPortalProximityRef.current?.(isNearPortal);
+        }
+
+        // 4-seat hilltop picnic blanket proximity check
+        const nearPicnic =
+          !isClimbing &&
+          playerY >= 14.0 &&
+          Math.hypot(charPos.x - picnicCenter.x, charPos.z - picnicCenter.z) < 4.2;
+        if (nearPicnic !== lastNearPicnic) {
+          lastNearPicnic = nearPicnic;
+          onPicnicProximityRef.current?.(nearPicnic, picnicSeats);
+          if (!nearPicnic && activeSeatId !== null) {
+            activeSeatId = null;
+            onActivePicnicSeatRef.current?.(null);
+          }
+        }
 
         if (isSoftwareGl) {
           afterDraw(tick);

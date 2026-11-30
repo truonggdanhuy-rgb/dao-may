@@ -1,8 +1,42 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createToonMaterial } from '../engine/materials';
+import {
+  buildUpperTownAndLandmarks,
+  getPicnicSeats,
+  getSouthCliffFaceZ,
+  getUpperStreamDistance,
+  getUpperTerrainHeight,
+  isInsideUpperPlateau,
+  PICNIC_X,
+  PICNIC_Z,
+  PicnicSeatInfo,
+  PORTAL_X,
+  PORTAL_Z,
+  UPPER_BRIDGE_HALF_LEN,
+  UPPER_BRIDGE_HALF_WIDTH,
+  UPPER_BRIDGE_X,
+  UPPER_BRIDGE_Z,
+  UPPER_PLATEAU_Y,
+  UPPER_RX,
+  upperNorthEdgeZ,
+  upperSouthEdgeZ,
+  upperStreamCenterX,
+  VINE_BOTTOM_Z,
+  VINE_EXIT_Z,
+  VINE_TOP_Z,
+  VINE_X,
+} from './upperTownPlateau';
 
-export type SurfaceType = 'bridge' | 'water-edge' | 'path' | 'hill' | 'grass';
+export type { PicnicSeatInfo };
+
+export type SurfaceType =
+  | 'bridge'
+  | 'water-edge'
+  | 'path'
+  | 'hill'
+  | 'grass'
+  | 'upper-town';
 
 export interface CircleCollider {
   x: number;
@@ -17,16 +51,44 @@ export interface BoxCollider {
   maxZ: number;
 }
 
+export interface VineZoneInfo {
+  x: number;
+  bottomZ: number;
+  bottomY: number;
+  topZ: number;
+  topY: number;
+  exitZ: number;
+  getCliffZAtY: (y: number) => number;
+}
+
+export interface PortalAnchorInfo {
+  x: number;
+  y: number;
+  z: number;
+  groundX: number;
+  groundZ: number;
+}
+
 export interface SkyIslandStage {
   group: THREE.Group;
-  getGroundHeight: (x: number, z: number) => number;
-  getSurfaceType: (x: number, z: number) => SurfaceType;
+  getGroundHeight: (x: number, z: number, currentY?: number) => number;
+  getSurfaceType: (x: number, z: number, currentY?: number) => SurfaceType;
   resolveCollision: (
     x: number,
     z: number,
     actorRadius?: number,
+    currentY?: number,
   ) => { x: number; z: number };
   getSpawnPoint: () => { x: number; y: number; z: number };
+  getVineZone: () => VineZoneInfo;
+  getPortalAnchor: () => PortalAnchorInfo;
+  getPicnicSeats: () => PicnicSeatInfo[];
+  getPicnicCenter: () => { x: number; z: number };
+  clampCameraPosition: (
+    camPos: THREE.Vector3,
+    playerY: number,
+    activeGroundY: number,
+  ) => void;
   update: (elapsed: number, delta: number) => void;
   dispose: () => void;
 }
@@ -36,7 +98,7 @@ const BRIDGE_CENTER_X = -3.3;
 const BRIDGE_HALF_LEN = 2.42; // Spans cleanly from -5.72 to -0.88 onto solid grass banks
 const BRIDGE_HALF_WIDTH = 0.84;
 
-// Winding path segments aligned straight into both bridge ramps!
+// Winding path segments aligned straight into both bridge ramps, portal & vine!
 const PATH_POLYLINES: [number, number][][] = [
   // East Plaza -> Straight into Bridge East Ramp
   [
@@ -58,6 +120,19 @@ const PATH_POLYLINES: [number, number][][] = [
     [2.6, -1.6],
     [4.8, -3.9],
     [6.6, -5.6],
+  ],
+  // North Trail -> Giant Cliff Vine Base
+  [
+    [2.6, -1.6],
+    [2.0, -5.2],
+    [1.6, -8.3],
+    [1.6, -10.5],
+  ],
+  // East Plaza -> Spatial Portal Clearing
+  [
+    [1.6, 2.0],
+    [4.1, 1.5],
+    [6.0, 1.1],
   ],
   // Plaza -> South Cloud Lookout
   [
@@ -138,12 +213,12 @@ export function brookCenterX(z: number): number {
 
 function getWaterDistance(x: number, z: number): number {
   let streamDist = 999;
-  if (z >= -10.5) {
+  if (z >= -11.0) {
     const cx = brookCenterX(z);
     streamDist = Math.abs(x - cx);
   } else {
-    const cx = brookCenterX(-10.5);
-    streamDist = Math.hypot(x - cx, z + 10.5);
+    const cx = brookCenterX(-11.0);
+    streamDist = Math.hypot(x - cx, z + 11.0);
   }
 
   // Serene pond widening in South-West around (-4.9, 6.2)
@@ -258,7 +333,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   // Bright sunlit sky atmosphere with soft cloud-horizon fog (NO ocean!)
   const skyColor = new THREE.Color('#CBEBFB');
   scene.background = skyColor;
-  scene.fog = new THREE.Fog('#DCF2FD', 24, 62);
+  scene.fog = new THREE.Fog('#DCF2FD', 38, 102);
 
   // Warm Lil Gator / Animal Crossing 3-point sunlit lighting
   const hemiLight = new THREE.HemisphereLight('#FFFFFF', '#98C47A', 1.18);
@@ -457,6 +532,16 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     }
   }
 
+  // Close the bottom apex so the lower island rocky underside is 100% solid
+  const underBottomApexIdx = underPos.length / 3;
+  underPos.push(0, -7.85, 0);
+  underCols.push(cRockDeep.r, cRockDeep.g, cRockDeep.b);
+  const underLastRow = (underRings - 1) * underSegs;
+  for (let s = 0; s < underSegs; s++) {
+    const next = (s + 1) % underSegs;
+    underIdx.push(underLastRow + s, underLastRow + next, underBottomApexIdx);
+  }
+
   const underGeo = new THREE.BufferGeometry();
   underGeo.setAttribute(
     'position',
@@ -498,7 +583,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   const brookVCols: number[] = [];
   const brookIdx: number[] = [];
   for (let i = 0; i <= brookSegs; i++) {
-    const z = -9.8 + (i / brookSegs) * 23.4;
+    const z = -11.0 + (i / brookSegs) * 24.6;
     const cx = brookCenterX(z);
     const halfW = i > 17 && i < 24 ? 2.9 : 1.72;
     for (let c = 0; c < brookCols; c++) {
@@ -1216,8 +1301,8 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     [-11.4, -1.6, 1.05, true],
     [-9.8, 4.4, 1.15, false],
     [-9.2, 8.8, 0.96, false],
-    [3.8, -10.5, 1.14, true],
-    [8.9, -9.2, 1.18, false],
+    [3.8, -10.3, 1.12, true],
+    [8.9, -8.5, 1.15, false],
     [11.4, -4.2, 1.04, true],
     [10.8, 1.2, 1.12, false],
     [9.4, 6.2, 1.08, false],
@@ -1874,9 +1959,8 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   let totalPuffs = 0;
 
   const cloudRings: [number, number, number, number][] = [
-    [10, 14.5, 20.0, -3.2],
-    [12, 22.0, 34.0, -1.5],
-    [6, 10.0, 26.0, 8.5],
+    [10, 19.5, 26.0, -3.6],
+    [12, 27.0, 38.0, -2.0],
   ];
 
   for (const [count, minR, maxR, baseY] of cloudRings) {
@@ -1885,8 +1969,11 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
       const dist = minR + rand() * (maxR - minR);
       const cx = Math.cos(a) * dist;
       const cz = Math.sin(a) * dist;
-      const cy = baseY + (rand() - 0.5) * 2.2;
-      const cScale = baseY > 4 ? 1.35 : 1.05 + rand() * 0.65;
+      // Never place any cloud touching or sitting inside either Sky Island!
+      if (isInsideUpperPlateau(cx, cz, -6.5)) continue;
+      if (Math.hypot(cx, cz) < 18.5) continue;
+      const cy = baseY + (rand() - 0.5) * 1.4;
+      const cScale = 1.05 + rand() * 0.6;
 
       const puffOffsets: [number, number, number, number][] = [
         [0, 0, 0, 1.55 * cScale],
@@ -1906,6 +1993,32 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
       });
       totalPuffs += puffOffsets.length;
     }
+  }
+
+  // Far-horizon high clouds strictly outside the expanded upper plateau perimeter
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.3;
+    const cx = Math.cos(a) * (48 + rand() * 14);
+    const cz = -34.5 + Math.sin(a) * (44 + rand() * 12);
+    if (isInsideUpperPlateau(cx, cz, -9.0)) continue;
+    const cy = 14.5 + (rand() - 0.5) * 3.0;
+    const cScale = 1.35 + rand() * 0.4;
+    const puffOffsets: [number, number, number, number][] = [
+      [0, 0, 0, 1.55 * cScale],
+      [-1.15 * cScale, -0.15 * cScale, 0.2 * cScale, 1.15 * cScale],
+      [1.18 * cScale, -0.1 * cScale, -0.15 * cScale, 1.2 * cScale],
+      [0.15 * cScale, 0.48 * cScale, -0.25 * cScale, 1.05 * cScale],
+    ];
+    cloudClusters.push({
+      baseX: cx,
+      baseY: cy,
+      baseZ: cz,
+      speed: 0.12 + rand() * 0.12,
+      phase: rand() * Math.PI * 2,
+      puffStart: totalPuffs,
+      puffOffsets,
+    });
+    totalPuffs += puffOffsets.length;
   }
 
   const cloudInst = new THREE.InstancedMesh(
@@ -1962,8 +2075,8 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     mini.add(top, rock, trunk, leaf);
     group.add(mini);
   };
-  buildMiniSkyIslet(-21, 1.4, -15, 1.1);
-  buildMiniSkyIslet(22, 2.2, -13, 0.95);
+  buildMiniSkyIslet(-32, 3.0, 10, 1.15);
+  buildMiniSkyIslet(31, 3.5, 9, 1.0);
 
   // ---------------------------------------------------------------------------
   // 10. FLOATING SUNLIT SKY POLLEN SPARKLES
@@ -1995,19 +2108,41 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   });
   group.add(new THREE.Points(moteGeo, moteMat));
 
+  // ---------------------------------------------------------------------------
+  // 11. UPPER TOWN PLATEAU, CLIFF WATERFALL, GIANT VINE & SPATIAL PORTAL
+  // ---------------------------------------------------------------------------
+  const upperTown = buildUpperTownAndLandmarks(
+    group,
+    getTerrainHeight,
+    WATER_Y,
+    circleColliders,
+  );
+
   scene.add(group);
 
   // ---------------------------------------------------------------------------
   // PUBLIC QUERIES & COLLISION RESOLUTION
   // ---------------------------------------------------------------------------
-  const getGroundHeight = (x: number, z: number): number => {
+  const getGroundHeight = (
+    x: number,
+    z: number,
+    currentY = 0,
+  ): number => {
+    if (currentY >= 5.5) {
+      return getUpperTerrainHeight(x, z);
+    }
     const tY = getTerrainHeight(x, z);
     const bY = getBridgeDeckY(x, z);
     if (bY !== null) return Math.max(tY, bY);
     return tY;
   };
 
-  const getSurfaceType = (x: number, z: number): SurfaceType => {
+  const getSurfaceType = (
+    x: number,
+    z: number,
+    currentY = 0,
+  ): SurfaceType => {
+    if (currentY >= 5.5) return 'upper-town';
     if (getBridgeDeckY(x, z) !== null) return 'bridge';
     if (getWaterDistance(x, z) < 2.25) return 'water-edge';
     if (getPathDistance(x, z) < 1.1) return 'path';
@@ -2019,10 +2154,69 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     x: number,
     z: number,
     actorRadius = 0.36,
+    currentY = 0,
   ): { x: number; z: number } => {
     let rx = x;
     let rz = z;
 
+    if (currentY >= 5.5) {
+      // Upper Town Plateau collisions
+      for (const col of upperTown.upperCircleColliders) {
+        const dx = rx - col.x;
+        const dz = rz - col.z;
+        const minD = col.radius + actorRadius;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < minD * minD) {
+          const dist = Math.sqrt(distSq) || 0.001;
+          rx = col.x + (dx / dist) * minD;
+          rz = col.z + (dz / dist) * minD;
+        }
+      }
+
+      for (const box of upperTown.upperBoxColliders) {
+        const closestX = THREE.MathUtils.clamp(rx, box.minX, box.maxX);
+        const closestZ = THREE.MathUtils.clamp(rz, box.minZ, box.maxZ);
+        const dx = rx - closestX;
+        const dz = rz - closestZ;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < actorRadius * actorRadius) {
+          const dist = Math.sqrt(distSq);
+          if (dist > 0.0001) {
+            rx = closestX + (dx / dist) * actorRadius;
+            rz = closestZ + (dz / dist) * actorRadius;
+          } else {
+            rz = rz >= UPPER_BRIDGE_Z ? box.maxZ + actorRadius : box.minZ - actorRadius;
+          }
+        }
+      }
+
+      // Keep inside upper plateau outer cliff rims
+      rx = THREE.MathUtils.clamp(rx, -(UPPER_RX - 1.1), UPPER_RX - 1.1);
+      const maxZ = upperSouthEdgeZ(rx) - 0.72;
+      const minZ = upperNorthEdgeZ(rx) + 0.78;
+      rz = THREE.MathUtils.clamp(rz, minZ, maxZ);
+
+      // Keep out of upper stream except on cute arched wooden bridge
+      const onUpperBridge =
+        Math.abs(rx - UPPER_BRIDGE_X) <= UPPER_BRIDGE_HALF_LEN + 0.14 &&
+        Math.abs(rz - UPPER_BRIDGE_Z) <= UPPER_BRIDGE_HALF_WIDTH + 0.04;
+      if (!onUpperBridge && !isInsideUpperPlateau(rx, rz, 0.6)) {
+        rz = THREE.MathUtils.clamp(rz, minZ, maxZ);
+      }
+      if (!onUpperBridge) {
+        const swd = getUpperStreamDistance(rx, rz);
+        const minStream = 1.25;
+        if (swd < minStream && rz < -11.5 && rz > -41.4) {
+          const cx = upperStreamCenterX(rz);
+          const sign = rx >= cx ? 1 : -1;
+          rx = cx + sign * minStream;
+        }
+      }
+
+      return { x: rx, z: rz };
+    }
+
+    // Lower Island collisions
     for (const col of circleColliders) {
       const dx = rx - col.x;
       const dz = rz - col.z;
@@ -2073,6 +2267,12 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
       }
     }
 
+    // Stop player smoothly in front of the towering North cliff wall & hanging vine
+    const cliffLimitZ = getSouthCliffFaceZ(rx, 0) + 0.72;
+    if (rz < cliffLimitZ) {
+      rz = cliffLimitZ;
+    }
+
     const angle = Math.atan2(rz, rx);
     const maxR = getIslandRadius(angle) - 0.72;
     const r = Math.hypot(rx, rz);
@@ -2084,6 +2284,57 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     return { x: rx, z: rz };
   };
 
+  const clampCameraPosition = (
+    camPos: THREE.Vector3,
+    playerY: number,
+    activeGroundY: number,
+  ) => {
+    // 1. Prevent camera from penetrating the towering Upper Town cliff or dipping under the plateau
+    if (Math.abs(camPos.x) < UPPER_RX + 1.0) {
+      const southLimit = getSouthCliffFaceZ(camPos.x, 0) + 0.95;
+      const northLimit = upperNorthEdgeZ(camPos.x) - 1.0;
+      if (camPos.z <= southLimit && camPos.z >= northLimit) {
+        const clampedX = THREE.MathUtils.clamp(
+          camPos.x,
+          -(UPPER_RX - 0.4),
+          UPPER_RX - 0.4,
+        );
+        const upperSurfY = isInsideUpperPlateau(clampedX, camPos.z, 0.25)
+          ? getUpperTerrainHeight(clampedX, camPos.z)
+          : UPPER_PLATEAU_Y;
+
+        if (playerY < 5.5) {
+          if (camPos.y < upperSurfY + 0.85) {
+            if (camPos.z > southLimit - 4.8) {
+              camPos.z = southLimit;
+            } else {
+              camPos.y = upperSurfY + 0.85;
+            }
+          }
+        } else if (camPos.y < upperSurfY + 0.75) {
+          camPos.y = upperSurfY + 0.75;
+        }
+      }
+    }
+
+    // 2. Keep camera strictly above the lower island terrain and never below ground level
+    const angle = Math.atan2(camPos.z, camPos.x);
+    const radialDist = Math.hypot(camPos.x, camPos.z);
+    const lowerGround =
+      radialDist <= getIslandRadius(angle) + 1.4
+        ? Math.max(WATER_Y, getTerrainHeight(camPos.x, camPos.z))
+        : 0;
+
+    const minFloorY =
+      playerY >= 5.5
+        ? UPPER_PLATEAU_Y + 0.65
+        : Math.max(activeGroundY + 0.55, lowerGround + 0.75, 0.55);
+
+    if (camPos.y < minFloorY) {
+      camPos.y = minFloorY;
+    }
+  };
+
   return {
     group,
     getGroundHeight,
@@ -2092,9 +2343,30 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     getSpawnPoint: () => {
       const sx = 0.6;
       const sz = 1.4;
-      return { x: sx, y: getGroundHeight(sx, sz), z: sz };
+      return { x: sx, y: getGroundHeight(sx, sz, 0), z: sz };
     },
+    getVineZone: () => ({
+      x: VINE_X,
+      bottomZ: VINE_BOTTOM_Z,
+      bottomY: getTerrainHeight(VINE_X, VINE_BOTTOM_Z),
+      topZ: VINE_TOP_Z,
+      topY: UPPER_PLATEAU_Y,
+      exitZ: VINE_EXIT_Z,
+      getCliffZAtY: (y: number) => getSouthCliffFaceZ(VINE_X, y),
+    }),
+    getPortalAnchor: () => ({
+      x: PORTAL_X,
+      y: getTerrainHeight(PORTAL_X, PORTAL_Z) + 3.25,
+      z: PORTAL_Z,
+      groundX: PORTAL_X,
+      groundZ: PORTAL_Z,
+    }),
+    getPicnicSeats,
+    getPicnicCenter: () => ({ x: PICNIC_X, z: PICNIC_Z }),
+    clampCameraPosition,
     update: (elapsed: number) => {
+      upperTown.update(elapsed);
+
       cloudClusters.forEach((cl) => {
         const driftX = Math.sin(elapsed * cl.speed + cl.phase) * 0.95;
         const bobY = Math.cos(elapsed * cl.speed * 1.4 + cl.phase) * 0.22;
