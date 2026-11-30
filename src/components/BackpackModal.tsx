@@ -3,15 +3,21 @@ import {
   Axe,
   Backpack,
   Bug,
+  Droplets,
   Fish,
   Hammer,
+  Hand,
   Package,
   Pickaxe,
+  Sprout,
+  UtensilsCrossed,
   X,
 } from 'lucide-react';
 import {
-  BLACKSMITH_CATALOG,
-  GROCERY_CATALOG,
+  KITCHEN_RECIPES,
+  getKitchenRecipe,
+} from '../features/farming/farmingCatalog';
+import {
   MAX_TOOL_STACK,
   TOOL_CATALOG,
   ToolCategory,
@@ -24,7 +30,7 @@ import {
 import { Item3DIcon } from './Item3DIcon';
 
 export type BackpackTab = 'bag' | 'equip';
-type BagCategoryFilter = 'gather' | 'farm' | 'fish' | 'bug' | 'crafted';
+type BagCategoryFilter = 'gather' | 'ingredient' | 'fish' | 'bug' | 'crafted';
 type EquipCategoryFilter = 'all' | ToolCategory;
 
 interface BackpackModalProps {
@@ -35,17 +41,13 @@ interface BackpackModalProps {
   townState: TownPlayerState;
   onEquipTool: (toolId: ToolId | null) => void;
   onRepairTool?: (toolId: ToolId) => void;
+  onHoldDish?: (dishId: string) => void;
+  onEatDish?: (dishId: string) => void;
 }
 
-const GATHER_IDS = new Set(['mat_wood', 'mat_stone']);
-
-const FARM_MAT_IDS = new Set([
-  'ing_flour',
-  'ing_apple',
-  'ing_berry',
-  'ing_honey',
-  'seed_strawberry',
-  'seed_wheat',
+const GATHER_IDS = new Set([
+  'mat_wood',
+  'mat_stone',
   'mat_cloth',
   'mat_iron',
   'mat_crystal',
@@ -59,33 +61,74 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
   townState,
   onEquipTool,
   onRepairTool,
+  onHoldDish,
+  onEatDish,
 }) => {
   const [bagFilter, setBagFilter] = useState<BagCategoryFilter>('gather');
   const [equipFilter, setEquipFilter] = useState<EquipCategoryFilter>('all');
 
-  const bagItems = useMemo(() => {
-    const list: { id: string; name: string; qty: number; cat: BagCategoryFilter }[] = [];
-
+  const gatherItems = useMemo(() => {
+    const list: { id: string; name: string; qty: number }[] = [];
     for (const [id, qty] of Object.entries(townState.inventory)) {
       if (qty <= 0) continue;
-      const cat: BagCategoryFilter = GATHER_IDS.has(id)
-        ? 'gather'
-        : FARM_MAT_IDS.has(id)
-          ? 'farm'
-          : GROCERY_CATALOG.some((g) => g.id === id) ||
-              BLACKSMITH_CATALOG.some((b) => b.id === id)
-            ? 'farm'
-            : 'gather';
-      list.push({ id, name: getItemDisplayName(id), qty, cat });
+      if (GATHER_IDS.has(id) || (!id.startsWith('ing_') && !id.startsWith('seed_'))) {
+        list.push({ id, name: getItemDisplayName(id), qty });
+      }
     }
+    return list;
+  }, [townState.inventory]);
 
+  const ingredientItems = useMemo(() => {
+    const rawIngredients: { id: string; name: string; qty: number }[] = [];
+    const seeds: { id: string; name: string; qty: number }[] = [];
+    for (const [id, qty] of Object.entries(townState.inventory)) {
+      if (qty <= 0) continue;
+      if (id.startsWith('ing_')) {
+        rawIngredients.push({ id, name: getItemDisplayName(id), qty });
+      } else if (id.startsWith('seed_')) {
+        seeds.push({ id, name: getItemDisplayName(id), qty });
+      }
+    }
+    return { rawIngredients, seeds };
+  }, [townState.inventory]);
+
+  const dishItems = useMemo(() => {
+    const list: { id: string; name: string; qty: number; energyGain: number; happinessGain: number }[] = [];
+    for (const recipe of KITCHEN_RECIPES) {
+      const qty = townState.dishInventory[recipe.id] ?? 0;
+      if (qty > 0) {
+        list.push({
+          id: recipe.id,
+          name: recipe.name,
+          qty,
+          energyGain: recipe.energyGain,
+          happinessGain: recipe.happinessGain,
+        });
+      }
+    }
+    for (const [id, qty] of Object.entries(townState.dishInventory)) {
+      if (qty <= 0) continue;
+      if (KITCHEN_RECIPES.some((r) => r.id === id)) continue;
+      const def = getKitchenRecipe(id);
+      list.push({
+        id,
+        name: def?.name ?? getItemDisplayName(id),
+        qty,
+        energyGain: def?.energyGain ?? 15,
+        happinessGain: def?.happinessGain ?? 15,
+      });
+    }
+    return list;
+  }, [townState.dishInventory]);
+
+  const craftedProductItems = useMemo(() => {
+    const list: { id: string; name: string; qty: number }[] = [];
     for (const [name, qty] of Object.entries(townState.craftedProducts)) {
       if (qty <= 0) continue;
-      list.push({ id: `crafted:${name}`, name, qty, cat: 'crafted' });
+      list.push({ id: `crafted:${name}`, name, qty });
     }
-
-    return list.filter((it) => it.cat === bagFilter);
-  }, [townState.inventory, townState.craftedProducts, bagFilter]);
+    return list;
+  }, [townState.craftedProducts]);
 
   const equippedToolId = townState.equippedToolId;
   const equippedStack = equippedToolId ? townState.toolStacks[equippedToolId] : undefined;
@@ -107,7 +150,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
     >
       <section
         aria-label="Túi đồ Đảo Mây"
-        className="flex max-h-[min(84dvh,540px)] w-[min(450px,100%)] flex-col overflow-hidden rounded-3xl border-[3px] border-[#C99B62] bg-[#FFFDF7] shadow-2xl"
+        className="flex max-h-[min(84dvh,560px)] w-[min(460px,100%)] flex-col overflow-hidden rounded-3xl border-[3px] border-[#C99B62] bg-[#FFFDF7] shadow-2xl"
       >
         {/* Header */}
         <header className="flex items-center justify-between gap-2 bg-[#D98B48] px-4 py-2.5 text-white">
@@ -134,7 +177,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
           </div>
         </header>
 
-        {/* Primary Tabs: Túi đồ | Trang bị */}
+        {/* Primary Tabs: Vật phẩm | Trang bị */}
         <div className="border-b border-[#EFE6D6] bg-[#FAF4E8] px-3 py-2">
           <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#EDE2CF] p-1">
             <button
@@ -168,15 +211,15 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
           {activeTab === 'bag' ? (
             <div className="space-y-2.5">
-              {/* Single-row 5 category tabs */}
+              {/* Single-row 5 category tabs with strict Nguyên liệu vs Thành phẩm split */}
               <div className="flex w-full items-center gap-1">
                 {(
                   [
                     ['gather', 'Thu thập'],
-                    ['farm', 'N.sản & N.liệu'],
+                    ['ingredient', 'Nguyên liệu'],
                     ['fish', 'Giỏ cá'],
                     ['bug', 'Côn trùng'],
-                    ['crafted', 'T.phẩm'],
+                    ['crafted', 'Thành phẩm'],
                   ] as [BagCategoryFilter, string][]
                 ).map(([fid, label]) => (
                   <button
@@ -274,16 +317,165 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                     ))}
                   </div>
                 )
-              ) : bagItems.length === 0 ? (
+              ) : bagFilter === 'ingredient' ? (
+                ingredientItems.rawIngredients.length === 0 &&
+                ingredientItems.seeds.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#DFD2BD] bg-[#FAF4E8] py-10 text-center">
+                    <Sprout className="mb-1.5 h-7 w-7 text-[#6CB86B]" />
+                    <p className="text-xs font-bold text-[#7A6350]">
+                      Chưa có nguyên liệu hay hạt giống
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {ingredientItems.rawIngredients.length > 0 && (
+                      <div>
+                        <p className="mb-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[#7A6350]">
+                          Nguyên liệu thô (Nông sản • Sữa • Trứng)
+                        </p>
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                          {ingredientItems.rawIngredients.map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex flex-col items-center rounded-2xl border border-[#DFD2BC] bg-[#FAF4E8] p-2 text-center shadow-xs"
+                            >
+                              <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-[#FFFDF7]">
+                                <Item3DIcon itemId={item.id} className="h-12 w-12" />
+                                <span className="absolute -bottom-1 -right-1 rounded-md bg-[#2D2620] px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-white">
+                                  x{item.qty}
+                                </span>
+                              </div>
+                              <span className="mt-1.5 line-clamp-2 text-[10.5px] font-bold leading-tight text-[#2D2620]">
+                                {item.name}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {ingredientItems.seeds.length > 0 && (
+                      <div>
+                        <p className="mb-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[#4E7E43]">
+                          Hạt giống gieo trồng
+                        </p>
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                          {ingredientItems.seeds.map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex flex-col items-center rounded-2xl border border-[#CFE3C7] bg-[#F3F9EF] p-2 text-center shadow-xs"
+                            >
+                              <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-[#FFFDF7]">
+                                <Item3DIcon itemId={item.id} className="h-12 w-12" />
+                                <span className="absolute -bottom-1 -right-1 rounded-md bg-[#2D2620] px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-white">
+                                  x{item.qty}
+                                </span>
+                              </div>
+                              <span className="mt-1.5 line-clamp-2 text-[10.5px] font-bold leading-tight text-[#2D2620]">
+                                {item.name}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              ) : bagFilter === 'crafted' ? (
+                dishItems.length === 0 && craftedProductItems.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#DFD2BD] bg-[#FAF4E8] py-10 text-center">
+                    <UtensilsCrossed className="mb-1.5 h-7 w-7 text-[#C25E3A]" />
+                    <p className="text-xs font-bold text-[#7A6350]">
+                      Chưa có thành phẩm nào
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {dishItems.length > 0 && (
+                      <div>
+                        <p className="mb-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[#A64A2B]">
+                          Món ăn 3D đã nấu
+                        </p>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                          {dishItems.map((dish) => (
+                            <div
+                              key={dish.id}
+                              className="flex flex-col items-center rounded-2xl border border-[#EBCDBE] bg-[#FDF4EF] p-2 text-center shadow-xs"
+                            >
+                              <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-[#FFFDF7]">
+                                <Item3DIcon itemId={dish.id} className="h-12 w-12" />
+                                <span className="absolute -bottom-1 -right-1 rounded-md bg-[#2D2620] px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-white">
+                                  x{dish.qty}
+                                </span>
+                              </div>
+                              <span className="mt-1.5 line-clamp-1 text-[10.5px] font-extrabold text-[#2D2620]">
+                                {dish.name}
+                              </span>
+                              <div className="mt-1.5 flex w-full items-center gap-1">
+                                {onHoldDish && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onHoldDish(dish.id)}
+                                    className="flex flex-1 items-center justify-center gap-0.5 rounded-lg bg-[#469B6C] py-1 text-[9.5px] font-extrabold text-white active:scale-95"
+                                  >
+                                    <Hand className="h-2.5 w-2.5" />
+                                    <span>Cầm</span>
+                                  </button>
+                                )}
+                                {onEatDish && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onEatDish(dish.id)}
+                                    className="flex flex-1 items-center justify-center gap-0.5 rounded-lg bg-[#D97706] py-1 text-[9.5px] font-extrabold text-white active:scale-95"
+                                  >
+                                    <UtensilsCrossed className="h-2.5 w-2.5" />
+                                    <span>Ăn</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {craftedProductItems.length > 0 && (
+                      <div>
+                        <p className="mb-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[#7A6350]">
+                          Đồ chế tạo bản vẽ
+                        </p>
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                          {craftedProductItems.map((item) => (
+                            <div
+                              key={item.id}
+                              className="flex flex-col items-center rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2 text-center shadow-xs"
+                            >
+                              <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-[#FFFDF7]">
+                                <Item3DIcon itemId={item.id} className="h-12 w-12" />
+                                <span className="absolute -bottom-1 -right-1 rounded-md bg-[#2D2620] px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-white">
+                                  x{item.qty}
+                                </span>
+                              </div>
+                              <span className="mt-1.5 line-clamp-2 text-[10.5px] font-bold leading-tight text-[#2D2620]">
+                                {item.name}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )
+              ) : gatherItems.length === 0 ? (
                 <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#DFD2BD] bg-[#FAF4E8] py-10 text-center">
                   <Package className="mb-1.5 h-7 w-7 text-[#C0AF98]" />
                   <p className="text-xs font-bold text-[#7A6350]">
-                    Chưa có vật phẩm
+                    Chưa có vật phẩm thu thập
                   </p>
                 </div>
               ) : (
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {bagItems.map((item) => (
+                  {gatherItems.map((item) => (
                     <div
                       key={item.id}
                       className="flex flex-col items-center rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2 text-center shadow-xs"
@@ -378,12 +570,12 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                 )}
               </div>
 
-              {/* Category Tabs (ready for future skin collections: Rìu, Cuốc, Cần câu, Vợt) */}
+              {/* Category Tabs */}
               <div className="flex flex-wrap items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setEquipFilter('all')}
-                  className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                  className={`rounded-lg px-2 py-1 text-[10.5px] font-bold ${
                     equipFilter === 'all'
                       ? 'bg-[#A14635] text-white'
                       : 'bg-[#F3E9D8] text-[#5A4E43]'
@@ -394,7 +586,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setEquipFilter('axe')}
-                  className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                  className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-bold ${
                     equipFilter === 'axe'
                       ? 'bg-[#A14635] text-white'
                       : 'bg-[#F3E9D8] text-[#5A4E43]'
@@ -406,19 +598,43 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setEquipFilter('pickaxe')}
-                  className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                  className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-bold ${
                     equipFilter === 'pickaxe'
                       ? 'bg-[#A14635] text-white'
                       : 'bg-[#F3E9D8] text-[#5A4E43]'
                   }`}
                 >
                   <Pickaxe className="h-3 w-3" />
-                  <span>Cuốc</span>
+                  <span>Cuốc đá</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEquipFilter('hoe')}
+                  className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-bold ${
+                    equipFilter === 'hoe'
+                      ? 'bg-[#4E9653] text-white'
+                      : 'bg-[#F3E9D8] text-[#5A4E43]'
+                  }`}
+                >
+                  <Sprout className="h-3 w-3" />
+                  <span>Cuốc đất</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEquipFilter('watering_can')}
+                  className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-bold ${
+                    equipFilter === 'watering_can'
+                      ? 'bg-[#0284C7] text-white'
+                      : 'bg-[#F3E9D8] text-[#5A4E43]'
+                  }`}
+                >
+                  <Droplets className="h-3 w-3" />
+                  <span>Bình tưới</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setEquipFilter('fishing_rod')}
-                  className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                  className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-bold ${
                     equipFilter === 'fishing_rod'
                       ? 'bg-[#2B82A6] text-white'
                       : 'bg-[#F3E9D8] text-[#5A4E43]'
@@ -430,7 +646,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setEquipFilter('bug_net')}
-                  className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                  className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-bold ${
                     equipFilter === 'bug_net'
                       ? 'bg-[#2B7A57] text-white'
                       : 'bg-[#F3E9D8] text-[#5A4E43]'
@@ -441,7 +657,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                 </button>
               </div>
 
-              {/* Visual Tool Grid (Max stack 99, static 3D previews, minimal text) */}
+              {/* Visual Tool Grid */}
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                 {filteredTools.map((tool) => {
                   const stack = townState.toolStacks[tool.id];
@@ -483,7 +699,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                         )}
                       </div>
 
-                      <span className="mt-1.5 truncate max-w-full text-[11px] font-extrabold text-[#2D2620]">
+                      <span className="mt-1.5 max-w-full truncate text-[11px] font-extrabold text-[#2D2620]">
                         {tool.shortName}
                       </span>
 
@@ -525,3 +741,4 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
     </div>
   );
 };
+

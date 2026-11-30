@@ -19,6 +19,11 @@ import {
   PicnicSeatInfo,
   SurfaceType,
 } from '../worlds/skyIslandStage';
+import {
+  createValleyStage,
+  ValleyInteractAnchor,
+  ValleyStage,
+} from '../worlds/valleyStage';
 import { disposeSharedMaterialResources, createToonMaterial } from '../engine/materials';
 import type {
   CaughtBugEntry,
@@ -27,6 +32,7 @@ import type {
   TownBuildingId,
   TownNpcSpec,
 } from '../types/townSystem';
+import type { FarmPlotState } from '../features/farming/farmingCatalog';
 import { buildItem3DMesh } from '../utils/item3dPreview';
 import {
   playBobberSplashSound,
@@ -34,10 +40,13 @@ import {
   playCatchFanfareSound,
   playFishBiteSound,
   playFishNibbleSound,
+  playHoeDigSound,
   playNetSwingSound,
   playPickupSound,
+  playPlantSeedSound,
   playReelSplashSound,
   playRockMineSound,
+  playWaterPourSound,
   playWoodChopSound,
 } from '../utils/soundEffects';
 import {
@@ -62,7 +71,14 @@ export type FishingPhase =
   | 'pulling'
   | 'caught';
 
+export type FarmActionSignal = {
+  kind: 'hoe' | 'hoe_all' | 'water' | 'plant' | 'harvest';
+  seedId?: string;
+  seq: number;
+};
+
 interface CharacterViewportProps {
+  worldMap?: 'island' | 'valley';
   species: CharacterSpecies;
   outfit: OutfitConfig;
   action: ActionType;
@@ -74,6 +90,10 @@ interface CharacterViewportProps {
   jacobLabelRef: React.RefObject<HTMLDivElement | null>;
   questBoardLabelRef: React.RefObject<HTMLDivElement | null>;
   townNpcLabelRef: React.RefObject<HTMLDivElement | null>;
+  valleyKitchenLabelRef?: React.RefObject<HTMLDivElement | null>;
+  valleyFarmerLabelRef?: React.RefObject<HTMLDivElement | null>;
+  valleyCowLabelRef?: React.RefObject<HTMLDivElement | null>;
+  valleyCoopLabelRef?: React.RefObject<HTMLDivElement | null>;
   seatButtonRefs: React.MutableRefObject<(HTMLButtonElement | null)[]>;
   selectedPicnicSeat?: number | null;
   picnicSeatSignal?: number;
@@ -115,10 +135,30 @@ interface CharacterViewportProps {
   onBugCaught?: (caught: CaughtBugEntry) => void;
   onBugAlert?: (msg: string) => void;
   heldShowcaseCritter?: {
-    kind: 'fish' | 'bug';
+    kind: 'fish' | 'bug' | 'dish';
     id: string;
     carryMode: 'hand' | 'hug';
   } | null;
+  farmPlots?: Record<string, FarmPlotState>;
+  farmActionSignal?: FarmActionSignal | null;
+  cowMilkReady?: boolean;
+  coopEggCount?: number;
+  onNearbyFarmPlotChange?: (plot: FarmPlotState | null) => void;
+  onFarmPlotAction?: (
+    plotId: string,
+    kind: 'hoe' | 'hoe_all' | 'water' | 'plant' | 'harvest',
+    seedId?: string,
+  ) => void;
+  onValleyProximityChange?: (state: {
+    nearKitchen: boolean;
+    nearFarmer: boolean;
+    nearCow: boolean;
+    nearCoop: boolean;
+  }) => void;
+  onInteractKitchen?: () => void;
+  onInteractFarmer?: () => void;
+  onInteractCow?: () => void;
+  onInteractCoop?: () => void;
 }
 
 const _moveVec = new THREE.Vector3();
@@ -140,6 +180,7 @@ const _rodTipPos = new THREE.Vector3();
 const _bobberLinePos = new THREE.Vector3();
 
 export const CharacterViewport: React.FC<CharacterViewportProps> = ({
+  worldMap = 'island',
   species,
   outfit,
   action,
@@ -151,6 +192,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   jacobLabelRef,
   questBoardLabelRef,
   townNpcLabelRef,
+  valleyKitchenLabelRef,
+  valleyFarmerLabelRef,
+  valleyCowLabelRef,
+  valleyCoopLabelRef,
   seatButtonRefs,
   selectedPicnicSeat = null,
   picnicSeatSignal = 0,
@@ -192,6 +237,17 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onBugCaught,
   onBugAlert,
   heldShowcaseCritter = null,
+  farmPlots,
+  farmActionSignal = null,
+  cowMilkReady = false,
+  coopEggCount = 0,
+  onNearbyFarmPlotChange,
+  onFarmPlotAction,
+  onValleyProximityChange,
+  onInteractKitchen,
+  onInteractFarmer,
+  onInteractCow,
+  onInteractCoop,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [fallbackError, setFallbackError] = useState<string | null>(null);
@@ -262,6 +318,26 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onBugAlertRef.current = onBugAlert;
   const heldShowcaseCritterRef = useRef(heldShowcaseCritter);
   heldShowcaseCritterRef.current = heldShowcaseCritter;
+  const farmPlotsRef = useRef(farmPlots);
+  farmPlotsRef.current = farmPlots;
+  const cowMilkReadyRef = useRef(cowMilkReady);
+  cowMilkReadyRef.current = cowMilkReady;
+  const coopEggCountRef = useRef(coopEggCount);
+  coopEggCountRef.current = coopEggCount;
+  const onNearbyFarmPlotRef = useRef(onNearbyFarmPlotChange);
+  onNearbyFarmPlotRef.current = onNearbyFarmPlotChange;
+  const onFarmPlotActionRef = useRef(onFarmPlotAction);
+  onFarmPlotActionRef.current = onFarmPlotAction;
+  const onValleyProximityRef = useRef(onValleyProximityChange);
+  onValleyProximityRef.current = onValleyProximityChange;
+  const onInteractKitchenRef = useRef(onInteractKitchen);
+  onInteractKitchenRef.current = onInteractKitchen;
+  const onInteractFarmerRef = useRef(onInteractFarmer);
+  onInteractFarmerRef.current = onInteractFarmer;
+  const onInteractCowRef = useRef(onInteractCow);
+  onInteractCowRef.current = onInteractCow;
+  const onInteractCoopRef = useRef(onInteractCoop);
+  onInteractCoopRef.current = onInteractCoop;
 
   // Physics refs synced from React signals
   const pendingJumpRef = useRef<boolean>(false);
@@ -275,6 +351,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   const pendingFishingDismissRef = useRef<boolean>(false);
   const pendingNetCatchRef = useRef<boolean>(false);
   const pendingBugDismissRef = useRef<boolean>(false);
+  const pendingFarmActionRef = useRef<FarmActionSignal | null>(null);
 
   useEffect(() => {
     const rig = rigRef.current;
@@ -391,6 +468,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   }, [bugDismissSignal]);
 
   useEffect(() => {
+    if (farmActionSignal) {
+      pendingFarmActionRef.current = farmActionSignal;
+    }
+  }, [farmActionSignal]);
+
+  useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
@@ -400,11 +483,13 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
     let scene: THREE.Scene | null = null;
     let controls: OrbitControls | null = null;
     let stage: ReturnType<typeof createSkyIslandStage> | null = null;
+    let valleyStage: ValleyStage | null = null;
     let rig: CritterCharacterRig | null = null;
     let jacob: JacobBearNpc | null = null;
     let pet: PetCompanion | null = null;
     let townNpcs: TownNpcManager | null = null;
     let bugManager: BugWorldManager | null = null;
+    const isValleyMap = worldMap === 'valley';
 
     const keysPressed: Record<string, boolean> = {};
     const onKeyDown = (e: KeyboardEvent) => {
@@ -427,20 +512,83 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
       const camera = new THREE.PerspectiveCamera(42, width / height, 0.3, 165);
 
-      stage = createSkyIslandStage(scene);
-      stageRef.current = stage;
-      const spawn = stage.getSpawnPoint();
-      const vineZone = stage.getVineZone();
-      const balloonAnchor = stage.getBalloonAnchor();
-      const fruitTreeNodes = stage.getFruitTreeNodes();
-      const picnicSeats = stage.getPicnicSeats();
-      const picnicCenter = stage.getPicnicCenter();
-      const diningSeats = stage.getDiningSeats();
-      const diningTables = stage.getDiningTables();
+      if (isValleyMap) {
+        valleyStage = createValleyStage(scene);
+        stageRef.current = null;
+      } else {
+        stage = createSkyIslandStage(scene);
+        stageRef.current = stage;
+      }
+
+      const activeGroundHeight = (x: number, z: number, curY?: number): number =>
+        valleyStage
+          ? valleyStage.getGroundHeight(x, z, curY)
+          : stage
+            ? stage.getGroundHeight(x, z, curY)
+            : 0;
+
+      const activeResolveCollision = (
+        x: number,
+        z: number,
+        actorRadius = 0.36,
+        curY = 0,
+        airHeight = 0,
+      ) =>
+        valleyStage
+          ? valleyStage.resolveCollision(x, z, actorRadius, curY, airHeight)
+          : stage
+            ? stage.resolveCollision(x, z, actorRadius, curY, airHeight)
+            : { x, z };
+
+      const spawn = valleyStage
+        ? valleyStage.getSpawnPoint()
+        : stage!.getSpawnPoint();
+      const vineZone = stage ? stage.getVineZone() : null;
+      const balloonAnchor = valleyStage
+        ? valleyStage.getBalloonAnchor()
+        : stage!.getBalloonAnchor();
+      const fruitTreeNodes = stage ? stage.getFruitTreeNodes() : [];
+      const picnicSeats = stage ? stage.getPicnicSeats() : [];
+      const picnicCenter = stage ? stage.getPicnicCenter() : { x: 0, z: 0 };
+      const diningSeats = stage ? stage.getDiningSeats() : [];
+      const diningTables = stage ? stage.getDiningTables() : [];
       const allSeats: PicnicSeatInfo[] = [...picnicSeats, ...diningSeats];
-      const questBoardAnchor = stage.getQuestBoardAnchor();
-      const questBoardRayTargets = stage.getQuestBoardRayTargets();
+      const questBoardAnchor = stage ? stage.getQuestBoardAnchor() : null;
+      const questBoardRayTargets = stage ? stage.getQuestBoardRayTargets() : [];
+
+      const valleyKitchenAnchor: ValleyInteractAnchor | null = valleyStage
+        ? valleyStage.getKitchenAnchor()
+        : null;
+      const valleyKitchenRayTargets = valleyStage
+        ? valleyStage.getKitchenRayTargets()
+        : [];
+      const valleyFarmerAnchor: ValleyInteractAnchor | null = valleyStage
+        ? valleyStage.getFarmerAnchor()
+        : null;
+      const valleyFarmerRayTargets = valleyStage
+        ? valleyStage.getFarmerRayTargets()
+        : [];
+      const valleyCowAnchor: ValleyInteractAnchor | null = valleyStage
+        ? valleyStage.getCowAnchor()
+        : null;
+      const valleyCowRayTargets = valleyStage
+        ? valleyStage.getCowRayTargets()
+        : [];
+      const valleyCoopAnchor: ValleyInteractAnchor | null = valleyStage
+        ? valleyStage.getCoopAnchor()
+        : null;
+      const valleyCoopRayTargets = valleyStage
+        ? valleyStage.getCoopRayTargets()
+        : [];
+
       onPicnicProximityRef.current?.(false, picnicSeats);
+      onValleyProximityRef.current?.({
+        nearKitchen: false,
+        nearFarmer: false,
+        nearCow: false,
+        nearCoop: false,
+      });
+      onNearbyFarmPlotRef.current?.(null);
 
       camera.position.set(spawn.x, spawn.y + 4.35, spawn.z + 7.2);
 
@@ -475,7 +623,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       rigRef.current = rig;
       scene.add(rig.root);
 
-      const harvestNodes = stage.getHarvestNodes();
+      const harvestNodes = stage ? stage.getHarvestNodes() : [];
       const nodeCharges = new Map<
         string,
         { remainingDrops: number; hitsLeftForNextDrop: number; rechargeAt: number }
@@ -620,7 +768,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         slot.startZ = sz;
         slot.landX = lx;
         slot.landZ = lz;
-        slot.landY = (stage ? stage.getGroundHeight(lx, lz, refY) : refY) + 0.06;
+        slot.landY = activeGroundHeight(lx, lz, refY) + 0.06;
         slot.woodMesh.visible = itemId === 'mat_wood';
         slot.stoneMesh.visible = itemId === 'mat_stone';
         slot.appleMesh.visible = itemId === 'ing_apple';
@@ -630,10 +778,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         slot.group.visible = true;
       };
 
-      // Pooled water droplets & expanding surface ripples for fishing + soft dust puff for net slam
+      // Pooled water droplets, soft dust puff & dirt chips
       const splashGeo = new THREE.SphereGeometry(0.052, 6, 5);
       const splashMat = createToonMaterial('#E6F9FF');
       const dustMat = createToonMaterial('#E7DFCE');
+      const dirtMat = createToonMaterial('#7C4E29');
       interface SplashDrop {
         mesh: THREE.Mesh;
         active: boolean;
@@ -667,8 +816,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         wz: number,
         count: number,
         power: number,
-        isDust = false,
+        kind: boolean | 'dirt' = false,
       ) => {
+        const isDirt = kind === 'dirt';
+        const isDust = kind === true;
         let spawned = 0;
         for (let i = 0; i < splashPool.length && spawned < count; i++) {
           const p = splashPool[i];
@@ -680,9 +831,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           const spd = (0.45 + Math.random() * 0.95) * power;
           p.vx = Math.cos(a) * spd;
           p.vz = Math.sin(a) * spd;
-          p.vy = isDust ? 0.8 + Math.random() * 0.9 : (1.55 + Math.random() * 1.45) * Math.min(1.4, power);
+          p.vy = isDust
+            ? 0.8 + Math.random() * 0.9
+            : (1.55 + Math.random() * 1.45) * Math.min(1.4, power);
           p.gravity = isDust ? 2.4 : 11.5;
-          p.mesh.material = isDust ? dustMat : splashMat;
+          p.mesh.material = isDirt ? dirtMat : isDust ? dustMat : splashMat;
           p.mesh.position.set(
             wx + (Math.random() - 0.5) * 0.12,
             wy + 0.04,
@@ -760,18 +913,22 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       fishingLine.frustumCulled = false;
       scene.add(fishingLine);
 
-      const jacobStartY = stage.getGroundHeight(
-        JACOB_INITIAL_SPAWN.x,
-        JACOB_INITIAL_SPAWN.z,
-        0,
-      );
-      jacob = new JacobBearNpc(
-        JACOB_INITIAL_SPAWN.x,
-        jacobStartY,
-        JACOB_INITIAL_SPAWN.z,
-      );
-      jacobRef.current = jacob;
-      scene.add(jacob.root);
+      if (!isValleyMap && stage) {
+        const jacobStartY = stage.getGroundHeight(
+          JACOB_INITIAL_SPAWN.x,
+          JACOB_INITIAL_SPAWN.z,
+          0,
+        );
+        jacob = new JacobBearNpc(
+          JACOB_INITIAL_SPAWN.x,
+          jacobStartY,
+          JACOB_INITIAL_SPAWN.z,
+        );
+        jacobRef.current = jacob;
+        scene.add(jacob.root);
+      } else {
+        jacobRef.current = null;
+      }
 
       pet = new PetCompanion(activePetIdRef.current ?? 'pet_mouse');
       pet.setPetType(activePetIdRef.current ?? null);
@@ -780,18 +937,22 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         spawn.y,
         spawn.z,
         0,
-        stage.getGroundHeight,
-        stage.resolveCollision,
+        activeGroundHeight,
+        activeResolveCollision,
       );
       petRef.current = pet;
       scene.add(pet.root);
 
-      townNpcs = new TownNpcManager();
-      townNpcManagerRef.current = townNpcs;
-      scene.add(townNpcs.root);
+      if (!isValleyMap && stage) {
+        townNpcs = new TownNpcManager();
+        townNpcManagerRef.current = townNpcs;
+        scene.add(townNpcs.root);
 
-      bugManager = new BugWorldManager(stage.getGroundHeight, stage.resolveCollision);
-      scene.add(bugManager.root);
+        bugManager = new BugWorldManager(stage.getGroundHeight, stage.resolveCollision);
+        scene.add(bugManager.root);
+      } else {
+        townNpcManagerRef.current = null;
+      }
 
       let playerY = spawn.y;
       let prevGroundY = spawn.y;
@@ -812,6 +973,13 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let activeNearestHarvest: HarvestNodeInfo | null = null;
       let lastNearbyFruitKey = '';
       let activeNearestFruit: FruitTreeInfo | null = null;
+      let lastNearbyPlotKey = '';
+      let lastValleyProx = {
+        nearKitchen: false,
+        nearFarmer: false,
+        nearCow: false,
+        nearCoop: false,
+      };
       let swingLockTimer = 0;
       let swingTargetYaw = 0;
       let pendingNetDust: { timer: number; x: number; y: number; z: number } | null = null;
@@ -878,7 +1046,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         hitDirX: number;
         hitDirZ: number;
       } | null = null;
-      let lastSurface: SurfaceType = stage.getSurfaceType(spawn.x, spawn.z, playerY);
+      let lastSurface: SurfaceType = stage
+        ? stage.getSurfaceType(spawn.x, spawn.z, playerY)
+        : 'grass';
       onSurfaceChangeRef.current?.(lastSurface);
 
       const clearActiveAction = () => {
@@ -925,52 +1095,99 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         }
 
-        if (jacob && playerY < 5.5) {
-          const dist = Math.hypot(
-            rig.root.position.x - jacob.root.position.x,
-            rig.root.position.z - jacob.root.position.z,
-          );
-          if (dist <= 3.6) {
-            const hits = _raycaster.intersectObjects(jacob.rayTargets, false);
-            if (hits.length > 0) {
+        if (valleyStage) {
+          if (valleyKitchenAnchor) {
+            const kd = Math.hypot(
+              rig.root.position.x - valleyKitchenAnchor.groundX,
+              rig.root.position.z - valleyKitchenAnchor.groundZ,
+            );
+            if (kd <= 4.4 && _raycaster.intersectObjects(valleyKitchenRayTargets, false).length > 0) {
               onClosePetMenuRef.current?.();
-              onInteractJacobRef.current?.();
+              onInteractKitchenRef.current?.();
               return;
             }
           }
-        }
-
-        if (playerY >= 9.5 && playerY < 16.5) {
-          if (townNpcs) {
-            const npcHits = _raycaster.intersectObjects(townNpcs.allRayTargets, false);
-            if (npcHits.length > 0) {
-              const hitId = npcHits[0].object.userData.townNpcId as TownBuildingId | undefined;
-              if (
-                hitId &&
-                townNpcs.canPlayerInteractWith(
-                  hitId,
-                  rig.root.position.x,
-                  rig.root.position.z,
-                  4.3,
-                )
-              ) {
+          if (valleyFarmerAnchor) {
+            const fd = Math.hypot(
+              rig.root.position.x - valleyFarmerAnchor.groundX,
+              rig.root.position.z - valleyFarmerAnchor.groundZ,
+            );
+            if (fd <= 4.4 && _raycaster.intersectObjects(valleyFarmerRayTargets, false).length > 0) {
+              onClosePetMenuRef.current?.();
+              onInteractFarmerRef.current?.();
+              return;
+            }
+          }
+          if (valleyCowAnchor) {
+            const cd = Math.hypot(
+              rig.root.position.x - valleyCowAnchor.groundX,
+              rig.root.position.z - valleyCowAnchor.groundZ,
+            );
+            if (cd <= 4.8 && _raycaster.intersectObjects(valleyCowRayTargets, false).length > 0) {
+              onClosePetMenuRef.current?.();
+              onInteractCowRef.current?.();
+              return;
+            }
+          }
+          if (valleyCoopAnchor) {
+            const cod = Math.hypot(
+              rig.root.position.x - valleyCoopAnchor.groundX,
+              rig.root.position.z - valleyCoopAnchor.groundZ,
+            );
+            if (cod <= 4.8 && _raycaster.intersectObjects(valleyCoopRayTargets, false).length > 0) {
+              onClosePetMenuRef.current?.();
+              onInteractCoopRef.current?.();
+              return;
+            }
+          }
+        } else {
+          if (jacob && playerY < 5.5) {
+            const dist = Math.hypot(
+              rig.root.position.x - jacob.root.position.x,
+              rig.root.position.z - jacob.root.position.z,
+            );
+            if (dist <= 3.6) {
+              const hits = _raycaster.intersectObjects(jacob.rayTargets, false);
+              if (hits.length > 0) {
                 onClosePetMenuRef.current?.();
-                onInteractTownNpcRef.current?.(hitId);
+                onInteractJacobRef.current?.();
                 return;
               }
             }
           }
 
-          const qbDist = Math.hypot(
-            rig.root.position.x - questBoardAnchor.groundX,
-            rig.root.position.z - questBoardAnchor.groundZ,
-          );
-          if (qbDist <= 4.2) {
-            const hits = _raycaster.intersectObjects(questBoardRayTargets, false);
-            if (hits.length > 0) {
-              onClosePetMenuRef.current?.();
-              onInteractQuestBoardRef.current?.();
-              return;
+          if (questBoardAnchor && playerY >= 9.5 && playerY < 16.5) {
+            if (townNpcs) {
+              const npcHits = _raycaster.intersectObjects(townNpcs.allRayTargets, false);
+              if (npcHits.length > 0) {
+                const hitId = npcHits[0].object.userData.townNpcId as TownBuildingId | undefined;
+                if (
+                  hitId &&
+                  townNpcs.canPlayerInteractWith(
+                    hitId,
+                    rig.root.position.x,
+                    rig.root.position.z,
+                    4.3,
+                  )
+                ) {
+                  onClosePetMenuRef.current?.();
+                  onInteractTownNpcRef.current?.(hitId);
+                  return;
+                }
+              }
+            }
+
+            const qbDist = Math.hypot(
+              rig.root.position.x - questBoardAnchor.groundX,
+              rig.root.position.z - questBoardAnchor.groundZ,
+            );
+            if (qbDist <= 4.2) {
+              const hits = _raycaster.intersectObjects(questBoardRayTargets, false);
+              if (hits.length > 0) {
+                onClosePetMenuRef.current?.();
+                onInteractQuestBoardRef.current?.();
+                return;
+              }
             }
           }
         }
@@ -1037,7 +1254,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       };
 
       const tick = () => {
-        if (disposed || !renderer || !scene || !rig || !stage || !controls) {
+        if (disposed || !renderer || !scene || !rig || (!stage && !valleyStage) || !controls) {
           return;
         }
 
@@ -1092,7 +1309,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           pendingResetRef.current = false;
           cancelFishingSession(true);
           cancelBugShowcase(true);
-          const sp = stage.getSpawnPoint();
+          const sp = valleyStage ? valleyStage.getSpawnPoint() : stage!.getSpawnPoint();
           rig.root.position.set(sp.x, sp.y, sp.z);
           rig.root.rotation.y = 0;
           playerY = sp.y;
@@ -1243,6 +1460,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         if (pendingPickFruitRef.current) {
           pendingPickFruitRef.current = false;
           if (
+            stage &&
             swingLockTimer <= 0 &&
             fishingPhase === 'idle' &&
             !isClimbing &&
@@ -1282,6 +1500,77 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         }
 
+        if (pendingFarmActionRef.current) {
+          const req = pendingFarmActionRef.current;
+          pendingFarmActionRef.current = null;
+          if (
+            valleyStage &&
+            swingLockTimer <= 0 &&
+            fishingPhase === 'idle' &&
+            !isClimbing &&
+            !isAirborne &&
+            activeSeatId === null
+          ) {
+            const targetPlotId = valleyStage.getTargetPlotAtPlayer(
+              rig.root.position.x,
+              rig.root.position.z,
+              rig.root.rotation.y,
+            );
+            const plotCenter = targetPlotId
+              ? valleyStage.getPlotWorldCenter(targetPlotId)
+              : null;
+
+            if (req.kind === 'hoe_all') {
+              clearActiveAction();
+              swingTargetYaw = rig.root.rotation.y;
+              swingLockTimer = 0.56;
+              rig.triggerFarmAction('hoe');
+              playHoeDigSound();
+              spawnWaterSplashes(
+                rig.root.position.x + Math.sin(rig.root.rotation.y) * 0.6,
+                playerY,
+                rig.root.position.z + Math.cos(rig.root.rotation.y) * 0.6,
+                14,
+                1.35,
+                'dirt',
+              );
+              onFarmPlotActionRef.current?.(targetPlotId ?? '', 'hoe_all');
+            } else if (targetPlotId && plotCenter) {
+              clearActiveAction();
+              const dx = plotCenter.x - rig.root.position.x;
+              const dz = plotCenter.z - rig.root.position.z;
+              if (Math.hypot(dx, dz) > 0.12) {
+                swingTargetYaw = Math.atan2(dx, dz);
+              } else {
+                swingTargetYaw = rig.root.rotation.y;
+              }
+              if (req.kind === 'hoe') {
+                swingLockTimer = 0.54;
+                rig.triggerFarmAction('hoe');
+                playHoeDigSound();
+                spawnWaterSplashes(plotCenter.x, plotCenter.y, plotCenter.z, 9, 1.05, 'dirt');
+                onFarmPlotActionRef.current?.(targetPlotId, 'hoe');
+              } else if (req.kind === 'water') {
+                swingLockTimer = 0.72;
+                rig.triggerFarmAction('water');
+                playWaterPourSound();
+                spawnWaterSplashes(plotCenter.x, plotCenter.y + 0.18, plotCenter.z, 10, 0.9, false);
+                onFarmPlotActionRef.current?.(targetPlotId, 'water');
+              } else if (req.kind === 'plant') {
+                swingLockTimer = 0.25;
+                playPlantSeedSound();
+                spawnWaterSplashes(plotCenter.x, plotCenter.y + 0.08, plotCenter.z, 6, 0.7, true);
+                onFarmPlotActionRef.current?.(targetPlotId, 'plant', req.seedId);
+              } else if (req.kind === 'harvest') {
+                swingLockTimer = 0.28;
+                playPickupSound();
+                spawnWaterSplashes(plotCenter.x, plotCenter.y + 0.25, plotCenter.z, 7, 0.85, true);
+                onFarmPlotActionRef.current?.(targetPlotId, 'harvest');
+              }
+            }
+          }
+        }
+
         if (pendingJumpRef.current) {
           pendingJumpRef.current = false;
           if (fishingPhase !== 'idle') {
@@ -1292,7 +1581,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             activeSeatId = null;
             onActivePicnicSeatRef.current?.(null);
           }
-          if (isClimbing) {
+          if (isClimbing && vineZone && stage) {
             if (climbProgress > 0.72) {
               const exitY = stage.getGroundHeight(
                 vineZone.x,
@@ -1322,7 +1611,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         let groundY = playerY;
         let isSneaking = false;
 
-        if (isClimbing) {
+        if (isClimbing && vineZone && stage) {
           // Free climb control: up/down with W/S, ArrowUp/ArrowDown, or Joystick Y; pause when idle!
           let climbInput = 0;
           if (keysPressed['KeyW'] || keysPressed['ArrowUp']) climbInput += 1;
@@ -1488,7 +1777,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               const curAirHeight = isAirborne
                 ? Math.max(0, playerY - prevGroundY)
                 : 0;
-              let resolved = stage.resolveCollision(
+              let resolved = activeResolveCollision(
                 nx,
                 nz,
                 0.36,
@@ -1504,7 +1793,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                 const distSq = jdx * jdx + jdz * jdz;
                 if (distSq < minSep * minSep) {
                   const jDist = Math.sqrt(distSq) || 0.001;
-                  resolved = stage.resolveCollision(
+                  resolved = activeResolveCollision(
                     jacob.root.position.x + (jdx / jDist) * minSep,
                     jacob.root.position.z + (jdz / jDist) * minSep,
                     0.36,
@@ -1515,7 +1804,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               } else if (townNpcs && playerY >= 10.2 && playerY < 15.8) {
                 const afterNpc = townNpcs.resolvePlayerCollision(resolved.x, resolved.z, 0.36);
                 if (afterNpc.x !== resolved.x || afterNpc.z !== resolved.z) {
-                  resolved = stage.resolveCollision(
+                  resolved = activeResolveCollision(
                     afterNpc.x,
                     afterNpc.z,
                     0.36,
@@ -1535,7 +1824,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               lookYaw = THREE.MathUtils.clamp(angleDiff, -1, 1);
             }
 
-            groundY = stage.getGroundHeight(
+            groundY = activeGroundHeight(
               rig.root.position.x,
               rig.root.position.z,
               playerY,
@@ -1558,7 +1847,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             rig.root.position.y = playerY;
 
             // Buttonless automatic vine latch when approaching the bottom or top of the vine
-            if (vineCooldown <= 0 && !isAirborne && inputLen > 0.14 && fishingPhase === 'idle') {
+            if (vineZone && vineCooldown <= 0 && !isAirborne && inputLen > 0.14 && fishingPhase === 'idle') {
               if (playerY < 5.5) {
                 const dBottom = Math.hypot(
                   rig.root.position.x - vineZone.x,
@@ -1588,11 +1877,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         const airHeight = isClimbing ? 0 : Math.max(0, playerY - groundY);
 
-        const surface = stage.getSurfaceType(
-          rig.root.position.x,
-          rig.root.position.z,
-          playerY,
-        );
+        const surface: SurfaceType = stage
+          ? stage.getSurfaceType(rig.root.position.x, rig.root.position.z, playerY)
+          : 'grass';
         if (surface !== lastSurface) {
           lastSurface = surface;
           onSurfaceChangeRef.current?.(surface);
@@ -1622,8 +1909,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               playerY,
               rig.root.position.z,
               rig.root.rotation.y,
-              stage.getGroundHeight,
-              stage.resolveCollision,
+              activeGroundHeight,
+              activeResolveCollision,
             );
           }
         }
@@ -1635,8 +1922,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               playerY,
               rig.root.position.z,
               rig.root.rotation.y,
-              stage.getGroundHeight,
-              stage.resolveCollision,
+              activeGroundHeight,
+              activeResolveCollision,
             );
           }
         }
@@ -1648,8 +1935,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           rig.root.position.z,
           !isClimbing && playerY < 5.5,
           jacobOpenRef.current,
-          stage.getGroundHeight,
-          stage.resolveCollision,
+          activeGroundHeight,
+          activeResolveCollision,
         );
         pet?.update(
           delta,
@@ -1659,8 +1946,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           rig.root.position.z,
           rig.root.rotation.y,
           isClimbing,
-          stage.getGroundHeight,
-          stage.resolveCollision,
+          activeGroundHeight,
+          activeResolveCollision,
           petMenuOpenRef.current,
         );
         townNpcs?.update(
@@ -1681,10 +1968,22 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           camera.position.x,
           camera.position.z,
         );
-        stage.update(elapsed, delta, playerY);
+        stage?.update(elapsed, delta, playerY);
+
+        let valleyTargetPlotId: string | null = null;
+        if (valleyStage) {
+          valleyTargetPlotId = valleyStage.getTargetPlotAtPlayer(
+            rig.root.position.x,
+            rig.root.position.z,
+            rig.root.rotation.y,
+          );
+          valleyStage.syncFarmPlots(farmPlotsRef.current ?? {}, valleyTargetPlotId);
+          valleyStage.syncLivestock(cowMilkReadyRef.current, coopEggCountRef.current);
+          valleyStage.update(elapsed, delta);
+        }
 
         // Timed blade/pickaxe contact impact -> node shake, chip burst, sound & 3D drop
-        if (pendingImpact) {
+        if (pendingImpact && stage) {
           pendingImpact.timer -= delta;
           if (pendingImpact.timer <= 0) {
             const { node, hitDirX, hitDirZ } = pendingImpact;
@@ -2169,8 +2468,13 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           controls.update();
         } else if (isTransitioningCamRef.current) {
           if (preset === 'overview') {
-            _targetLookAt.set(-2.5, 7.0, -24.0);
-            _targetCamPos.set(22.0, 29.5, 27.0);
+            if (isValleyMap) {
+              _targetLookAt.set(0.5, 0.8, -0.5);
+              _targetCamPos.set(14.5, 16.5, 18.0);
+            } else {
+              _targetLookAt.set(-2.5, 7.0, -24.0);
+              _targetCamPos.set(22.0, 29.5, 27.0);
+            }
           } else if (preset === 'closeup') {
             _targetLookAt.set(charPos.x, focusY + 1.05, charPos.z);
             _targetCamPos.set(
@@ -2294,13 +2598,17 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         }
 
         // Keep camera strictly above terrain and outside steep cliff walls
-        stage.clampCameraPosition(camera.position, playerY, focusY, isClimbing);
+        if (valleyStage) {
+          valleyStage.clampCameraPosition(camera.position, focusY);
+        } else {
+          stage!.clampCameraPosition(camera.position, playerY, focusY, isClimbing);
+        }
 
         renderer.render(scene, camera);
 
-        // Zero-GC 3D-to-2D projection for Hot Air Balloon ("Sang Thung lũng") when standing very close
+        // Zero-GC 3D-to-2D projection for Hot Air Balloon ("Sang Thung lũng" / "Về Đảo Mây") when standing close
         const balloonDist =
-          playerY < 5.5
+          isValleyMap || playerY < 5.5
             ? Math.hypot(
                 charPos.x - balloonAnchor.groundX,
                 charPos.z - balloonAnchor.groundZ,
@@ -2324,6 +2632,67 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         if (isNearBalloon !== lastNearBalloon) {
           lastNearBalloon = isNearBalloon;
           onBalloonProximityRef.current?.(isNearBalloon);
+        }
+
+        // Valley interactive anchors (Kitchen, Farmer Tom, Dairy Cows, Chicken Coop) + targeted plot
+        if (valleyStage) {
+          const w = container.clientWidth || window.innerWidth;
+          const h = container.clientHeight || window.innerHeight;
+          const projectValleyAnchor = (
+            anchor: ValleyInteractAnchor | null,
+            ref: React.RefObject<HTMLDivElement | null> | undefined,
+            maxDist: number,
+          ): boolean => {
+            if (!anchor) return false;
+            const d = Math.hypot(
+              charPos.x - anchor.groundX,
+              charPos.z - anchor.groundZ,
+            );
+            if (d > maxDist) return false;
+            _balloonProj.set(anchor.x, anchor.y, anchor.z).project(camera);
+            if (_balloonProj.z > 1) return false;
+            if (ref?.current) {
+              const sx = (_balloonProj.x * 0.5 + 0.5) * w;
+              const sy = (-_balloonProj.y * 0.5 + 0.5) * h;
+              ref.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+            }
+            return true;
+          };
+
+          const nearKitchen = projectValleyAnchor(
+            valleyKitchenAnchor,
+            valleyKitchenLabelRef,
+            3.35,
+          );
+          const nearFarmer = projectValleyAnchor(
+            valleyFarmerAnchor,
+            valleyFarmerLabelRef,
+            3.35,
+          );
+          const nearCow = projectValleyAnchor(valleyCowAnchor, valleyCowLabelRef, 3.6);
+          const nearCoop = projectValleyAnchor(valleyCoopAnchor, valleyCoopLabelRef, 3.6);
+
+          if (
+            nearKitchen !== lastValleyProx.nearKitchen ||
+            nearFarmer !== lastValleyProx.nearFarmer ||
+            nearCow !== lastValleyProx.nearCow ||
+            nearCoop !== lastValleyProx.nearCoop
+          ) {
+            lastValleyProx = { nearKitchen, nearFarmer, nearCow, nearCoop };
+            onValleyProximityRef.current?.(lastValleyProx);
+          }
+
+          const targetPlotObj =
+            valleyTargetPlotId && farmPlotsRef.current
+              ? farmPlotsRef.current[valleyTargetPlotId] ?? null
+              : null;
+          const nextPlotKey = targetPlotObj
+            ? `${targetPlotObj.id}:${targetPlotObj.stage}:${targetPlotObj.watered ? 1 : 0}:${targetPlotObj.cropId ?? 'none'}`
+            : '';
+          if (nextPlotKey !== lastNearbyPlotKey) {
+            lastNearbyPlotKey = nextPlotKey;
+            onNearbyFarmPlotRef.current?.(targetPlotObj ? { ...targetPlotObj } : null);
+          }
         }
 
         // Zero-GC 3D-to-2D projection for "Jacob" brown bear NPC (visible only when close on lower island)
@@ -2355,7 +2724,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         // Zero-GC 3D-to-2D projection for "Bảng nhiệm vụ" in Upper Town Square
         let isNearQuestBoard = false;
-        if (!isClimbing && playerY >= 10.2 && playerY < 15.8) {
+        if (questBoardAnchor && !isClimbing && playerY >= 10.2 && playerY < 15.8) {
           const qbDist = Math.hypot(
             charPos.x - questBoardAnchor.groundX,
             charPos.z - questBoardAnchor.groundZ,
@@ -2503,9 +2872,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onNearbyFruitRef.current?.(candidateFruit ? { ...candidateFruit } : null);
         }
 
-        // Proximity detection for Open-Water Fishing Spot when holding Fishing Rod
+        // Proximity detection for Open-Water Fishing Spot when holding Fishing Rod (Sky Island river & lake)
         let nextWaterSpot: WaterFishingSpot | null = null;
         if (
+          !isValleyMap &&
           activeToolId === 'tool_rod_wood' &&
           fishingPhase === 'idle' &&
           !isClimbing &&
@@ -2530,11 +2900,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         // Hilltop picnic blanket (4 cushions) + Restaurant 2 tables (8 chairs) proximity & projection
         let nextZoneKey = '';
-        if (!isClimbing && playerY >= 15.8) {
+        if (stage && !isClimbing && playerY >= 15.8) {
           if (Math.hypot(charPos.x - picnicCenter.x, charPos.z - picnicCenter.z) < 2.25) {
             nextZoneKey = 'picnic';
           }
-        } else if (!isClimbing && playerY >= 10.2 && playerY < 15.8) {
+        } else if (stage && !isClimbing && playerY >= 10.2 && playerY < 15.8) {
           let bestDist = 2.45;
           let bestTableId: number | null = null;
           for (const tbl of diningTables) {
@@ -2616,6 +2986,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         townNpcs?.dispose();
         bugManager?.dispose();
         stage?.dispose();
+        valleyStage?.dispose();
         woodChipGeo.dispose();
         woodChipMat.dispose();
         stoneChipGeo.dispose();
@@ -2623,6 +2994,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         splashGeo.dispose();
         splashMat.dispose();
         dustMat.dispose();
+        dirtMat.dispose();
         ringGeo.dispose();
         for (const r of ringPool) {
           (r.mesh.material as THREE.Material).dispose();
@@ -2681,7 +3053,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           : 'Không thể khởi tạo đồ họa 3D trên trình duyệt này.',
       );
     }
-  }, []);
+  }, [worldMap]);
 
   if (fallbackError) {
     return (

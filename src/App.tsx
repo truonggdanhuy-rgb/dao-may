@@ -6,13 +6,21 @@ import {
   Backpack,
   Bug,
   Cherry,
+  Cloud,
+  Droplets,
+  Egg,
   Fish,
   Hand,
+  LayoutGrid,
+  Milk,
   Navigation,
   Pickaxe,
   ScrollText,
   Smile,
+  Sprout,
   Store,
+  UtensilsCrossed,
+  Wheat,
   Wrench,
   X,
 } from 'lucide-react';
@@ -23,12 +31,18 @@ import {
   CharacterSpecies,
   OutfitConfig,
 } from './types/character';
-import { CharacterViewport, FishingPhase } from './components/CharacterViewport';
+import {
+  CharacterViewport,
+  FarmActionSignal,
+  FishingPhase,
+} from './components/CharacterViewport';
 import { BackpackModal, BackpackTab } from './components/BackpackModal';
 import { Item3DIcon } from './components/Item3DIcon';
 import { PhoneHUD } from './components/PhoneHUD';
 import { ShopNpcModal } from './components/ShopNpcModal';
 import { TouchJoystick } from './components/TouchJoystick';
+import { ValleyFarmerModal } from './components/ValleyFarmerModal';
+import { ValleyKitchenModal } from './components/ValleyKitchenModal';
 import { FishingCatchBanner } from './features/fishing/FishingCatchBanner';
 import type {
   FruitTreeInfo,
@@ -49,9 +63,27 @@ import {
   loadTownPlayerState,
   saveTownPlayerState,
 } from './types/townSystem';
-import { playCraftSound, playToolBreakSound } from './utils/soundEffects';
+import {
+  playBalloonWhooshSound,
+  playCookSizzleSound,
+  playCraftSound,
+  playLivestockCollectSound,
+  playToolBreakSound,
+} from './utils/soundEffects';
 import { getFishDef } from './features/fishing/fishingCatalog';
 import { getBugDef } from './features/bugs/bugCatalog';
+import {
+  COW_MILK_COOLDOWN_MS,
+  COOP_EGG_COOLDOWN_MS,
+  COOP_MAX_EGGS,
+  CROP_CATALOG,
+  CropDef,
+  FarmPlotState,
+  KitchenRecipeDef,
+  getCropById,
+  getCropBySeedId,
+  getKitchenRecipe,
+} from './features/farming/farmingCatalog';
 
 function getOrInitArrivalDate(): string {
   const key = 'daomay_arrival_date';
@@ -106,7 +138,21 @@ export default function App() {
   const [resetPoseSignal, setResetPoseSignal] = useState(0);
   const [jumpSignal, setJumpSignal] = useState(0);
   const [nearBalloon, setNearBalloon] = useState(false);
+  const [worldMap, setWorldMap] = useState<'island' | 'valley'>('island');
+  const [travelMsg, setTravelMsg] = useState<string | null>(null);
   const [valleyModalOpen, setValleyModalOpen] = useState(false);
+  const [kitchenModalOpen, setKitchenModalOpen] = useState(false);
+  const [farmerModalOpen, setFarmerModalOpen] = useState(false);
+  const [valleyProx, setValleyProx] = useState({
+    nearKitchen: false,
+    nearFarmer: false,
+    nearCow: false,
+    nearCoop: false,
+  });
+  const [nearbyFarmPlot, setNearbyFarmPlot] = useState<FarmPlotState | null>(null);
+  const [selectedSeedId, setSelectedSeedId] = useState<string>('seed_strawberry');
+  const [farmActionSignal, setFarmActionSignal] = useState<FarmActionSignal | null>(null);
+  const [valleyTimeNow, setValleyTimeNow] = useState(() => Date.now());
   const [nearJacob, setNearJacob] = useState(false);
   const [jacobOpen, setJacobOpen] = useState(false);
   const [jacobWaveSignal, setJacobWaveSignal] = useState(0);
@@ -155,7 +201,7 @@ export default function App() {
   const netCooldownUntilRef = useRef(0);
   const [repairPromptToolId, setRepairPromptToolId] = useState<ToolId | null>(null);
   const [heldShowcaseCritter, setHeldShowcaseCritter] = useState<{
-    kind: 'fish' | 'bug';
+    kind: 'fish' | 'bug' | 'dish';
     id: string;
     carryMode: 'hand' | 'hug';
   } | null>(null);
@@ -176,6 +222,10 @@ export default function App() {
   const jacobLabelRef = useRef<HTMLDivElement | null>(null);
   const questBoardLabelRef = useRef<HTMLDivElement | null>(null);
   const townNpcLabelRef = useRef<HTMLDivElement | null>(null);
+  const valleyKitchenLabelRef = useRef<HTMLDivElement | null>(null);
+  const valleyFarmerLabelRef = useRef<HTMLDivElement | null>(null);
+  const valleyCowLabelRef = useRef<HTMLDivElement | null>(null);
+  const valleyCoopLabelRef = useRef<HTMLDivElement | null>(null);
   const petMenuAnchorRef = useRef<HTMLDivElement | null>(null);
   const seatButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
@@ -204,6 +254,71 @@ export default function App() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [hasHatchingEgg]);
+
+  const hasPlantedCrops = useMemo(
+    () => Object.values(townState.farmPlots).some((p) => p.stage === 'planted'),
+    [townState.farmPlots],
+  );
+  const needsLivestockTick =
+    worldMap === 'valley' ||
+    farmerModalOpen ||
+    townState.coopEggCount < COOP_MAX_EGGS ||
+    townState.cowMilkReadyAt > valleyTimeNow;
+
+  useEffect(() => {
+    if (!hasPlantedCrops && !needsLivestockTick) return;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setValleyTimeNow(now);
+      setTownState((prev) => {
+        let changed = false;
+        let nextPlots = prev.farmPlots;
+
+        for (const [plotId, plot] of Object.entries(prev.farmPlots)) {
+          if (plot.stage !== 'planted' || !plot.cropId) continue;
+          const def = getCropById(plot.cropId);
+          if (!def) continue;
+          const step = plot.watered ? def.waterSpeedMultiplier : 1;
+          const nextElapsed = plot.elapsedSec + step;
+          if (!changed) {
+            nextPlots = { ...prev.farmPlots };
+            changed = true;
+          }
+          if (nextElapsed >= def.growSeconds) {
+            nextPlots[plotId] = {
+              ...plot,
+              stage: 'ready',
+              elapsedSec: def.growSeconds,
+            };
+          } else {
+            nextPlots[plotId] = {
+              ...plot,
+              elapsedSec: nextElapsed,
+            };
+          }
+        }
+
+        let nextEggCount = prev.coopEggCount;
+        let nextEggReadyAt = prev.coopEggReadyAt;
+        if (prev.coopEggCount < COOP_MAX_EGGS && now >= prev.coopEggReadyAt) {
+          nextEggCount = Math.min(COOP_MAX_EGGS, prev.coopEggCount + 1);
+          nextEggReadyAt =
+            nextEggCount < COOP_MAX_EGGS ? now + COOP_EGG_COOLDOWN_MS : now;
+          changed = true;
+        }
+
+        if (!changed) return prev;
+        return {
+          ...prev,
+          farmPlots: nextPlots,
+          farmTickAt: now,
+          coopEggCount: nextEggCount,
+          coopEggReadyAt: nextEggReadyAt,
+        };
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [hasPlantedCrops, needsLivestockTick]);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -540,6 +655,21 @@ export default function App() {
       } else {
         showToast('Đi chậm rón rén tiếp cận chính diện bọ/ếch rồi bấm Bắt (3s)!');
       }
+    } else if (toolId === 'tool_hoe_wood') {
+      const curDur = townStateRef.current.toolStacks.tool_hoe_wood?.currentDurability ?? 0;
+      if (curDur <= 0) {
+        setRepairPromptToolId('tool_hoe_wood');
+      } else {
+        showToast('Đứng trên bãi cỏ trang trại để Cuốc từng ô hoặc Cuốc mọi ô!');
+      }
+    } else if (toolId === 'tool_watering_can') {
+      const curDur =
+        townStateRef.current.toolStacks.tool_watering_can?.currentDurability ?? 0;
+      if (curDur <= 0) {
+        setRepairPromptToolId('tool_watering_can');
+      } else {
+        showToast('Lại gần luống đất đã cuốc để Tưới nước (cây mọc nhanh hơn nhẹ)!');
+      }
     }
   };
 
@@ -710,6 +840,460 @@ export default function App() {
     [showToast],
   );
 
+  const handleTravelToMap = useCallback(
+    (dest: 'island' | 'valley') => {
+      setValleyModalOpen(false);
+      setPhoneOpen(false);
+      setBackpackOpen(false);
+      setKitchenModalOpen(false);
+      setFarmerModalOpen(false);
+      setActiveTownNpcId(null);
+      setJacobOpen(false);
+      setQuestBoardOpen(false);
+      setPetMenuOpen(false);
+      setNearBalloon(false);
+      setNearbyHarvestNode(null);
+      setNearbyFruitTree(null);
+      setCanFish(false);
+      setNearbyFarmPlot(null);
+      playBalloonWhooshSound();
+      setTravelMsg(
+        dest === 'valley'
+          ? 'Đang bay khinh khí cầu sang Thung Lũng Nông Trại...'
+          : 'Đang bay khinh khí cầu trở về Đảo Mây...',
+      );
+      window.setTimeout(() => {
+        setWorldMap(dest);
+      }, 420);
+      window.setTimeout(() => {
+        setTravelMsg(null);
+        showToast(
+          dest === 'valley'
+            ? 'Chào mừng đến Thung Lũng Nông Trại!'
+            : 'Đã trở về Đảo Mây!',
+        );
+      }, 1050);
+    },
+    [showToast],
+  );
+
+  const ownedSeedList = useMemo(
+    () => CROP_CATALOG.filter((c) => (townState.inventory[c.seedId] ?? 0) > 0),
+    [townState.inventory],
+  );
+
+  const activePlantSeed = useMemo(() => {
+    const exact = ownedSeedList.find((c) => c.seedId === selectedSeedId);
+    return exact ?? ownedSeedList[0] ?? null;
+  }, [ownedSeedList, selectedSeedId]);
+
+  const hasGrassPlot = useMemo(
+    () => Object.values(townState.farmPlots).some((p) => p.stage === 'grass'),
+    [townState.farmPlots],
+  );
+
+  const cowMilkReady = valleyTimeNow >= townState.cowMilkReadyAt;
+  const milkCooldownSec = Math.max(
+    0,
+    Math.ceil((townState.cowMilkReadyAt - valleyTimeNow) / 1000),
+  );
+  const eggCooldownSec = Math.max(
+    0,
+    Math.ceil((townState.coopEggReadyAt - valleyTimeNow) / 1000),
+  );
+
+  const triggerFarmAction = useCallback(
+    (kind: 'hoe' | 'hoe_all' | 'water' | 'plant' | 'harvest', seedId?: string) => {
+      if (kind === 'hoe' || kind === 'hoe_all') {
+        const stack = townStateRef.current.toolStacks.tool_hoe_wood;
+        if (!stack || stack.count <= 0 || stack.currentDurability <= 0) {
+          setRepairPromptToolId('tool_hoe_wood');
+          return;
+        }
+      }
+      if (kind === 'water') {
+        const stack = townStateRef.current.toolStacks.tool_watering_can;
+        if (!stack || stack.count <= 0 || stack.currentDurability <= 0) {
+          setRepairPromptToolId('tool_watering_can');
+          return;
+        }
+      }
+      setHeldShowcaseCritter(null);
+      setFarmActionSignal((prev) => ({
+        kind,
+        seedId,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+    },
+    [],
+  );
+
+  const handleFarmPlotAction = useCallback(
+    (
+      plotId: string,
+      kind: 'hoe' | 'hoe_all' | 'water' | 'plant' | 'harvest',
+      seedId?: string,
+    ) => {
+      if (kind === 'hoe') {
+        const target = townStateRef.current.farmPlots[plotId];
+        if (!target || target.stage !== 'grass') return;
+        setTownState((prev) => {
+          const cur = prev.farmPlots[plotId];
+          if (!cur || cur.stage !== 'grass') return prev;
+          return {
+            ...prev,
+            farmPlots: {
+              ...prev.farmPlots,
+              [plotId]: {
+                ...cur,
+                stage: 'tilled',
+                cropId: null,
+                watered: false,
+                elapsedSec: 0,
+              },
+            },
+          };
+        });
+        consumeActiveToolDurability('tool_hoe_wood');
+        return;
+      }
+
+      if (kind === 'hoe_all') {
+        const grassIds = Object.values(townStateRef.current.farmPlots)
+          .filter((p) => p.stage === 'grass')
+          .map((p) => p.id);
+        if (grassIds.length === 0) {
+          showToast('Tất cả 48 ô đất đều đã được cuốc sẵn rồi!');
+          return;
+        }
+        setTownState((prev) => {
+          const nextPlots = { ...prev.farmPlots };
+          for (const id of grassIds) {
+            const p = nextPlots[id];
+            if (p && p.stage === 'grass') {
+              nextPlots[id] = {
+                ...p,
+                stage: 'tilled',
+                cropId: null,
+                watered: false,
+                elapsedSec: 0,
+              };
+            }
+          }
+          return {
+            ...prev,
+            farmPlots: nextPlots,
+          };
+        });
+        consumeActiveToolDurability('tool_hoe_wood');
+        showToast(`Đã cuốc xong ${grassIds.length} ô đất!`);
+        return;
+      }
+
+      if (kind === 'water') {
+        const target = townStateRef.current.farmPlots[plotId];
+        if (!target || target.stage === 'grass' || target.watered) return;
+        setTownState((prev) => {
+          const cur = prev.farmPlots[plotId];
+          if (!cur || cur.stage === 'grass' || cur.watered) return prev;
+          return {
+            ...prev,
+            farmPlots: {
+              ...prev.farmPlots,
+              [plotId]: {
+                ...cur,
+                watered: true,
+              },
+            },
+          };
+        });
+        consumeActiveToolDurability('tool_watering_can');
+        showToast('Đã tưới nước! Thời gian mọc được giảm nhẹ.');
+        return;
+      }
+
+      if (kind === 'plant') {
+        const snap = townStateRef.current;
+        const target = snap.farmPlots[plotId];
+        if (!target || target.stage !== 'tilled') return;
+        const chosenSeedId =
+          seedId && (snap.inventory[seedId] ?? 0) > 0
+            ? seedId
+            : CROP_CATALOG.find((c) => (snap.inventory[c.seedId] ?? 0) > 0)?.seedId;
+        if (!chosenSeedId) {
+          showToast('Hết hạt giống rồi! Ghé quầy Bác Tom để mua thêm nhé.');
+          return;
+        }
+        const def = getCropBySeedId(chosenSeedId);
+        if (!def) return;
+        setTownState((prev) => {
+          const cur = prev.farmPlots[plotId];
+          const count = prev.inventory[chosenSeedId] ?? 0;
+          if (!cur || cur.stage !== 'tilled' || count <= 0) return prev;
+          return {
+            ...prev,
+            inventory: {
+              ...prev.inventory,
+              [chosenSeedId]: count - 1,
+            },
+            farmPlots: {
+              ...prev.farmPlots,
+              [plotId]: {
+                ...cur,
+                stage: 'planted',
+                cropId: def.id,
+                elapsedSec: 0,
+              },
+            },
+          };
+        });
+        showToast(`Đã gieo ${def.seedName}!`);
+        return;
+      }
+
+      if (kind === 'harvest') {
+        const target = townStateRef.current.farmPlots[plotId];
+        if (!target || target.stage !== 'ready' || !target.cropId) return;
+        const def = getCropById(target.cropId);
+        if (!def) return;
+        setTownState((prev) => {
+          const cur = prev.farmPlots[plotId];
+          if (!cur || cur.stage !== 'ready' || !cur.cropId) return prev;
+          return {
+            ...prev,
+            inventory: {
+              ...prev.inventory,
+              [def.harvestItemId]:
+                (prev.inventory[def.harvestItemId] ?? 0) + def.harvestQty,
+            },
+            farmPlots: {
+              ...prev.farmPlots,
+              [plotId]: {
+                ...cur,
+                stage: 'tilled',
+                cropId: null,
+                watered: false,
+                elapsedSec: 0,
+              },
+            },
+          };
+        });
+        showToast(`+${def.harvestQty} ${def.harvestName}!`);
+      }
+    },
+    [consumeActiveToolDurability, showToast],
+  );
+
+  const handleCookRecipe = useCallback(
+    (recipe: KitchenRecipeDef) => {
+      const snap = townStateRef.current;
+      const canCook = recipe.ingredients.every(
+        (ing) => (snap.inventory[ing.itemId] ?? 0) >= ing.qty,
+      );
+      if (!canCook) {
+        showToast('Chưa đủ nguyên liệu để nấu món này!');
+        return;
+      }
+      setTownState((prev) => {
+        const ok = recipe.ingredients.every(
+          (ing) => (prev.inventory[ing.itemId] ?? 0) >= ing.qty,
+        );
+        if (!ok) return prev;
+        const nextInv = { ...prev.inventory };
+        for (const ing of recipe.ingredients) {
+          nextInv[ing.itemId] = Math.max(0, (nextInv[ing.itemId] ?? 0) - ing.qty);
+        }
+        return {
+          ...prev,
+          inventory: nextInv,
+          dishInventory: {
+            ...prev.dishInventory,
+            [recipe.id]: (prev.dishInventory[recipe.id] ?? 0) + 1,
+          },
+        };
+      });
+      playCookSizzleSound();
+      showToast(`Nấu thành công ${recipe.name}! (Thành phẩm 3D)`);
+    },
+    [showToast],
+  );
+
+  const handleHoldDish = useCallback(
+    (dishId: string) => {
+      const recipe = getKitchenRecipe(dishId);
+      setKitchenModalOpen(false);
+      setBackpackOpen(false);
+      setPhoneOpen(false);
+      setHeldShowcaseCritter({ kind: 'dish', id: dishId, carryMode: 'hand' });
+      showToast(
+        `Đang cầm ${recipe?.name ?? getItemDisplayName(dishId)} trên tay!`,
+      );
+    },
+    [showToast],
+  );
+
+  const handleEatDish = useCallback(
+    (dishId: string) => {
+      const count = townStateRef.current.dishInventory[dishId] ?? 0;
+      if (count <= 0) return;
+      const recipe = getKitchenRecipe(dishId);
+      const eGain = recipe?.energyGain ?? 18;
+      const hGain = recipe?.happinessGain ?? 18;
+      setTownState((prev) => {
+        const cur = prev.dishInventory[dishId] ?? 0;
+        if (cur <= 0) return prev;
+        return {
+          ...prev,
+          dishInventory: {
+            ...prev.dishInventory,
+            [dishId]: cur - 1,
+          },
+        };
+      });
+      if (
+        heldShowcaseCritter?.kind === 'dish' &&
+        heldShowcaseCritter.id === dishId &&
+        count <= 1
+      ) {
+        setHeldShowcaseCritter(null);
+      }
+      setEnergy((e) => Math.min(100, e + eGain));
+      setHappiness((h) => Math.min(100, h + hGain));
+      playCraftSound();
+      showToast(
+        `Thưởng thức ${recipe?.name ?? getItemDisplayName(dishId)} (+${eGain} SK, +${hGain} Vui)!`,
+      );
+    },
+    [heldShowcaseCritter, showToast],
+  );
+
+  const handleBuySeedPack = useCallback(
+    (crop: CropDef) => {
+      if (townStateRef.current.xuMay < 1) {
+        showToast('Không đủ Xu Mây!');
+        return;
+      }
+      setTownState((prev) => {
+        if (prev.xuMay < 1) return prev;
+        return {
+          ...prev,
+          xuMay: prev.xuMay - 1,
+          inventory: {
+            ...prev.inventory,
+            [crop.seedId]: (prev.inventory[crop.seedId] ?? 0) + 3,
+          },
+        };
+      });
+      setSelectedSeedId(crop.seedId);
+      playCraftSound();
+      showToast(`+3 ${crop.seedName} (-1 Xu Mây)!`);
+    },
+    [showToast],
+  );
+
+  const handleCollectMilk = useCallback(() => {
+    const now = Date.now();
+    if (now < townStateRef.current.cowMilkReadyAt) {
+      setFarmerModalOpen(true);
+      return;
+    }
+    setTownState((prev) => ({
+      ...prev,
+      inventory: {
+        ...prev.inventory,
+        ing_milk: (prev.inventory.ing_milk ?? 0) + 1,
+      },
+      cowMilkReadyAt: now + COW_MILK_COOLDOWN_MS,
+    }));
+    setValleyTimeNow(now);
+    playLivestockCollectSound();
+    showToast('+1 Sữa Tươi Đảo Mây!');
+  }, [showToast]);
+
+  const handleFeedCowCrop = useCallback(
+    (cropItemId: string) => {
+      if ((townStateRef.current.inventory[cropItemId] ?? 0) <= 0) return;
+      setTownState((prev) => {
+        const cur = prev.inventory[cropItemId] ?? 0;
+        if (cur <= 0) return prev;
+        return {
+          ...prev,
+          inventory: {
+            ...prev.inventory,
+            [cropItemId]: cur - 1,
+            ing_milk: (prev.inventory.ing_milk ?? 0) + 1,
+          },
+        };
+      });
+      playLivestockCollectSound();
+      showToast('Bò sữa thích mê! +1 Sữa Tươi Đảo Mây!');
+    },
+    [showToast],
+  );
+
+  const handleCollectEggs = useCallback(() => {
+    const eggs = townStateRef.current.coopEggCount;
+    if (eggs <= 0) {
+      setFarmerModalOpen(true);
+      return;
+    }
+    const now = Date.now();
+    setTownState((prev) => {
+      if (prev.coopEggCount <= 0) return prev;
+      return {
+        ...prev,
+        inventory: {
+          ...prev.inventory,
+          ing_egg: (prev.inventory.ing_egg ?? 0) + prev.coopEggCount,
+        },
+        coopEggCount: 0,
+        coopEggReadyAt: now + COOP_EGG_COOLDOWN_MS,
+      };
+    });
+    setValleyTimeNow(now);
+    playLivestockCollectSound();
+    showToast(`+${eggs} Trứng Gà Tươi!`);
+  }, [showToast]);
+
+  const handleSellFarmGoods = useCallback(
+    (kind: 'crop' | 'dish', itemId: string) => {
+      if (kind === 'crop') {
+        if ((townStateRef.current.inventory[itemId] ?? 0) < 3) return;
+        setTownState((prev) => {
+          const cur = prev.inventory[itemId] ?? 0;
+          if (cur < 3) return prev;
+          return {
+            ...prev,
+            xuMay: prev.xuMay + 1,
+            inventory: {
+              ...prev.inventory,
+              [itemId]: cur - 3,
+            },
+          };
+        });
+        playCraftSound();
+        showToast(`Đã bán 3 ${getItemDisplayName(itemId)} (+1 Xu Mây)!`);
+      } else {
+        if ((townStateRef.current.dishInventory[itemId] ?? 0) <= 0) return;
+        setTownState((prev) => {
+          const cur = prev.dishInventory[itemId] ?? 0;
+          if (cur <= 0) return prev;
+          return {
+            ...prev,
+            xuMay: prev.xuMay + 1,
+            dishInventory: {
+              ...prev.dishInventory,
+              [itemId]: cur - 1,
+            },
+          };
+        });
+        playCraftSound();
+        showToast(`Đã bán 1 ${getItemDisplayName(itemId)} (+1 Xu Mây)!`);
+      }
+    },
+    [showToast],
+  );
+
   const equippedToolId = townState.equippedToolId;
   const equippedStack = equippedToolId ? townState.toolStacks[equippedToolId] : undefined;
   const equippedDef =
@@ -719,8 +1303,9 @@ export default function App() {
 
   return (
     <main className="relative h-full w-full overflow-hidden bg-[#CBEBFB]">
-      {/* Full-Viewport 3D Sky Island Stage */}
+      {/* Full-Viewport 3D Sky Island / Valley Farm Stage */}
       <CharacterViewport
+        worldMap={worldMap}
         species={species}
         outfit={currentOutfit}
         action={action}
@@ -808,6 +1393,29 @@ export default function App() {
         onBugCaught={handleBugCaught}
         onBugAlert={showToast}
         heldShowcaseCritter={heldShowcaseCritter}
+        farmPlots={townState.farmPlots}
+        farmActionSignal={farmActionSignal}
+        cowMilkReady={cowMilkReady}
+        coopEggCount={townState.coopEggCount}
+        onNearbyFarmPlotChange={setNearbyFarmPlot}
+        onFarmPlotAction={handleFarmPlotAction}
+        valleyKitchenLabelRef={valleyKitchenLabelRef}
+        valleyFarmerLabelRef={valleyFarmerLabelRef}
+        valleyCowLabelRef={valleyCowLabelRef}
+        valleyCoopLabelRef={valleyCoopLabelRef}
+        onValleyProximityChange={setValleyProx}
+        onInteractKitchen={() => {
+          setPetMenuOpen(false);
+          setFarmerModalOpen(false);
+          setKitchenModalOpen(true);
+        }}
+        onInteractFarmer={() => {
+          setPetMenuOpen(false);
+          setKitchenModalOpen(false);
+          setFarmerModalOpen(true);
+        }}
+        onInteractCow={handleCollectMilk}
+        onInteractCoop={handleCollectEggs}
       />
 
       {/* Radial 3-Button Fan Menu above Pet (strictly circular icons only, zero text) */}
@@ -904,7 +1512,7 @@ export default function App() {
         </div>
       </div>
 
-      {/* Floating 3D-projected Hot Air Balloon Action ("Sang Thung lũng") */}
+      {/* Floating 3D-projected Hot Air Balloon Action ("Sang Thung lũng" / "Về Đảo Mây") */}
       <div
         ref={balloonLabelRef}
         style={{
@@ -925,10 +1533,133 @@ export default function App() {
         >
           <Navigation className="h-3.5 w-3.5 text-[#D95B2B]" />
           <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
-            Sang Thung lũng
+            {worldMap === 'valley' ? 'Về Đảo Mây' : 'Sang Thung lũng'}
           </span>
         </button>
       </div>
+
+      {/* Floating 3D-projected Valley Landmarks (Kitchen, Farmer Tom, Dairy Cows, Chicken Coop) */}
+      {worldMap === 'valley' && (
+        <>
+          <div
+            ref={valleyKitchenLabelRef}
+            style={{
+              opacity:
+                valleyProx.nearKitchen && !phoneOpen && !kitchenModalOpen && !farmerModalOpen
+                  ? 1
+                  : 0,
+              pointerEvents:
+                valleyProx.nearKitchen && !phoneOpen && !kitchenModalOpen && !farmerModalOpen
+                  ? 'auto'
+                  : 'none',
+            }}
+            className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+          >
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                setKitchenModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 rounded-xl border-2 border-[#C25E3A] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
+            >
+              <UtensilsCrossed className="h-3.5 w-3.5 text-[#C25E3A]" />
+              <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
+                Nhà Bếp Thung Lũng
+              </span>
+            </button>
+          </div>
+
+          <div
+            ref={valleyFarmerLabelRef}
+            style={{
+              opacity:
+                valleyProx.nearFarmer && !phoneOpen && !kitchenModalOpen && !farmerModalOpen
+                  ? 1
+                  : 0,
+              pointerEvents:
+                valleyProx.nearFarmer && !phoneOpen && !kitchenModalOpen && !farmerModalOpen
+                  ? 'auto'
+                  : 'none',
+            }}
+            className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+          >
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                setFarmerModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 rounded-xl border-2 border-[#4E9653] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
+            >
+              <Store className="h-3.5 w-3.5 text-[#4E9653]" />
+              <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
+                Bác Tom • Hạt Giống
+              </span>
+            </button>
+          </div>
+
+          <div
+            ref={valleyCowLabelRef}
+            style={{
+              opacity:
+                valleyProx.nearCow && !phoneOpen && !kitchenModalOpen && !farmerModalOpen
+                  ? 1
+                  : 0,
+              pointerEvents:
+                valleyProx.nearCow && !phoneOpen && !kitchenModalOpen && !farmerModalOpen
+                  ? 'auto'
+                  : 'none',
+            }}
+            className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+          >
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                handleCollectMilk();
+              }}
+              className="flex items-center gap-1.5 rounded-xl border-2 border-[#2B82A6] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
+            >
+              <Milk className="h-3.5 w-3.5 text-[#2B82A6]" />
+              <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
+                {cowMilkReady ? 'Vắt sữa bò' : `Sữa bò (${milkCooldownSec}s)`}
+              </span>
+            </button>
+          </div>
+
+          <div
+            ref={valleyCoopLabelRef}
+            style={{
+              opacity:
+                valleyProx.nearCoop && !phoneOpen && !kitchenModalOpen && !farmerModalOpen
+                  ? 1
+                  : 0,
+              pointerEvents:
+                valleyProx.nearCoop && !phoneOpen && !kitchenModalOpen && !farmerModalOpen
+                  ? 'auto'
+                  : 'none',
+            }}
+            className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+          >
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                handleCollectEggs();
+              }}
+              className="flex items-center gap-1.5 rounded-xl border-2 border-[#D97706] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
+            >
+              <Egg className="h-3.5 w-3.5 text-[#D97706]" />
+              <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
+                {townState.coopEggCount > 0
+                  ? `Nhặt trứng (x${townState.coopEggCount})`
+                  : `Chuồng gà (${eggCooldownSec}s)`}
+              </span>
+            </button>
+          </div>
+        </>
+      )}
 
       {/* Floating 3D-projected Jacob Bear Name Label (visible only when close) */}
       <div
@@ -1088,7 +1819,11 @@ export default function App() {
             bugRecords={townState.bugRecords}
             fishBasketCounts={fishBasketCounts}
             bugBasketCounts={bugBasketCounts}
-            heldShowcaseCritter={heldShowcaseCritter}
+            heldShowcaseCritter={
+              heldShowcaseCritter && heldShowcaseCritter.kind !== 'dish'
+                ? { kind: heldShowcaseCritter.kind, id: heldShowcaseCritter.id }
+                : null
+            }
             onSelectHoldCritter={handleSelectHoldCritter}
             requestedScreen={requestedPhoneScreen}
           />
@@ -1294,47 +2029,64 @@ export default function App() {
           );
         })()}
 
-      {/* Floating Held-Critter Showcase Bar (when inspecting any creature from Sổ sinh vật) */}
+      {/* Floating Held-Item Showcase Bar (fish, bug, or cooked 3D dish) */}
       {heldShowcaseCritter &&
         !phoneOpen &&
         !backpackOpen &&
+        !kitchenModalOpen &&
+        !farmerModalOpen &&
         !activeTownNpcId &&
         !caughtFish &&
         !caughtBug &&
         !repairPromptToolId &&
         (() => {
-          const heldName =
-            heldShowcaseCritter.kind === 'fish'
+          const isDish = heldShowcaseCritter.kind === 'dish';
+          const heldName = isDish
+            ? getKitchenRecipe(heldShowcaseCritter.id)?.name ??
+              getItemDisplayName(heldShowcaseCritter.id)
+            : heldShowcaseCritter.kind === 'fish'
               ? getFishDef(heldShowcaseCritter.id).name
               : getBugDef(heldShowcaseCritter.id).name;
           return (
             <div className="fixed bottom-24 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-2xl border-2 border-[#7CC79D] bg-[#FFFDF7]/95 px-3 py-1.5 shadow-lg sm:bottom-6">
               <span className="flex items-center gap-1.5 whitespace-nowrap text-xs font-extrabold text-[#2D2620]">
-                {heldShowcaseCritter.kind === 'fish' ? (
+                {isDish ? (
+                  <UtensilsCrossed className="h-3.5 w-3.5 text-[#C25E3A]" />
+                ) : heldShowcaseCritter.kind === 'fish' ? (
                   <Fish className="h-3.5 w-3.5 text-[#2B82A6]" />
                 ) : (
                   <Bug className="h-3.5 w-3.5 text-[#2B7A57]" />
                 )}
                 <span>Đang cầm: {heldName}</span>
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setRequestedPhoneScreen((prev) => ({
-                    screen: 'encyclopedia',
-                    seq: (prev?.seq ?? 0) + 1,
-                  }));
-                  setPhoneOpen(true);
-                }}
-                className="whitespace-nowrap rounded-lg bg-[#E9F6EF] px-2 py-1 text-[11px] font-extrabold text-[#2B6E4A] hover:bg-[#D5EEDF] active:scale-95"
-              >
-                Đổi con khác
-              </button>
+              {isDish ? (
+                <button
+                  type="button"
+                  onClick={() => handleEatDish(heldShowcaseCritter.id)}
+                  className="whitespace-nowrap rounded-lg bg-[#D97706] px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-[#B45309] active:scale-95"
+                >
+                  Ăn ngay
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRequestedPhoneScreen((prev) => ({
+                      screen: 'encyclopedia',
+                      seq: (prev?.seq ?? 0) + 1,
+                    }));
+                    setPhoneOpen(true);
+                  }}
+                  className="whitespace-nowrap rounded-lg bg-[#E9F6EF] px-2 py-1 text-[11px] font-extrabold text-[#2B6E4A] hover:bg-[#D5EEDF] active:scale-95"
+                >
+                  Đổi con khác
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
                   setHeldShowcaseCritter(null);
-                  showToast('Đã cất sinh vật xuống.');
+                  showToast(isDish ? 'Đã cất món ăn vào túi.' : 'Đã cất sinh vật xuống.');
                 }}
                 className="whitespace-nowrap rounded-lg bg-[#F5EDE0] px-2 py-1 text-[11px] font-extrabold text-[#5A4E43] hover:bg-[#EAE0CE] active:scale-95"
               >
@@ -1530,18 +2282,44 @@ export default function App() {
         townState={townState}
         onEquipTool={handleEquipTool}
         onRepairTool={handleRepairTool}
+        onHoldDish={handleHoldDish}
+        onEatDish={handleEatDish}
       />
 
-      {/* Hot Air Balloon Destination Modal (Thung lũng - Coming soon) */}
+      {/* Valley Kitchen & Farmer Tom Modals */}
+      <ValleyKitchenModal
+        open={kitchenModalOpen && !phoneOpen}
+        onClose={() => setKitchenModalOpen(false)}
+        townState={townState}
+        onCookRecipe={handleCookRecipe}
+        onHoldDish={handleHoldDish}
+        onEatDish={handleEatDish}
+      />
+
+      <ValleyFarmerModal
+        open={farmerModalOpen && !phoneOpen}
+        onClose={() => setFarmerModalOpen(false)}
+        townState={townState}
+        cowMilkReady={cowMilkReady}
+        milkCooldownSec={milkCooldownSec}
+        eggCooldownSec={eggCooldownSec}
+        onBuySeedPack={handleBuySeedPack}
+        onFeedCowCrop={handleFeedCowCrop}
+        onCollectMilk={handleCollectMilk}
+        onCollectEggs={handleCollectEggs}
+        onSellFarmGoods={handleSellFarmGoods}
+      />
+
+      {/* Hot Air Balloon Destination Modal (Đảo Mây <-> Thung Lũng Nông Trại) */}
       {valleyModalOpen && !phoneOpen && (
         <div
           className="fixed inset-0 z-30 flex items-center justify-center bg-black/35 p-4"
           onPointerDown={() => setValleyModalOpen(false)}
         >
           <section
-            aria-label="Thung lũng"
+            aria-label="Chuyến bay khinh khí cầu"
             onPointerDown={(e) => e.stopPropagation()}
-            className="w-full max-w-[310px] rounded-2xl border-2 border-[#E07A42] bg-[#FFFDF7] p-4 shadow-xl"
+            className="w-full max-w-[330px] rounded-2xl border-2 border-[#E07A42] bg-[#FFFDF7] p-4 shadow-xl"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -1549,7 +2327,7 @@ export default function App() {
                   <Navigation className="h-4 w-4" />
                 </span>
                 <h2 className="font-display text-base font-extrabold text-[#2D2620]">
-                  Thung lũng
+                  {worldMap === 'valley' ? 'Bay về Đảo Mây' : 'Thung Lũng Nông Trại'}
                 </h2>
               </div>
               <button
@@ -1563,24 +2341,72 @@ export default function App() {
             </div>
 
             <div className="mt-3 rounded-xl bg-[#FAF2E6] px-3 py-3 text-center">
-              <span className="inline-block rounded-md bg-[#E07A42] px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider text-white">
-                Coming soon
-              </span>
-              <p className="mt-2 text-xs font-semibold text-[#5C4B3B]">
-                Chuyến bay khinh khí cầu sang Thung lũng đang được hoàn thiện!
+              <p className="text-xs font-semibold leading-relaxed text-[#5C4B3B]">
+                {worldMap === 'valley'
+                  ? 'Khinh khí cầu đã sẵn sàng cất cánh đưa bạn trở về thị trấn Đảo Mây!'
+                  : 'Lên khinh khí cầu sang Thung Lũng Nông Trại ấm cúng — trồng trọt 48 ô đất, nuôi bò sữa & gà, và nấu món 3D tại nhà bếp!'}
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setValleyModalOpen(false)}
-              className="mt-3 w-full rounded-xl bg-[#E07A42] py-2 text-xs font-extrabold text-white active:scale-95"
-            >
-              Đóng
-            </button>
+            <div className="mt-3 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  handleTravelToMap(worldMap === 'valley' ? 'island' : 'valley')
+                }
+                className="flex-1 rounded-xl bg-[#E07A42] py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#C9642E] active:scale-95"
+              >
+                {worldMap === 'valley'
+                  ? 'Bay về Đảo Mây'
+                  : 'Bay sang Thung Lũng'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setValleyModalOpen(false)}
+                className="rounded-xl border border-[#DFD2BD] bg-[#FAF4E8] px-3 py-2.5 text-xs font-bold text-[#5A4E43] active:scale-95"
+              >
+                Ở lại
+              </button>
+            </div>
           </section>
         </div>
       )}
+
+      {/* Valley Targeted Farm Plot Status Pill */}
+      {worldMap === 'valley' &&
+        nearbyFarmPlot &&
+        !phoneOpen &&
+        !backpackOpen &&
+        !kitchenModalOpen &&
+        !farmerModalOpen &&
+        !heldShowcaseCritter &&
+        (() => {
+          const def = nearbyFarmPlot.cropId
+            ? getCropById(nearbyFarmPlot.cropId)
+            : null;
+          let statusText = 'Ô cỏ trống — Cầm Cuốc đất để cuốc';
+          if (nearbyFarmPlot.stage === 'tilled') {
+            statusText = nearbyFarmPlot.watered
+              ? 'Đất đã cuốc & tưới — Sẵn sàng gieo hạt'
+              : 'Đất đã cuốc — Gieo hạt hoặc tưới nước';
+          } else if (nearbyFarmPlot.stage === 'planted' && def) {
+            const mult = nearbyFarmPlot.watered ? def.waterSpeedMultiplier : 1;
+            const remSec = Math.max(
+              1,
+              Math.ceil((def.growSeconds - nearbyFarmPlot.elapsedSec) / mult),
+            );
+            statusText = `${def.harvestName} (${remSec}s)${
+              nearbyFarmPlot.watered ? ' • Đã tưới (-26%)' : ''
+            }`;
+          } else if (nearbyFarmPlot.stage === 'ready' && def) {
+            statusText = `${def.harvestName} chín rồi! Bấm Thu hoạch`;
+          }
+          return (
+            <div className="pointer-events-none fixed bottom-24 left-1/2 z-10 -translate-x-1/2 rounded-full border-2 border-[#A8D5BA] bg-[#FFFDF7]/95 px-3 py-1 text-[11px] font-extrabold text-[#2B5D3F] shadow-md sm:bottom-6">
+              {statusText}
+            </div>
+          );
+        })()}
 
       {/* Close-up Caught Fish / Bug Banner */}
       <FishingCatchBanner
@@ -1592,8 +2418,149 @@ export default function App() {
 
       {/* Mobile / Touch Action + Jump Buttons (bottom-right corner) */}
       {!caughtFish && !caughtBug && fishingPhase !== 'caught' && (
-        <div className="fixed bottom-5 right-4 z-10 flex flex-col items-center gap-2.5 sm:right-6">
-          {equippedDef?.id === 'tool_rod_wood' &&
+        <div className="fixed bottom-5 right-4 z-10 flex flex-col items-end gap-2.5 sm:right-6">
+          {/* Valley Seed Switcher Pill when standing on a tilled plot */}
+          {worldMap === 'valley' &&
+            nearbyFarmPlot?.stage === 'tilled' &&
+            activePlantSeed &&
+            !phoneOpen &&
+            !backpackOpen &&
+            !kitchenModalOpen &&
+            !farmerModalOpen && (
+              <div className="flex items-center gap-2">
+                {ownedSeedList.length > 1 && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      const idx = ownedSeedList.findIndex(
+                        (c) => c.seedId === activePlantSeed.seedId,
+                      );
+                      const next = ownedSeedList[(idx + 1) % ownedSeedList.length];
+                      setSelectedSeedId(next.seedId);
+                    }}
+                    className="flex items-center gap-1.5 rounded-2xl border-2 border-[#7CC79D] bg-[#FFFDF7]/95 px-2.5 py-1.5 text-[10.5px] font-extrabold text-[#2B6E4A] shadow-md active:scale-95"
+                  >
+                    <Wheat className="h-3.5 w-3.5 text-[#4E9653]" />
+                    <span>
+                      {activePlantSeed.seedName} (x
+                      {townState.inventory[activePlantSeed.seedId] ?? 0})
+                    </span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    triggerFarmAction('plant', activePlantSeed.seedId);
+                  }}
+                  aria-label="Gieo hạt"
+                  className="flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 border-[#4E9653] bg-[#EFFAF0] text-[#286B2D] shadow-md active:scale-95 active:bg-[#4E9653] active:text-white"
+                >
+                  <Sprout className="h-5 w-5" />
+                  <span className="mt-0.5 text-[9.5px] font-extrabold leading-none">
+                    Gieo hạt
+                  </span>
+                </button>
+              </div>
+            )}
+
+          {/* Valley Harvest Ready Crop Button */}
+          {worldMap === 'valley' &&
+            nearbyFarmPlot?.stage === 'ready' &&
+            !phoneOpen &&
+            !backpackOpen &&
+            !kitchenModalOpen &&
+            !farmerModalOpen && (
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  triggerFarmAction('harvest');
+                }}
+                aria-label="Thu hoạch"
+                className="flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 border-[#D97706] bg-[#FEF3C7] text-[#92400E] shadow-md animate-pulse active:scale-95"
+              >
+                <Wheat className="h-5 w-5" />
+                <span className="mt-0.5 text-[9px] font-extrabold leading-none">
+                  Thu hoạch
+                </span>
+              </button>
+            )}
+
+          {/* Valley Hoe Single Tile + Hoe ALL Tiles ("Cuốc mọi ô") */}
+          {worldMap === 'valley' &&
+            equippedDef?.id === 'tool_hoe_wood' &&
+            !phoneOpen &&
+            !backpackOpen &&
+            !kitchenModalOpen &&
+            !farmerModalOpen && (
+              <div className="flex items-center gap-2">
+                {hasGrassPlot && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      triggerFarmAction('hoe_all');
+                    }}
+                    aria-label="Cuốc mọi ô"
+                    className="flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 border-[#B45309] bg-[#FFF4E5] px-1 text-center text-[#92400E] shadow-md active:scale-95 active:bg-[#D97706] active:text-white"
+                  >
+                    <LayoutGrid className="h-4.5 w-4.5" />
+                    <span className="mt-0.5 text-[8.5px] font-extrabold leading-[1.05]">
+                      Cuốc
+                      <br />
+                      mọi ô
+                    </span>
+                  </button>
+                )}
+                {nearbyFarmPlot?.stage === 'grass' && (
+                  <button
+                    type="button"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      triggerFarmAction('hoe');
+                    }}
+                    aria-label="Cuốc ô"
+                    className="flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 border-[#C98548] bg-[#FFF8EB] text-[#8F4D1C] shadow-md active:scale-95 active:bg-[#D97A38] active:text-white"
+                  >
+                    <Pickaxe className="h-5 w-5" />
+                    <span className="mt-0.5 text-[9.5px] font-extrabold leading-none">
+                      Cuốc ô
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+
+          {/* Valley Watering Can Button */}
+          {worldMap === 'valley' &&
+            equippedDef?.id === 'tool_watering_can' &&
+            nearbyFarmPlot &&
+            nearbyFarmPlot.stage !== 'grass' &&
+            !nearbyFarmPlot.watered &&
+            !phoneOpen &&
+            !backpackOpen &&
+            !kitchenModalOpen &&
+            !farmerModalOpen && (
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  triggerFarmAction('water');
+                }}
+                aria-label="Tưới nước"
+                className="flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 border-[#0284C7] bg-[#E0F2FE] text-[#0369A1] shadow-md active:scale-95 active:bg-[#0284C7] active:text-white"
+              >
+                <Droplets className="h-5 w-5" />
+                <span className="mt-0.5 text-[9.5px] font-extrabold leading-none">
+                  Tưới nước
+                </span>
+              </button>
+            )}
+
+          {worldMap === 'island' &&
+            equippedDef?.id === 'tool_rod_wood' &&
             (canFish || fishingPhase !== 'idle') &&
             !phoneOpen &&
             !backpackOpen &&
@@ -1624,7 +2591,8 @@ export default function App() {
               </button>
             )}
 
-          {equippedDef?.id === 'tool_net_wood' &&
+          {worldMap === 'island' &&
+            equippedDef?.id === 'tool_net_wood' &&
             !phoneOpen &&
             !backpackOpen &&
             !activeTownNpcId &&
@@ -1650,7 +2618,8 @@ export default function App() {
               </button>
             )}
 
-          {nearbyHarvestNode &&
+          {worldMap === 'island' &&
+            nearbyHarvestNode &&
             equippedDef &&
             (equippedDef.category === 'axe' || equippedDef.category === 'pickaxe') &&
             !phoneOpen &&
@@ -1678,7 +2647,8 @@ export default function App() {
               </button>
             )}
 
-          {nearbyFruitTree &&
+          {worldMap === 'island' &&
+            nearbyFruitTree &&
             !phoneOpen &&
             !backpackOpen &&
             !activeTownNpcId &&
@@ -1731,6 +2701,18 @@ export default function App() {
             <ArrowUp className="h-5 w-5" />
             <span className="text-[10px] font-bold leading-none">Nhảy</span>
           </button>
+        </div>
+      )}
+
+      {/* Pastel Cloud Balloon Transition Curtain */}
+      {travelMsg && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#D7F2FF] p-6 text-center transition-opacity">
+          <div className="flex h-16 w-16 animate-bounce items-center justify-center rounded-3xl border-2 border-[#E07A42] bg-[#FFFDF7] text-[#E07A42] shadow-lg">
+            <Cloud className="h-8 w-8" />
+          </div>
+          <p className="mt-4 font-display text-base font-extrabold text-[#2D2620]">
+            {travelMsg}
+          </p>
         </div>
       )}
     </main>

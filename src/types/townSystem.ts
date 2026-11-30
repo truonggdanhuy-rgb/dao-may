@@ -1,6 +1,16 @@
 import { PropOption } from '../types/character';
 import { FISH_CATALOG, FishRarity } from '../features/fishing/fishingCatalog';
 import { BUG_CATALOG, BugRarity } from '../features/bugs/bugCatalog';
+import {
+  ARTISAN_RECIPES,
+  CROP_CATALOG,
+  CookingSlotState,
+  CropRecordEntry,
+  FarmPlotState,
+  KITCHEN_RECIPES,
+  VALLEY_INGREDIENT_DEFS,
+  createInitialFarmPlots,
+} from '../features/farming/farmingCatalog';
 
 export type TownBuildingId =
   | 'mayor'
@@ -279,7 +289,13 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
 // ---------------------------------------------------------------------------
 // TOOLS, DURABILITY & STACKING (Max 99 per tool stack)
 // ---------------------------------------------------------------------------
-export type ToolCategory = 'axe' | 'pickaxe' | 'fishing_rod' | 'bug_net';
+export type ToolCategory =
+  | 'axe'
+  | 'pickaxe'
+  | 'fishing_rod'
+  | 'bug_net'
+  | 'hoe'
+  | 'watering_can';
 
 export type ToolId =
   | 'tool_axe_wood'
@@ -287,7 +303,9 @@ export type ToolId =
   | 'tool_axe_stone'
   | 'tool_pick_stone'
   | 'tool_rod_wood'
-  | 'tool_net_wood';
+  | 'tool_net_wood'
+  | 'tool_hoe_wood'
+  | 'tool_watering_can';
 
 export const MAX_TOOL_STACK = 99;
 
@@ -372,6 +390,29 @@ export const TOOL_CATALOG: ToolDef[] = [
     ],
     color: '#D99B62',
   },
+  {
+    id: 'tool_hoe_wood',
+    name: 'Cuốc Xới Đất',
+    shortName: 'Cuốc đất',
+    category: 'hoe',
+    tier: 'wood',
+    maxDurability: 30,
+    recipe: [
+      { itemId: 'mat_wood', qty: 2 },
+      { itemId: 'mat_iron', qty: 1 },
+    ],
+    color: '#B87B49',
+  },
+  {
+    id: 'tool_watering_can',
+    name: 'Bình Tưới Nước',
+    shortName: 'Bình tưới',
+    category: 'watering_can',
+    tier: 'wood',
+    maxDurability: 30,
+    recipe: [{ itemId: 'mat_iron', qty: 2 }],
+    color: '#5BC0BE',
+  },
 ];
 
 export function getToolDef(toolId: ToolId): ToolDef {
@@ -379,7 +420,12 @@ export function getToolDef(toolId: ToolId): ToolDef {
 }
 
 export function isRepairableTool(toolId: ToolId): boolean {
-  return toolId === 'tool_rod_wood' || toolId === 'tool_net_wood';
+  return (
+    toolId === 'tool_rod_wood' ||
+    toolId === 'tool_net_wood' ||
+    toolId === 'tool_hoe_wood' ||
+    toolId === 'tool_watering_can'
+  );
 }
 
 export interface ToolStackEntry {
@@ -631,6 +677,7 @@ export interface TownPlayerState {
   inventory: Record<string, number>;
   ownedBlueprints: string[];
   craftedProducts: Record<string, number>;
+  dishInventory: Record<string, number>;
   ownedTools: string[];
   toolStacks: Partial<Record<ToolId, ToolStackEntry>>;
   equippedToolId: ToolId | null;
@@ -639,6 +686,18 @@ export interface TownPlayerState {
   activePetId: string | null;
   starterMouseGranted?: boolean;
   starterFishingBugToolsGranted?: boolean;
+  valleyStarterSeedsGranted?: boolean;
+  valleyStage2SeedsGranted?: boolean;
+  farmPlots: Record<string, FarmPlotState>;
+  farmTickAt: number;
+  cowMilkReadyAt: number;
+  coopEggReadyAt: number;
+  coopEggCount: number;
+  sheepWoolReadyAt: number;
+  hiveHoneyReadyAt: number;
+  kitchenSlots: CookingSlotState[];
+  artisanSlots: CookingSlotState[];
+  cropRecords: Record<string, CropRecordEntry>;
   fishBasket: CaughtFishEntry[];
   bugBasket: CaughtBugEntry[];
   fishRecords: Record<string, number>;
@@ -662,6 +721,12 @@ export function getItemDisplayName(itemId: string): string {
   if (g) return g.name;
   const b = BLACKSMITH_CATALOG.find((i) => i.id === itemId);
   if (b) return b.name;
+  const vf = VALLEY_INGREDIENT_DEFS.find((v) => v.id === itemId);
+  if (vf) return vf.name;
+  const art = ARTISAN_RECIPES.find((a) => a.id === itemId);
+  if (art) return art.name;
+  const dish = KITCHEN_RECIPES.find((r) => r.id === itemId);
+  if (dish) return dish.name;
   return itemId;
 }
 
@@ -671,6 +736,8 @@ export function getDefaultToolStacks(): Partial<Record<ToolId, ToolStackEntry>> 
     tool_pick_wood: { count: 1, currentDurability: 15 },
     tool_rod_wood: { count: 1, currentDurability: 20 },
     tool_net_wood: { count: 1, currentDurability: 20 },
+    tool_hoe_wood: { count: 1, currentDurability: 30 },
+    tool_watering_can: { count: 1, currentDurability: 30 },
   };
 }
 
@@ -690,17 +757,38 @@ export function getDefaultBugRecords(): Record<string, number> {
   return records;
 }
 
+export function getDefaultCropRecords(): Record<string, CropRecordEntry> {
+  const records: Record<string, CropRecordEntry> = {};
+  for (const c of CROP_CATALOG) {
+    records[c.id] = {
+      maxKg: c.minWeightKg,
+      count: 0,
+      hasGiant: false,
+      hasGold: false,
+      hasRainbow: false,
+    };
+  }
+  return records;
+}
+
 export function getDefaultTownPlayerState(): TownPlayerState {
+  const now = Date.now();
   return {
     xuMay: 100,
     townName: 'Thị Trấn Đảo Mây',
     lastDailyGiftDate: null,
     inventory: {
       mat_wood: 2,
-      ing_flour: 1,
+      ing_flour: 2,
+      seed_strawberry: 3,
+      seed_carrot: 3,
+      seed_tomato: 2,
+      seed_tulip_red: 2,
+      seed_tulip_white: 2,
     },
     ownedBlueprints: [],
     craftedProducts: {},
+    dishInventory: {},
     ownedTools: [],
     toolStacks: getDefaultToolStacks(),
     equippedToolId: null,
@@ -709,6 +797,18 @@ export function getDefaultTownPlayerState(): TownPlayerState {
     activePetId: 'pet_mouse',
     starterMouseGranted: true,
     starterFishingBugToolsGranted: true,
+    valleyStarterSeedsGranted: true,
+    valleyStage2SeedsGranted: true,
+    farmPlots: createInitialFarmPlots(),
+    farmTickAt: now,
+    cowMilkReadyAt: now,
+    coopEggReadyAt: now,
+    coopEggCount: 2,
+    sheepWoolReadyAt: now,
+    hiveHoneyReadyAt: now,
+    kitchenSlots: [],
+    artisanSlots: [],
+    cropRecords: getDefaultCropRecords(),
     fishBasket: [],
     bugBasket: [],
     fishRecords: getDefaultFishRecords(),
@@ -727,7 +827,7 @@ export function loadTownPlayerState(): TownPlayerState {
     if (!raw) return def;
     const parsed = JSON.parse(raw) as Partial<TownPlayerState>;
 
-    // Migrate pre-existing saves so they receive starter wood axe, pickaxe, fishing rod & bug net once
+    // Migrate pre-existing saves so they receive starter wood axe, pickaxe, rod, net, hoe & watering can
     const hasToolStacksField =
       parsed.toolStacks !== undefined && typeof parsed.toolStacks === 'object';
     const migratedToolStacks: Partial<Record<ToolId, ToolStackEntry>> =
@@ -738,6 +838,12 @@ export function loadTownPlayerState(): TownPlayerState {
     }
     if (!migratedToolStacks.tool_net_wood || migratedToolStacks.tool_net_wood.count <= 0) {
       migratedToolStacks.tool_net_wood = { count: 1, currentDurability: 20 };
+    }
+    if (!migratedToolStacks.tool_hoe_wood || migratedToolStacks.tool_hoe_wood.count <= 0) {
+      migratedToolStacks.tool_hoe_wood = { count: 1, currentDurability: 30 };
+    }
+    if (!migratedToolStacks.tool_watering_can || migratedToolStacks.tool_watering_can.count <= 0) {
+      migratedToolStacks.tool_watering_can = { count: 1, currentDurability: 30 };
     }
 
     const validPetIds = new Set(PET_CATALOG.map((p) => p.id));
@@ -788,11 +894,41 @@ export function loadTownPlayerState(): TownPlayerState {
       }
     }
 
+    const mergedInventory: Record<string, number> = {
+      ...def.inventory,
+      ...(parsed.inventory ?? {}),
+    };
+    if (!parsed.valleyStarterSeedsGranted) {
+      mergedInventory.seed_strawberry = Math.max(3, mergedInventory.seed_strawberry ?? 0);
+      mergedInventory.seed_carrot = Math.max(3, mergedInventory.seed_carrot ?? 0);
+      mergedInventory.seed_tomato = Math.max(2, mergedInventory.seed_tomato ?? 0);
+    }
+    if (!parsed.valleyStage2SeedsGranted) {
+      mergedInventory.seed_tulip_red = Math.max(2, mergedInventory.seed_tulip_red ?? 0);
+      mergedInventory.seed_tulip_white = Math.max(2, mergedInventory.seed_tulip_white ?? 0);
+    }
+
+    const basePlots = createInitialFarmPlots();
+    const mergedFarmPlots: Record<string, FarmPlotState> = { ...basePlots };
+    if (parsed.farmPlots && typeof parsed.farmPlots === 'object') {
+      for (const [k, v] of Object.entries(parsed.farmPlots)) {
+        if (mergedFarmPlots[k] && v) {
+          mergedFarmPlots[k] = { ...mergedFarmPlots[k], ...v };
+        }
+      }
+    }
+
+    const mergedCropRecords: Record<string, CropRecordEntry> = {
+      ...getDefaultCropRecords(),
+      ...(parsed.cropRecords ?? {}),
+    };
+
     return {
       ...def,
       ...parsed,
-      inventory: { ...def.inventory, ...(parsed.inventory ?? {}) },
+      inventory: mergedInventory,
       craftedProducts: { ...(parsed.craftedProducts ?? {}) },
+      dishInventory: { ...(parsed.dishInventory ?? {}) },
       hatchedCreatures: { ...(parsed.hatchedCreatures ?? {}) },
       ownedBlueprints: Array.isArray(parsed.ownedBlueprints) ? parsed.ownedBlueprints : [],
       ownedTools: Array.isArray(parsed.ownedTools) ? parsed.ownedTools : [],
@@ -803,6 +939,22 @@ export function loadTownPlayerState(): TownPlayerState {
       activePetId,
       starterMouseGranted: true,
       starterFishingBugToolsGranted: true,
+      valleyStarterSeedsGranted: true,
+      valleyStage2SeedsGranted: true,
+      farmPlots: mergedFarmPlots,
+      farmTickAt: typeof parsed.farmTickAt === 'number' ? parsed.farmTickAt : Date.now(),
+      cowMilkReadyAt:
+        typeof parsed.cowMilkReadyAt === 'number' ? parsed.cowMilkReadyAt : Date.now(),
+      coopEggReadyAt:
+        typeof parsed.coopEggReadyAt === 'number' ? parsed.coopEggReadyAt : Date.now(),
+      coopEggCount: typeof parsed.coopEggCount === 'number' ? parsed.coopEggCount : 2,
+      sheepWoolReadyAt:
+        typeof parsed.sheepWoolReadyAt === 'number' ? parsed.sheepWoolReadyAt : Date.now(),
+      hiveHoneyReadyAt:
+        typeof parsed.hiveHoneyReadyAt === 'number' ? parsed.hiveHoneyReadyAt : Date.now(),
+      kitchenSlots: Array.isArray(parsed.kitchenSlots) ? parsed.kitchenSlots : [],
+      artisanSlots: Array.isArray(parsed.artisanSlots) ? parsed.artisanSlots : [],
+      cropRecords: mergedCropRecords,
       fishBasket: loadedFishBasket,
       bugBasket: loadedBugBasket,
       fishRecords: mergedFishRecords,

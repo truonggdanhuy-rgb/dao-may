@@ -15,6 +15,7 @@ import {
 } from '../features/fishing/fishingAssets';
 import { CatchCarryMode } from '../features/fishing/fishingCatalog';
 import { buildBugStaticMesh } from '../features/bugs/bugAssets';
+import { buildDish3DMesh } from '../features/farming/farmingAssets';
 
 function disposeGroupChildren(group: THREE.Group) {
   while (group.children.length > 0) {
@@ -73,14 +74,14 @@ export class CritterCharacterRig {
   private activeToolGroup: THREE.Group | null = null;
   private rodRig: FishingRodRigResult | null = null;
   private equippedToolId: ToolId | null = null;
-  private swingKind: 'chop' | 'mine' | 'net-catch' | null = null;
+  private swingKind: 'chop' | 'mine' | 'net-catch' | 'hoe' | 'water' | null = null;
   private swingElapsed = 0;
   private swingDuration = 0.62;
   private fishingPose: 'none' | 'cast' | 'wait' | 'pull' | 'caught' = 'none';
   private fishingPoseElapsed = 0;
   private rodBendTarget = 0;
   private rodBendCurrent = 0;
-  private caughtKind: 'fish' | 'bug' | null = null;
+  private caughtKind: 'fish' | 'bug' | 'dish' | null = null;
   private caughtFishId: string | null = null;
   private caughtCarryMode: CatchCarryMode = 'hand';
   private caughtIsShowcase = false;
@@ -1160,6 +1161,12 @@ export class CritterCharacterRig {
       netGroup.rotation.set(-0.18, 0.06, 0.24);
       this.activeToolGroup = netGroup;
       this.handAnchorRight.add(netGroup);
+    } else if (this.equippedToolId === 'tool_watering_can') {
+      const canGroup = buildTool3DMesh('tool_watering_can');
+      canGroup.position.set(-0.02, -0.01, 0.03);
+      canGroup.rotation.set(0.08, 0.06, 0.08);
+      this.activeToolGroup = canGroup;
+      this.handAnchorRight.add(canGroup);
     } else if (this.equippedToolId) {
       const toolGroup = buildTool3DMesh(this.equippedToolId);
       toolGroup.position.set(-0.02, -0.01, 0.035);
@@ -1786,6 +1793,12 @@ export class CritterCharacterRig {
     this.swingElapsed = 0;
   }
 
+  public triggerFarmAction(kind: 'hoe' | 'water') {
+    this.swingKind = kind;
+    this.swingDuration = kind === 'hoe' ? 0.56 : 0.78;
+    this.swingElapsed = 0;
+  }
+
   public setFishingPose(
     pose: 'none' | 'cast' | 'wait' | 'pull' | 'caught',
     rodBend = 0,
@@ -1801,7 +1814,7 @@ export class CritterCharacterRig {
   }
 
   public setCaughtCritter(
-    kind: 'fish' | 'bug' | null,
+    kind: 'fish' | 'bug' | 'dish' | null,
     critterId: string | null,
     carryMode: CatchCarryMode = 'hand',
     isShowcase = false,
@@ -1822,11 +1835,17 @@ export class CritterCharacterRig {
 
     if (kind && critterId) {
       const mesh =
-        kind === 'bug'
-          ? buildBugStaticMesh(critterId)
-          : buildFish3DMesh(critterId);
+        kind === 'dish'
+          ? buildDish3DMesh(critterId)
+          : kind === 'bug'
+            ? buildBugStaticMesh(critterId)
+            : buildFish3DMesh(critterId);
 
-      if (kind === 'bug') {
+      if (kind === 'dish') {
+        mesh.rotation.set(0.18, 0.25, 0);
+        mesh.scale.multiplyScalar(1.38);
+        this.caughtFishAnchor.position.set(0, 0.30, 0.44);
+      } else if (kind === 'bug') {
         mesh.rotation.set(0.28, -Math.PI * 0.18, 0);
         mesh.scale.multiplyScalar(1.25);
         this.caughtFishAnchor.position.set(0, 0.34, 0.42);
@@ -1844,6 +1863,7 @@ export class CritterCharacterRig {
       if (this.activeToolGroup) {
         this.activeToolGroup.visible = !(
           isShowcase ||
+          kind === 'dish' ||
           (kind === 'fish' && carryMode === 'hug')
         );
       }
@@ -1971,6 +1991,7 @@ export class CritterCharacterRig {
 
     const holdingRod = this.equippedToolId === 'tool_rod_wood';
     const holdingNet = this.equippedToolId === 'tool_net_wood';
+    const holdingWaterCan = this.equippedToolId === 'tool_watering_can';
 
     if (isClimbing) {
       const climbOsc = Math.sin(climbPhase * 12);
@@ -2148,9 +2169,11 @@ export class CritterCharacterRig {
       ? Math.PI * 0.28
       : holdingNet
         ? -0.18
-        : Math.PI * 0.42;
-    let toolTargetRotY = holdingRod ? -0.14 : holdingNet ? 0.06 : 0.16;
-    let toolTargetRotZ = holdingRod ? 0.68 : holdingNet ? 0.24 : -0.1;
+        : holdingWaterCan
+          ? 0.08
+          : Math.PI * 0.42;
+    let toolTargetRotY = holdingRod ? -0.14 : holdingNet ? 0.06 : holdingWaterCan ? 0.06 : 0.16;
+    let toolTargetRotZ = holdingRod ? 0.68 : holdingNet ? 0.24 : holdingWaterCan ? 0.08 : -0.1;
 
     if (this.fishingPose !== 'none' && holdingRod && !isClimbing) {
       if (this.fishingPose === 'cast') {
@@ -2244,6 +2267,11 @@ export class CritterCharacterRig {
         armCharRightZ = 0.24;
         armCharLeftX = -1.16;
         armCharLeftZ = -0.24;
+      } else if (this.caughtKind === 'dish') {
+        armCharRightX = -1.24;
+        armCharRightZ = -0.18;
+        armCharLeftX = -1.24;
+        armCharLeftZ = 0.18;
       } else {
         armCharRightX = -1.34;
         armCharRightZ = -0.15;
@@ -2348,6 +2376,57 @@ export class CritterCharacterRig {
           torsoPitch = THREE.MathUtils.lerp(0.14, 0, t);
           toolTargetRotY = THREE.MathUtils.lerp(1.48, 0.16, t);
         }
+      } else if (this.swingKind === 'hoe') {
+        // Overhead raise -> crisp downward hoe dig into soil -> clean recovery
+        if (p < 0.32) {
+          const t = p / 0.32;
+          const ease = t * t;
+          armCharRightX = THREE.MathUtils.lerp(-0.4, -2.18, ease);
+          armCharRightZ = THREE.MathUtils.lerp(-0.36, -0.44, ease);
+          armCharLeftX = 0.25 * ease;
+          armCharLeftZ = 0.45;
+          torsoPitch = -0.12 * ease;
+          headPitch = -0.08 * ease;
+          pelvisY = 0.36 + 0.02 * ease;
+          toolTargetRotX = Math.PI * 0.34;
+        } else if (p < 0.68) {
+          const t = (p - 0.32) / 0.36;
+          const snap = 1 - Math.pow(1 - t, 3);
+          armCharRightX = THREE.MathUtils.lerp(-2.18, -0.58, snap);
+          armCharRightZ = THREE.MathUtils.lerp(-0.44, -0.32, snap);
+          armCharLeftX = 0.25 - 0.45 * snap;
+          armCharLeftZ = 0.48;
+          torsoPitch = THREE.MathUtils.lerp(-0.12, 0.34, snap);
+          headPitch = 0.08 * snap;
+          pelvisY = 0.36 - 0.045 * snap;
+          squashY = 0.93;
+          squashX = 1.05;
+          toolTargetRotX = Math.PI * 0.56;
+          isSmiling = true;
+        } else {
+          const t = (p - 0.68) / 0.32;
+          armCharRightX = THREE.MathUtils.lerp(-0.58, -0.36, t);
+          armCharRightZ = -0.38;
+          armCharLeftX = THREE.MathUtils.lerp(-0.2, 0, t);
+          armCharLeftZ = THREE.MathUtils.lerp(0.48, 0.34, t);
+          torsoPitch = THREE.MathUtils.lerp(0.34, 0, t);
+          toolTargetRotX = THREE.MathUtils.lerp(Math.PI * 0.56, Math.PI * 0.42, t);
+        }
+      } else if (this.swingKind === 'water') {
+        // Gentle forward lean + tilted watering-can sprinkle sweep!
+        const envelope = Math.sin(p * Math.PI);
+        const sprinkle = Math.sin(p * Math.PI * 3) * 0.14;
+        pelvisY = 0.36 - envelope * 0.02;
+        torsoPitch = envelope * 0.18;
+        headPitch = envelope * 0.12;
+        armCharRightX = THREE.MathUtils.lerp(-0.45, -1.04, envelope);
+        armCharRightZ = -0.28 + sprinkle;
+        armCharLeftX = -0.22 * envelope;
+        armCharLeftZ = 0.4;
+        toolTargetRotX = 0.08 + envelope * 0.58;
+        toolTargetRotY = 0.06 + sprinkle * 0.5;
+        toolTargetRotZ = 0.08;
+        isSmiling = true;
       } else {
         // Overhead downward pickaxe strike ("bổ xuống")
         if (p < 0.36) {
@@ -2405,6 +2484,13 @@ export class CritterCharacterRig {
           : 0;
       armCharRightX = -1.16 + walkBob;
       armCharRightZ = -0.22;
+    } else if (holdingWaterCan && effectiveAction !== 'jump' && !isClimbing) {
+      const walkBob =
+        effectiveAction === 'walk' || effectiveAction === 'run'
+          ? Math.sin(elapsed * 8.5) * 0.06
+          : 0;
+      armCharRightX = -0.44 + walkBob;
+      armCharRightZ = -0.34;
     } else if (holdingTool && effectiveAction === 'idle' && !isClimbing) {
       armCharRightX = -0.36;
       armCharRightZ = -0.38;

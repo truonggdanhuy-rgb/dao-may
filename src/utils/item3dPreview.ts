@@ -12,6 +12,12 @@ import {
   buildFish3DMesh,
 } from '../features/fishing/fishingAssets';
 import { buildBugStaticMesh } from '../features/bugs/bugAssets';
+import {
+  buildDish3DMesh,
+  buildFarmItem3DMesh,
+  buildHoeMesh,
+  buildWateringCanMesh,
+} from '../features/farming/farmingAssets';
 
 /**
  * Builds a clean, bold low-poly 3D Tool Group anchored at the hand grip (0,0,0),
@@ -24,6 +30,12 @@ export function buildTool3DMesh(toolId: ToolId): THREE.Group {
   }
   if (toolId === 'tool_net_wood') {
     return buildBugNetMesh('wood');
+  }
+  if (toolId === 'tool_hoe_wood') {
+    return buildHoeMesh();
+  }
+  if (toolId === 'tool_watering_can') {
+    return buildWateringCanMesh();
   }
 
   const g = new THREE.Group();
@@ -103,12 +115,19 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
     itemId === 'tool_axe_wood' ||
     itemId === 'tool_pick_wood' ||
     itemId === 'tool_axe_stone' ||
-    itemId === 'tool_pick_stone'
+    itemId === 'tool_pick_stone' ||
+    itemId === 'tool_hoe_wood'
   ) {
     const tool = buildTool3DMesh(itemId);
     tool.position.set(0, -0.22, -0.02);
     tool.rotation.set(0.28, -0.55, -0.25);
     return tool;
+  }
+
+  if (itemId === 'tool_watering_can') {
+    const can = buildWateringCanMesh();
+    can.rotation.set(0.15, -0.58, 0.05);
+    return can;
   }
 
   if (itemId === 'tool_rod_wood') {
@@ -133,6 +152,17 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
     const bug = buildBugStaticMesh(itemId);
     bug.rotation.set(0.28, -Math.PI * 0.28, 0.05);
     return bug;
+  }
+
+  if (itemId.startsWith('dish_')) {
+    const dish = buildDish3DMesh(itemId);
+    dish.rotation.set(0.22, 0.45, 0);
+    return dish;
+  }
+
+  const farmMesh = buildFarmItem3DMesh(itemId);
+  if (farmMesh) {
+    return farmMesh;
   }
 
   const g = new THREE.Group();
