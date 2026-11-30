@@ -6,6 +6,7 @@ import {
   Egg,
   Feather,
   Fish,
+  Flower2,
   Gift,
   Hammer,
   Heart,
@@ -16,6 +17,7 @@ import {
   Utensils,
   X,
 } from 'lucide-react';
+import { FLOWER_ITEM_IDS } from '../features/farming/farmingCatalog';
 import {
   BOTTOM_COLOR_SWATCHES,
   BOTTOM_OPTIONS,
@@ -80,7 +82,7 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
     successMsg: string,
   ): boolean => {
     if (townState.xuMay < cost) {
-      setFeedback('Bạn chưa đủ Xu Mây rồi! Ghé Tòa Thị Chính nhận quà hoặc bán nông sản ở Tiệm Tạp Hóa nhé.');
+      setFeedback('Bạn chưa đủ Xu Mây rồi! Ghé Tòa Thị Chính nhận quà hoặc bán cá, bọ, đồ thu hái nhé.');
       return false;
     }
     onUpdateTownState((prev) => {
@@ -97,7 +99,12 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
   const claimedDaily = townState.lastDailyGiftDate === todayKey;
 
   const inventoryEntries = Object.entries(townState.inventory).filter(
-    ([, qty]) => qty > 0,
+    ([id, qty]) =>
+      qty > 0 &&
+      !id.startsWith('ing_') &&
+      !id.startsWith('seed_') &&
+      !id.startsWith('art_') &&
+      !id.startsWith('item_'),
   );
   const critterCount = townState.fishBasket.length + townState.bugBasket.length;
   const totalSellCount =
@@ -154,10 +161,44 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
         </header>
 
         {/* NPC Dialogue Box */}
-        <div className="border-b border-[#EFE6D6] bg-[#F7EFE2] px-4 py-2">
-          <p className="text-[11.5px] font-medium leading-snug text-[#3B3128]">
+        <div className="flex items-center justify-between gap-2 border-b border-[#EFE6D6] bg-[#F7EFE2] px-4 py-2">
+          <p className="min-w-0 flex-1 text-[11.5px] font-medium leading-snug text-[#3B3128]">
             “{feedback}”
           </p>
+          {(() => {
+            const giftFlowerId = FLOWER_ITEM_IDS.find(
+              (id) => (townState.inventory[id] ?? 0) > 0,
+            );
+            if (!giftFlowerId) return null;
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  onUpdateTownState((prev) => {
+                    const cur = prev.inventory[giftFlowerId] ?? 0;
+                    if (cur <= 0) return prev;
+                    return {
+                      ...prev,
+                      inventory: {
+                        ...prev.inventory,
+                        [giftFlowerId]: cur - 1,
+                      },
+                    };
+                  });
+                  onAdjustStats(0, 5);
+                  onWaveNpc(buildingId);
+                  playCraftSound();
+                  setFeedback(
+                    `Cảm ơn bông ${getItemDisplayName(giftFlowerId)} thật thơm! (+5 Vui)`,
+                  );
+                }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#F472B6] bg-[#FDF2F8] px-2.5 py-1 text-[10.5px] font-extrabold text-[#BE185D] hover:bg-[#FCE7F3] active:scale-95"
+              >
+                <Flower2 className="h-3.5 w-3.5" />
+                <span>Tặng hoa</span>
+              </button>
+            );
+          })()}
         </div>
 
         {/* Scrollable Shop Body */}
@@ -710,9 +751,12 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-1.5">
+                  <div className="rounded-xl bg-[#F4ECE0] px-2.5 py-1.5 text-[10.5px] font-semibold text-[#6B5D50]">
+                    Nông sản, hoa & thành phẩm thung lũng được giữ lại để nấu ăn và giao Đơn hàng (Coming Soon).
+                  </div>
                   {totalSellCount === 0 ? (
                     <p className="rounded-2xl bg-[#FAF4E8] p-4 text-center text-xs font-medium text-[#7A6350]">
-                      Túi đồ, giỏ cá & côn trùng của bạn đang trống!
+                      Túi đồ thu hái, giỏ cá & côn trùng của bạn đang trống!
                     </p>
                   ) : (
                     <>

@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ARTISAN_RECIPES,
   KITCHEN_RECIPES,
   getKitchenRecipe,
 } from '../features/farming/farmingCatalog';
@@ -43,6 +44,7 @@ interface BackpackModalProps {
   onRepairTool?: (toolId: ToolId) => void;
   onHoldDish?: (dishId: string) => void;
   onEatDish?: (dishId: string) => void;
+  onEatArtisan?: (artId: string) => void;
 }
 
 const GATHER_IDS = new Set([
@@ -63,6 +65,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
   onRepairTool,
   onHoldDish,
   onEatDish,
+  onEatArtisan,
 }) => {
   const [bagFilter, setBagFilter] = useState<BagCategoryFilter>('gather');
   const [equipFilter, setEquipFilter] = useState<EquipCategoryFilter>('all');
@@ -71,7 +74,10 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
     const list: { id: string; name: string; qty: number }[] = [];
     for (const [id, qty] of Object.entries(townState.inventory)) {
       if (qty <= 0) continue;
-      if (GATHER_IDS.has(id) || (!id.startsWith('ing_') && !id.startsWith('seed_'))) {
+      if (
+        GATHER_IDS.has(id) ||
+        (!id.startsWith('ing_') && !id.startsWith('seed_') && !id.startsWith('art_'))
+      ) {
         list.push({ id, name: getItemDisplayName(id), qty });
       }
     }
@@ -129,6 +135,16 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
     }
     return list;
   }, [townState.craftedProducts]);
+
+  const artisanItems = useMemo(
+    () =>
+      ARTISAN_RECIPES.map((a) => ({
+        id: a.id,
+        name: a.name,
+        qty: townState.inventory[a.id] ?? 0,
+      })).filter((a) => a.qty > 0),
+    [townState.inventory],
+  );
 
   const equippedToolId = townState.equippedToolId;
   const equippedStack = equippedToolId ? townState.toolStacks[equippedToolId] : undefined;
@@ -382,7 +398,9 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                   </div>
                 )
               ) : bagFilter === 'crafted' ? (
-                dishItems.length === 0 && craftedProductItems.length === 0 ? (
+                dishItems.length === 0 &&
+                craftedProductItems.length === 0 &&
+                artisanItems.length === 0 ? (
                   <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#DFD2BD] bg-[#FAF4E8] py-10 text-center">
                     <UtensilsCrossed className="mb-1.5 h-7 w-7 text-[#C25E3A]" />
                     <p className="text-xs font-bold text-[#7A6350]">
@@ -391,6 +409,41 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-3">
+                    {artisanItems.length > 0 && (
+                      <div>
+                        <p className="mb-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[#7B4B9E]">
+                          Đồ chế biến (Artisan)
+                        </p>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                          {artisanItems.map((art) => (
+                            <div
+                              key={art.id}
+                              className="flex flex-col items-center rounded-2xl border border-[#DFC9EE] bg-[#F8F3FC] p-2 text-center shadow-xs"
+                            >
+                              <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-[#FFFDF7]">
+                                <Item3DIcon itemId={art.id} className="h-12 w-12" />
+                                <span className="absolute -bottom-1 -right-1 rounded-md bg-[#2D2620] px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-white">
+                                  x{art.qty}
+                                </span>
+                              </div>
+                              <span className="mt-1.5 line-clamp-1 text-[10.5px] font-extrabold text-[#2D2620]">
+                                {art.name}
+                              </span>
+                              {onEatArtisan && (
+                                <button
+                                  type="button"
+                                  onClick={() => onEatArtisan(art.id)}
+                                  className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg bg-[#9353B8] py-1 text-[9.5px] font-extrabold text-white active:scale-95"
+                                >
+                                  <UtensilsCrossed className="h-2.5 w-2.5" />
+                                  <span>Ăn</span>
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     {dishItems.length > 0 && (
                       <div>
                         <p className="mb-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[#A64A2B]">

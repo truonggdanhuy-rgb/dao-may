@@ -1,9 +1,7 @@
 import * as THREE from 'three';
 import { createLambertMaterial, createToonMaterial } from '../engine/materials';
 import {
-  buildWoodenFenceChain,
   CircleCollider,
-  mergeClean,
   populateCohesiveIslandFlora,
 } from './islandFloraProps';
 import {
@@ -13,6 +11,8 @@ import {
 } from './islandLandmarks';
 import { createRiverWaterTextures } from './waterEffects';
 import {
+  AnimalCareEntry,
+  AnimalGroupKey,
   FarmPlotState,
   getCropById,
   getPlotId,
@@ -20,10 +20,20 @@ import {
   VALLEY_GRID_ROWS,
 } from '../features/farming/farmingCatalog';
 import {
+  buildArtisanStationProp,
+  buildBeehiveTreeProp,
   buildCropStageMesh,
   buildDairyCowRig,
   buildFarmHenRig,
+  buildFluffySheepRig,
 } from '../features/farming/farmingAssets';
+import { buildBug3DMesh, BugRigMesh } from '../features/bugs/bugAssets';
+import {
+  BugDef,
+  pickBugForBehavior,
+  rollBugWeight,
+} from '../features/bugs/bugCatalog';
+import type { NetCatchEvalResult } from '../features/bugs/bugManager';
 
 export interface ValleyInteractAnchor {
   x: number;
@@ -53,13 +63,32 @@ export interface ValleyStage {
   getCowRayTargets: () => THREE.Object3D[];
   getCoopAnchor: () => ValleyInteractAnchor;
   getCoopRayTargets: () => THREE.Object3D[];
+  getSheepAnchor: () => ValleyInteractAnchor;
+  getSheepRayTargets: () => THREE.Object3D[];
+  getHiveAnchor: () => ValleyInteractAnchor;
+  getHiveRayTargets: () => THREE.Object3D[];
+  getArtisanAnchor: () => ValleyInteractAnchor;
+  getArtisanRayTargets: () => THREE.Object3D[];
   getTargetPlotAtPlayer: (x: number, z: number, yaw: number) => string | null;
   getPlotWorldCenter: (plotId: string) => { x: number; y: number; z: number } | null;
   syncFarmPlots: (
     plots: Record<string, FarmPlotState>,
     highlightedPlotId: string | null,
   ) => void;
-  syncLivestock: (milkReady: boolean, coopEggCount: number) => void;
+  syncLivestock: (
+    milkReady: boolean,
+    coopEggCount: number,
+    woolReady?: boolean,
+    honeyReady?: boolean,
+    artisanActive?: boolean,
+    animalCare?: Record<AnimalGroupKey, AnimalCareEntry>,
+  ) => void;
+  evaluateValleyNetCatch: (
+    px: number,
+    py: number,
+    pz: number,
+    yaw: number,
+  ) => NetCatchEvalResult;
   clampCameraPosition: (camPos: THREE.Vector3, activeGroundY: number) => void;
   update: (elapsed: number, delta: number) => void;
   dispose: () => void;
@@ -73,14 +102,14 @@ interface BoxCollider {
 }
 
 const VALLEY_WATER_Y = -0.34;
-const VALLEY_BRIDGE_X = -5.65;
-const VALLEY_BRIDGE_Z = 2.6;
-const VALLEY_BRIDGE_HALF_LEN = 2.15;
-const VALLEY_BRIDGE_HALF_WIDTH = 0.84;
+const VALLEY_BRIDGE_X = -5.15;
+const VALLEY_BRIDGE_Z = 2.0;
+const VALLEY_BRIDGE_HALF_LEN = 1.85;
+const VALLEY_BRIDGE_HALF_WIDTH = 0.78;
 
-const FARM_TILE_SIZE = 1.12;
-const FARM_ORIGIN_X = -2.2;
-const FARM_ORIGIN_Z = -2.0;
+const FARM_TILE_SIZE = 0.9;
+const FARM_ORIGIN_X = -2.35;
+const FARM_ORIGIN_Z = -1.65;
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
@@ -108,9 +137,9 @@ function distToSegment(
 }
 
 function valleyBrookCenterX(z: number): number {
-  const distFromBridge = Math.max(0, Math.abs(z - VALLEY_BRIDGE_Z) - 1.35);
-  const blend = smoothstep(0, 3.2, distFromBridge);
-  return VALLEY_BRIDGE_X + blend * Math.sin((z - VALLEY_BRIDGE_Z) * 0.22) * 0.85;
+  const distFromBridge = Math.max(0, Math.abs(z - VALLEY_BRIDGE_Z) - 1.25);
+  const blend = smoothstep(0, 2.8, distFromBridge);
+  return VALLEY_BRIDGE_X + blend * Math.sin((z - VALLEY_BRIDGE_Z) * 0.24) * 0.72;
 }
 
 function getValleyWaterDist(x: number, z: number): number {
@@ -119,31 +148,33 @@ function getValleyWaterDist(x: number, z: number): number {
 }
 
 const VALLEY_PATHS: [number, number][][] = [
-  // Balloon deck -> Bridge -> Central courtyard
+  // Balloon pad -> Bridge -> Central farm courtyard
   [
-    [-9.2, 2.6],
-    [-7.6, 2.6],
-    [-3.6, 2.6],
-    [-3.1, 0.8],
-    [-3.1, -3.5],
+    [-8.4, -0.8],
+    [-7.7, 1.0],
+    [-7.0, 2.0],
+    [-3.3, 2.0],
+    [-2.95, 0.2],
+    [-2.95, -3.2],
   ],
-  // Courtyard -> Farmhouse Kitchen & Farmer Tom
+  // Courtyard -> Unified House & Kitchen -> Farmer Tom Stall -> Hen Coop
   [
-    [-3.1, -3.5],
-    [0.6, -4.4],
-    [5.4, -4.6],
-    [7.2, -3.2],
+    [-2.95, -3.2],
+    [0.2, -3.75],
+    [4.65, -3.85],
+    [6.1, -2.4],
   ],
-  // Path down to Livestock & Coop gates
+  // Eastern meadow trail down to Apiary Tree
   [
-    [7.0, -3.4],
-    [7.0, 1.4],
+    [5.85, -2.4],
+    [5.85, 3.85],
   ],
-  // Southern garden walkway
+  // Southern garden walkway past Cobble Well & Artisan Mill
   [
-    [-3.1, 2.6],
-    [-2.8, 4.6],
-    [2.4, 4.8],
+    [-2.95, 2.0],
+    [-2.75, 3.7],
+    [1.45, 4.1],
+    [5.85, 3.85],
   ],
 ];
 
@@ -166,17 +197,21 @@ function getValleyPathDist(x: number, z: number): number {
 }
 
 function getValleyHillHeight(x: number, z: number): number {
-  // Keep central farm valley cozy & flat inside radius ~12.8; gentle hills rise beyond!
-  const ellipseDist = Math.hypot(x / 14.5, z / 12.2);
-  const bowlRim = smoothstep(0.92, 1.48, ellipseDist) * 3.4;
-  const knoll = Math.sin(x * 0.25) * Math.cos(z * 0.28) * 0.35 * smoothstep(0.88, 1.35, ellipseDist);
+  // Compact cozy Sky-Island-like valley bowl: flat meadow inside radius ~10.8, snug emerald hills around rim
+  const ellipseDist = Math.hypot(x / 11.4, z / 9.1);
+  const bowlRim = smoothstep(0.92, 1.46, ellipseDist) * 3.1;
+  const knoll =
+    Math.sin(x * 0.3) *
+    Math.cos(z * 0.32) *
+    0.32 *
+    smoothstep(0.9, 1.38, ellipseDist);
   return bowlRim + Math.max(0, knoll);
 }
 
 export function getValleyTerrainHeight(x: number, z: number): number {
   const hill = getValleyHillHeight(x, z);
   const wd = getValleyWaterDist(x, z);
-  const carve = (1 - smoothstep(0.55, 2.15, wd)) * 1.1;
+  const carve = (1 - smoothstep(0.5, 1.9, wd)) * 1.05;
   return hill - carve;
 }
 
@@ -188,7 +223,7 @@ function getValleyBridgeY(x: number, z: number): number | null {
     Math.abs(dz) <= VALLEY_BRIDGE_HALF_WIDTH + 0.04
   ) {
     const t = THREE.MathUtils.clamp(dx / VALLEY_BRIDGE_HALF_LEN, -1, 1);
-    return 0.03 + Math.cos(t * (Math.PI / 2)) * 0.44;
+    return 0.03 + Math.cos(t * (Math.PI / 2)) * 0.42;
   }
   return null;
 }
@@ -222,7 +257,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
 
   // Warm golden-meadow valley sky
   scene.background = new THREE.Color('#D7F2FF');
-  scene.fog = new THREE.Fog('#E3F6FF', 34, 90);
+  scene.fog = new THREE.Fog('#E3F6FF', 28, 74);
 
   const ambLight = new THREE.AmbientLight('#FFF8EC', 0.48);
   const hemiLight = new THREE.HemisphereLight('#FFFDF8', '#90C46E', 0.88);
@@ -238,26 +273,26 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
   // Bridge side handrail colliders
   boxColliders.push(
     {
-      minX: VALLEY_BRIDGE_X - VALLEY_BRIDGE_HALF_LEN + 0.15,
-      maxX: VALLEY_BRIDGE_X + VALLEY_BRIDGE_HALF_LEN - 0.15,
+      minX: VALLEY_BRIDGE_X - VALLEY_BRIDGE_HALF_LEN + 0.14,
+      maxX: VALLEY_BRIDGE_X + VALLEY_BRIDGE_HALF_LEN - 0.14,
       minZ: VALLEY_BRIDGE_Z + VALLEY_BRIDGE_HALF_WIDTH - 0.04,
-      maxZ: VALLEY_BRIDGE_Z + VALLEY_BRIDGE_HALF_WIDTH + 0.28,
+      maxZ: VALLEY_BRIDGE_Z + VALLEY_BRIDGE_HALF_WIDTH + 0.24,
     },
     {
-      minX: VALLEY_BRIDGE_X - VALLEY_BRIDGE_HALF_LEN + 0.15,
-      maxX: VALLEY_BRIDGE_X + VALLEY_BRIDGE_HALF_LEN - 0.15,
-      minZ: VALLEY_BRIDGE_Z - VALLEY_BRIDGE_HALF_WIDTH - 0.28,
+      minX: VALLEY_BRIDGE_X - VALLEY_BRIDGE_HALF_LEN + 0.14,
+      maxX: VALLEY_BRIDGE_X + VALLEY_BRIDGE_HALF_LEN - 0.14,
+      minZ: VALLEY_BRIDGE_Z - VALLEY_BRIDGE_HALF_WIDTH - 0.24,
       maxZ: VALLEY_BRIDGE_Z - VALLEY_BRIDGE_HALF_WIDTH + 0.04,
     },
   );
 
   // ---------------------------------------------------------------------------
-  // 1. VALLEY TERRAIN BOWL (Flat cozy central meadow + river carve + rolling hills)
+  // 1. COMPACT COZY VALLEY TERRAIN BOWL
   // ---------------------------------------------------------------------------
-  const gridX = 72;
-  const gridZ = 64;
-  const widthX = 48;
-  const depthZ = 42;
+  const gridX = 64;
+  const gridZ = 56;
+  const widthX = 36;
+  const depthZ = 32;
   const tPos: number[] = [];
   const tCols: number[] = [];
   const tIdx: number[] = [];
@@ -281,21 +316,21 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       const hill = getValleyHillHeight(px, pz);
       const wd = getValleyWaterDist(px, pz);
       const pd = getValleyPathDist(px, pz);
-      const patch = Math.sin(px * 0.4) * Math.cos(pz * 0.4) * 0.5 + 0.5;
+      const patch = Math.sin(px * 0.45) * Math.cos(pz * 0.45) * 0.5 + 0.5;
 
       tmpC.copy(cGrass).lerp(cCloverGrass, patch * 0.35);
-      tmpC.lerp(cHillGrass, smoothstep(0.3, 2.2, hill));
+      tmpC.lerp(cHillGrass, smoothstep(0.3, 2.0, hill));
 
-      if (wd > 1.7) {
-        tmpC.lerp(cPath, 1 - smoothstep(0.55, 1.25, pd));
+      if (wd > 1.5) {
+        tmpC.lerp(cPath, 1 - smoothstep(0.45, 1.05, pd));
       }
-      if (wd < 2.15) {
-        tmpC.lerp(cSand, 1 - smoothstep(1.35, 2.15, wd));
-        if (wd < 1.38) {
-          tmpC.lerp(cShallowBed, 1 - smoothstep(0.8, 1.38, wd));
+      if (wd < 1.9) {
+        tmpC.lerp(cSand, 1 - smoothstep(1.2, 1.9, wd));
+        if (wd < 1.25) {
+          tmpC.lerp(cShallowBed, 1 - smoothstep(0.75, 1.25, wd));
         }
-        if (wd < 0.85) {
-          tmpC.lerp(cDeepBed, 1 - smoothstep(0.2, 0.85, wd));
+        if (wd < 0.78) {
+          tmpC.lerp(cDeepBed, 1 - smoothstep(0.18, 0.78, wd));
         }
       }
 
@@ -324,14 +359,14 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
   );
 
   // ---------------------------------------------------------------------------
-  // 2. VALLEY SPARKLING BROOK & ARCHED BRIDGE
+  // 2. VALLEY BROOK & ARCHED BRIDGE
   // ---------------------------------------------------------------------------
   const waterTextures = createRiverWaterTextures();
   const waterMat = createLambertMaterial('#FFFFFF', {
     map: waterTextures.streamTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.7,
+    opacity: 0.72,
     side: THREE.FrontSide,
     depthWrite: false,
   });
@@ -340,7 +375,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
   const cWaterEdge = new THREE.Color('#4DC3E8');
   const cWaterDeep = new THREE.Color('#1F8FC9');
 
-  const brookSegs = 40;
+  const brookSegs = 36;
   const brookCols = 5;
   const bPos: number[] = [];
   const bUvs: number[] = [];
@@ -348,15 +383,15 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
   const bIdx: number[] = [];
   for (let i = 0; i <= brookSegs; i++) {
     const frac = i / brookSegs;
-    const bz = THREE.MathUtils.lerp(-20, 20, frac);
+    const bz = THREE.MathUtils.lerp(-15.5, 15.5, frac);
     const cx = valleyBrookCenterX(bz);
-    const halfW = 1.68;
+    const halfW = 1.48;
     for (let c = 0; c < brookCols; c++) {
       const u = (c / (brookCols - 1)) * 2 - 1;
       const absU = Math.abs(u);
       const tuck = absU > 0.85 ? 0.08 : 0;
       bPos.push(cx + u * halfW, VALLEY_WATER_Y - tuck, bz);
-      bUvs.push(c / (brookCols - 1), frac * 4.5);
+      bUvs.push(c / (brookCols - 1), frac * 4.0);
       tmpC.copy(cWaterDeep);
       tmpC.lerp(cWaterEdge, smoothstep(0.32, 0.82, absU));
       tmpC.lerp(cWaterFoam, smoothstep(0.84, 1.0, absU) * 0.55);
@@ -382,24 +417,23 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
   brookMesh.renderOrder = 3;
   group.add(brookMesh);
 
-  // Arched Wooden Bridge across the Valley Brook
   const bridgeGroup = new THREE.Group();
   const plankWoodMat = createToonMaterial('#C5874F');
   const plankAltMat = createToonMaterial('#B67943');
   const railWoodMat = createToonMaterial('#9C6438');
   const postCapMat = createToonMaterial('#EAD09B');
 
-  for (let i = 0; i < 15; i++) {
-    const u = i / 14;
+  for (let i = 0; i < 13; i++) {
+    const u = i / 12;
     const px = THREE.MathUtils.lerp(
       VALLEY_BRIDGE_X - VALLEY_BRIDGE_HALF_LEN + 0.14,
       VALLEY_BRIDGE_X + VALLEY_BRIDGE_HALF_LEN - 0.14,
       u,
     );
     const t = (px - VALLEY_BRIDGE_X) / VALLEY_BRIDGE_HALF_LEN;
-    const py = 0.03 + Math.cos(t * (Math.PI / 2)) * 0.44;
+    const py = 0.03 + Math.cos(t * (Math.PI / 2)) * 0.42;
     const slope =
-      (-Math.sin(t * (Math.PI / 2)) * (Math.PI / 2) * 0.44) / VALLEY_BRIDGE_HALF_LEN;
+      (-Math.sin(t * (Math.PI / 2)) * (Math.PI / 2) * 0.42) / VALLEY_BRIDGE_HALF_LEN;
     const plank = new THREE.Mesh(
       new THREE.BoxGeometry(0.24, 0.09, VALLEY_BRIDGE_HALF_WIDTH * 2 + 0.08),
       i % 2 === 0 ? plankWoodMat : plankAltMat,
@@ -414,8 +448,8 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     for (let i = 0; i <= 10; i++) {
       const t = -1 + (i / 10) * 2;
       const bx = VALLEY_BRIDGE_X + t * VALLEY_BRIDGE_HALF_LEN;
-      const by = 0.03 + Math.cos(t * (Math.PI / 2)) * 0.44;
-      railPts.push(new THREE.Vector3(bx, by + 0.6, sideZ));
+      const by = 0.03 + Math.cos(t * (Math.PI / 2)) * 0.42;
+      railPts.push(new THREE.Vector3(bx, by + 0.58, sideZ));
     }
     const handrail = new THREE.Mesh(
       new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 14, 0.05, 8, false),
@@ -424,48 +458,56 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     bridgeGroup.add(handrail);
     for (const pt of [-0.95, 0, 0.95]) {
       const px = VALLEY_BRIDGE_X + pt * VALLEY_BRIDGE_HALF_LEN;
-      const py = 0.03 + Math.cos(pt * (Math.PI / 2)) * 0.44;
+      const py = 0.03 + Math.cos(pt * (Math.PI / 2)) * 0.42;
       const post = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.065, 0.075, 0.74, 8),
+        new THREE.CylinderGeometry(0.06, 0.07, 0.72, 8),
         railWoodMat,
       );
       post.position.set(px, py + 0.34, sideZ);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), postCapMat);
-      cap.position.set(px, py + 0.72, sideZ);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), postCapMat);
+      cap.position.set(px, py + 0.7, sideZ);
       bridgeGroup.add(post, cap);
     }
   }
   group.add(bridgeGroup);
 
   // ---------------------------------------------------------------------------
-  // 3. HOT AIR BALLOON RETURN PAD (West Bank across the bridge)
+  // 3. HOT AIR BALLOON RETURN PAD (Set generously clear of bridge west ramp!)
   // ---------------------------------------------------------------------------
   const balloon = buildHotAirBalloon(
     group,
-    -9.6,
-    2.6,
+    -8.4,
+    -0.8,
     getValleyTerrainHeight,
     circleColliders,
   );
 
   // ---------------------------------------------------------------------------
-  // 4. COZY FARMHOUSE COTTAGE & OUTDOOR KITCHEN ("Nhà Bếp Thung Lũng")
+  // 4. UNIFIED FARMHOUSE + ATTACHED BAKERY KITCHEN ("Nhà Ở & Bếp Thung Lũng")
+  //    Strict anti-Z-fighting: every trim, panel, door, window, and roof tile has
+  //    clean geometric thickness (>= 0.05m) and distinct non-coplanar offsets!
   // ---------------------------------------------------------------------------
   const kitchenRayTargets: THREE.Object3D[] = [];
   const smokePuffs: { mesh: THREE.Mesh; offset: number }[] = [];
   const steamPuffs: { mesh: THREE.Mesh; offset: number }[] = [];
 
+  const houseX = -0.9;
+  const houseZ = -5.4;
+  const houseGy = getValleyTerrainHeight(houseX, houseZ);
+
   {
-    const cottageRoot = new THREE.Group();
-    const cx = -1.7;
-    const cz = -6.7;
-    const gy = getValleyTerrainHeight(cx, cz);
-    cottageRoot.position.set(cx, gy, cz);
+    const homestead = new THREE.Group();
+    homestead.position.set(houseX, houseGy, houseZ);
 
     const wallMat = createToonMaterial('#FFF6E5');
-    const timberMat = createToonMaterial('#8E5938');
-    const roofMat = createToonMaterial('#E07152');
-    const stoneMat = createToonMaterial('#94A3B8');
+    const timberMat = createToonMaterial('#7C4D30');
+    const trimMat = createToonMaterial('#9C6540');
+    const roofMat = createToonMaterial('#DC6849');
+    const roofAltMat = createToonMaterial('#B94E34');
+    const stoneMat = createToonMaterial('#8F9DAE');
+    const stoneDarkMat = createToonMaterial('#6E7C8E');
+    const brickMat = createToonMaterial('#C86A4B');
+    const shutterMat = createToonMaterial('#4B8F7C');
     const glowWinMat = createToonMaterial('#FFE694', {
       emissive: '#F59E0B',
       emissiveIntensity: 0.45,
@@ -473,191 +515,421 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     const potIronMat = createToonMaterial('#334155');
     const soupMat = createToonMaterial('#FB923C', {
       emissive: '#EA580C',
-      emissiveIntensity: 0.2,
+      emissiveIntensity: 0.25,
     });
     const flameMat = createToonMaterial('#FF9F1C', {
       emissive: '#F97316',
-      emissiveIntensity: 0.85,
+      emissiveIntensity: 0.9,
     });
+    const brassMat = createToonMaterial('#FACC15');
 
-    // Stone foundation
-    const base = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.24, 2.3), stoneMat);
-    base.position.y = 0.12;
-    cottageRoot.add(base);
+    // A. MAIN HOUSE WING (local x in [-1.4, +1.4], z in [-1.0, +1.0])
+    const housePlinth = new THREE.Mesh(
+      new THREE.BoxGeometry(3.08, 0.28, 2.28),
+      stoneDarkMat,
+    );
+    housePlinth.position.set(0, 0.14, 0);
+    const frontPorchDeck = new THREE.Mesh(
+      new THREE.BoxGeometry(1.36, 0.16, 0.56),
+      plankWoodMat,
+    );
+    frontPorchDeck.position.set(-0.38, 0.12, 1.32);
+    const frontStep = new THREE.Mesh(
+      new THREE.BoxGeometry(1.06, 0.1, 0.34),
+      stoneMat,
+    );
+    frontStep.position.set(-0.38, 0.05, 1.68);
+    homestead.add(housePlinth, frontPorchDeck, frontStep);
 
-    // Cottage walls
-    const walls = new THREE.Mesh(new THREE.BoxGeometry(2.85, 1.75, 2.05), wallMat);
-    walls.position.y = 1.1;
-    cottageRoot.add(walls);
+    // Main plaster walls (2.76 x 1.66 x 1.98 -> faces at x=±1.38, z=±0.99, top y=1.94)
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(2.76, 1.66, 1.98), wallMat);
+    walls.position.set(0, 1.11, 0);
+    homestead.add(walls);
     kitchenRayTargets.push(walls);
 
-    // Timber corner posts & beam
-    for (const px of [-1.42, 1.42]) {
-      for (const pz of [-1.02, 1.02]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.8, 0.16), timberMat);
+    // Protruding corner timber posts & waist dado trim (clearly outside wall plane!)
+    for (const px of [-1.36, 1.36]) {
+      for (const pz of [-0.97, 0.97]) {
+        const post = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, 1.72, 0.18),
+          timberMat,
+        );
         post.position.set(px, 1.12, pz);
-        cottageRoot.add(post);
+        homestead.add(post);
+      }
+    }
+    const eavesBeamF = new THREE.Mesh(
+      new THREE.BoxGeometry(2.96, 0.14, 0.16),
+      timberMat,
+    );
+    eavesBeamF.position.set(0, 1.96, 0.98);
+    const eavesBeamB = eavesBeamF.clone();
+    eavesBeamB.position.z = -0.98;
+    const dadoBandF = new THREE.Mesh(
+      new THREE.BoxGeometry(2.84, 0.1, 0.12),
+      trimMat,
+    );
+    dadoBandF.position.set(0, 0.72, 0.98);
+    homestead.add(eavesBeamF, eavesBeamB, dadoBandF);
+
+    // Gable Wall Extrusion (sits neatly from y=1.94..2.98 inside eaves)
+    const gableShape = new THREE.Shape();
+    gableShape.moveTo(-1.38, 0);
+    gableShape.lineTo(1.38, 0);
+    gableShape.lineTo(0, 1.04);
+    gableShape.closePath();
+    const gableGeo = new THREE.ExtrudeGeometry(gableShape, {
+      depth: 1.98,
+      bevelEnabled: false,
+    });
+    gableGeo.translate(0, 0, -0.99);
+    const gableBody = new THREE.Mesh(gableGeo, wallMat);
+    gableBody.position.y = 1.94;
+    homestead.add(gableBody);
+
+    // Two-Slope Solid Gable Roof (clean thick slabs + stepped gable ridge & front dormer, ZERO coplanar overlap!)
+    const roofPitch = Math.atan2(1.04, 1.38);
+    const slopeLen = Math.hypot(1.38, 1.04) + 0.36;
+    for (const side of [-1, 1]) {
+      const slope = new THREE.Mesh(
+        new THREE.BoxGeometry(slopeLen, 0.14, 2.44),
+        roofMat,
+      );
+      slope.position.set(side * 0.78, 2.42, 0);
+      slope.rotation.z = -side * roofPitch;
+      homestead.add(slope);
+      kitchenRayTargets.push(slope);
+
+      // Stepped shingle tile ledge cleanly elevated ABOVE roof surface along its normal
+      const nx = side * Math.sin(roofPitch);
+      const ny = Math.cos(roofPitch);
+      const tileLedge = new THREE.Mesh(
+        new THREE.BoxGeometry(slopeLen * 0.42, 0.08, 2.48),
+        roofAltMat,
+      );
+      tileLedge.position.set(
+        side * 0.62 + nx * 0.075,
+        2.54 + ny * 0.075,
+        0,
+      );
+      tileLedge.rotation.z = -side * roofPitch;
+      homestead.add(tileLedge);
+
+      // Front & Back gable fascia rafters cleanly outside gable face (z = ±1.14)
+      for (const gz of [-1.14, 1.14]) {
+        const rafter = new THREE.Mesh(
+          new THREE.BoxGeometry(slopeLen + 0.04, 0.11, 0.1),
+          timberMat,
+        );
+        rafter.position.set(side * 0.78, 2.38, gz);
+        rafter.rotation.z = -side * roofPitch;
+        homestead.add(rafter);
       }
     }
 
-    // Pitched Terracotta Gable Roof
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.25, 1.25, 4), roofMat);
-    roof.rotation.y = Math.PI / 4;
-    roof.scale.set(1.22, 1.0, 0.94);
-    roof.position.y = 2.52;
-    cottageRoot.add(roof);
+    const ridgeCap = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.18, 2.52),
+      timberMat,
+    );
+    ridgeCap.position.set(0, 3.04, 0);
+    homestead.add(ridgeCap);
 
-    // Cozy Stone Chimney
-    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.35, 0.46), stoneMat);
-    chimney.position.set(-0.92, 2.65, -0.35);
-    cottageRoot.add(chimney);
+    // Cute attic window in front gable triangle (protruding cleanly from z = 0.99)
+    const atticFrame = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.24, 0.12, 14),
+      timberMat,
+    );
+    atticFrame.rotation.x = Math.PI / 2;
+    atticFrame.position.set(0, 2.36, 1.0);
+    const atticGlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.16, 0.14, 14),
+      glowWinMat,
+    );
+    atticGlass.rotation.x = Math.PI / 2;
+    atticGlass.position.set(0, 2.36, 1.02);
+    homestead.add(atticFrame, atticGlass);
+
+    // Tall Cozy Stone & Brick Chimney
+    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.38, 0.48), stoneMat);
+    chimney.position.set(-0.88, 2.86, -0.34);
+    const chimneyCap = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.14, 0.58), brickMat);
+    chimneyCap.position.set(-0.88, 3.58, -0.34);
+    homestead.add(chimney, chimneyCap);
 
     const smokeMat = createToonMaterial('#FFFFFF', { transparent: true, opacity: 0.72 });
     for (let i = 0; i < 4; i++) {
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.16 + i * 0.03, 8, 6), smokeMat);
-      puff.position.set(cx - 0.92, gy + 3.45 + i * 0.38, cz - 0.35);
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.14 + i * 0.025, 8, 6), smokeMat);
+      puff.position.set(houseX - 0.88, houseGy + 3.72 + i * 0.34, houseZ - 0.34);
       group.add(puff);
       smokePuffs.push({ mesh: puff, offset: i * 0.25 });
     }
 
-    // Arched Front Door + Porch Canopy
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.18, 0.12), timberMat);
-    door.position.set(-0.42, 0.82, 1.05);
-    const doorKnob = new THREE.Mesh(
-      new THREE.SphereGeometry(0.045, 8, 6),
-      createToonMaterial('#FACC15'),
+    // Arched Oak Front Door + Awning + Lantern (each layer offset by >= 0.04m!)
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.84, 1.24, 0.12), trimMat);
+    doorFrame.position.set(-0.38, 0.88, 1.02);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.16, 0.12), timberMat);
+    door.position.set(-0.38, 0.86, 1.06);
+    const doorArch = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.34, 0.34, 0.12, 12, 1, false, 0, Math.PI),
+      timberMat,
     );
-    doorKnob.position.set(-0.2, 0.82, 1.13);
-    cottageRoot.add(door, doorKnob);
-    kitchenRayTargets.push(door);
+    doorArch.rotation.x = Math.PI / 2;
+    doorArch.rotation.z = Math.PI / 2;
+    doorArch.position.set(-0.38, 1.44, 1.06);
+    const doorKnob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), brassMat);
+    doorKnob.position.set(-0.18, 0.82, 1.15);
+    const doorCanopy = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.1, 0.54), roofMat);
+    doorCanopy.position.set(-0.38, 1.72, 1.28);
+    doorCanopy.rotation.x = 0.28;
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), glowWinMat);
+    lantern.position.set(0.14, 1.5, 1.2);
+    homestead.add(doorFrame, door, doorArch, doorKnob, doorCanopy, lantern);
+    kitchenRayTargets.push(door, doorFrame);
 
-    // Warm Glowing Windows
-    for (const wx of [0.58, -1.06]) {
-      if (wx < 0) continue; // front right window
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.56, 0.1), timberMat);
-      frame.position.set(wx, 1.18, 1.04);
-      const glass = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.44, 0.12), glowWinMat);
-      glass.position.set(wx, 1.18, 1.05);
-      const boxPlanter = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.2), timberMat);
-      boxPlanter.position.set(wx, 0.84, 1.12);
-      cottageRoot.add(frame, glass, boxPlanter);
+    // Front Paned Window + Wooden Shutters + Flowerbox
+    const winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.58, 0.1), timberMat);
+    winFrame.position.set(0.66, 1.22, 1.01);
+    const winGlass = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.44, 0.1), glowWinMat);
+    winGlass.position.set(0.66, 1.22, 1.05);
+    const mullionV = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.46, 0.1), timberMat);
+    mullionV.position.set(0.66, 1.22, 1.08);
+    const mullionH = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.055, 0.1), timberMat);
+    mullionH.position.set(0.66, 1.22, 1.08);
+    for (const sx of [0.24, 1.08]) {
+      const shutter = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.54, 0.08), shutterMat);
+      shutter.position.set(sx, 1.22, 1.03);
+      homestead.add(shutter);
     }
+    const boxPlanter = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.16, 0.24), trimMat);
+    boxPlanter.position.set(0.66, 0.84, 1.14);
+    const bloomMatA = createToonMaterial('#F472B6');
+    const bloomMatB = createToonMaterial('#FACC15');
+    for (let bi = 0; bi < 4; bi++) {
+      const bloom = new THREE.Mesh(
+        new THREE.SphereGeometry(0.062, 7, 6),
+        bi % 2 === 0 ? bloomMatA : bloomMatB,
+      );
+      bloom.position.set(0.41 + bi * 0.16, 0.96, 1.16);
+      homestead.add(bloom);
+    }
+    homestead.add(winFrame, winGlass, mullionV, mullionH, boxPlanter);
 
-    // Outdoor Veranda Kitchen Hearth immediately to the right (+X = 2.15 local -> world x ≈ +0.45)
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.16, 1.85), plankWoodMat);
-    deck.position.set(2.45, 0.08, 0.35);
-    cottageRoot.add(deck);
+    // B. SEAMLESSLY ATTACHED KITCHEN & BAKERY WING (local x in [+1.35, +3.35], z in [-0.88, +1.05])
+    const kitchenPlinth = new THREE.Mesh(
+      new THREE.BoxGeometry(2.14, 0.22, 2.02),
+      stoneDarkMat,
+    );
+    kitchenPlinth.position.set(2.38, 0.11, 0.1);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.1, 1.9), plankWoodMat);
+    deck.position.set(2.38, 0.27, 0.1);
+    // Connecting back stone & timber half-wall cleanly joined to House right wall
+    const kitchenBackWall = new THREE.Mesh(
+      new THREE.BoxGeometry(2.02, 1.54, 0.18),
+      wallMat,
+    );
+    kitchenBackWall.position.set(2.36, 1.08, -0.78);
+    const kitchenCornerPost = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 1.72, 0.18),
+      timberMat,
+    );
+    kitchenCornerPost.position.set(3.34, 1.12, -0.78);
+    homestead.add(kitchenPlinth, deck, kitchenBackWall, kitchenCornerPost);
+    kitchenRayTargets.push(deck, kitchenBackWall);
 
-    // Brick & Stone Hearth Stove
-    const stoveBase = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.84, 0.82), stoneMat);
-    stoveBase.position.set(2.1, 0.58, 0.12);
-    const stoveFlue = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.15, 0.42), stoneMat);
-    stoveFlue.position.set(2.1, 1.48, -0.05);
-    const fireHole = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.32, 0.12), flameMat);
-    fireHole.position.set(2.1, 0.46, 0.52);
-    cottageRoot.add(stoveBase, stoveFlue, fireHole);
-    kitchenRayTargets.push(stoveBase, stoveFlue);
+    // Domed Brick Bread/Pizza Oven + Stone Hearth Stove
+    const stoveBase = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.72, 0.84), stoneMat);
+    stoveBase.position.set(1.94, 0.68, -0.18);
+    const ovenDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.43, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+      brickMat,
+    );
+    ovenDome.position.set(1.94, 1.04, -0.2);
+    const stoveFlue = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.96, 10), brickMat);
+    stoveFlue.position.set(1.94, 1.72, -0.4);
+    const fireHole = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.1), flameMat);
+    fireHole.position.set(1.94, 0.54, 0.24);
+    const ovenMouth = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.15, 0.15, 0.12, 10, 1, false, 0, Math.PI),
+      flameMat,
+    );
+    ovenMouth.rotation.x = Math.PI / 2;
+    ovenMouth.rotation.z = Math.PI / 2;
+    ovenMouth.position.set(1.94, 1.06, 0.18);
+    homestead.add(stoveBase, ovenDome, stoveFlue, fireHole, ovenMouth);
+    kitchenRayTargets.push(stoveBase, ovenDome, stoveFlue);
 
-    // Simmering Stew Pot on Hearth
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.25, 0.24, 14), potIronMat);
-    pot.position.set(2.1, 1.12, 0.16);
-    const soup = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.03, 14), soupMat);
-    soup.position.set(2.1, 1.23, 0.16);
-    cottageRoot.add(pot, soup);
+    // Simmering Copper Stew Pot on Side Burner
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.19, 0.22, 14), potIronMat);
+    pot.position.set(2.26, 1.14, 0.06);
+    const soup = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 14), soupMat);
+    soup.position.set(2.26, 1.24, 0.06);
+    const ladle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.32, 6), timberMat);
+    ladle.position.set(2.33, 1.34, 0.06);
+    ladle.rotation.z = -0.35;
+    homestead.add(pot, soup, ladle);
     kitchenRayTargets.push(pot);
 
     for (let i = 0; i < 3; i++) {
-      const sp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 7, 5), smokeMat);
-      sp.position.set(cx + 2.1, gy + 1.38 + i * 0.26, cz + 0.16);
+      const sp = new THREE.Mesh(new THREE.SphereGeometry(0.085, 7, 5), smokeMat);
+      sp.position.set(houseX + 2.26, houseGy + 1.42 + i * 0.22, houseZ + 0.06);
       group.add(sp);
       steamPuffs.push({ mesh: sp, offset: i * 0.33 });
     }
 
-    // Prep Counter with Wooden Cutting Board & Bread Loaf
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.78, 0.68), plankWoodMat);
-    counter.position.set(3.12, 0.55, 0.18);
+    // Stacked Firewood Logs beside Hearth
+    for (let li = 0; li < 3; li++) {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.34, 7), timberMat);
+      log.rotation.x = Math.PI / 2;
+      log.position.set(1.56, 0.38 + Math.floor(li / 2) * 0.1, 0.42 + (li % 2) * 0.12);
+      homestead.add(log);
+    }
+
+    // Baker Prep Counter with Cutting Board, Fresh Loaf & Spice Shelf
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.68, 0.68), plankWoodMat);
+    counter.position.set(2.94, 0.66, 0.06);
+    const counterTop = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.07, 0.74), wallMat);
+    counterTop.position.set(2.94, 1.03, 0.06);
     const board = new THREE.Mesh(
-      new THREE.BoxGeometry(0.44, 0.04, 0.32),
+      new THREE.BoxGeometry(0.38, 0.04, 0.28),
       createToonMaterial('#FDE68A'),
     );
-    board.position.set(3.12, 0.96, 0.2);
-    cottageRoot.add(counter, board);
-    kitchenRayTargets.push(counter);
+    board.position.set(2.86, 1.08, 0.08);
+    const loaf = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.068, 0.13, 5, 8),
+      createToonMaterial('#D97706'),
+    );
+    loaf.rotation.z = Math.PI / 2;
+    loaf.position.set(2.86, 1.14, 0.08);
+    const tomatoProp = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 6), roofMat);
+    tomatoProp.position.set(3.18, 1.11, 0.04);
+    const flourBag = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.2, 8), wallMat);
+    flourBag.position.set(3.2, 1.16, 0.24);
 
-    // Awning Posts & Striped Porch Roof over Outdoor Kitchen
-    for (const px of [1.65, 3.55]) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 1.85, 8), timberMat);
-      p.position.set(px, 1.05, 1.12);
-      cottageRoot.add(p);
-    }
-    const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.12, 1.65), roofMat);
-    porchRoof.position.set(2.55, 2.02, 0.45);
-    porchRoof.rotation.x = 0.22;
-    cottageRoot.add(porchRoof);
+    // Spice Shelf + Hanging Copper Pan on back wall
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.06, 0.2), trimMat);
+    shelf.position.set(2.82, 1.54, -0.62);
+    const jarA = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8), roofMat);
+    jarA.position.set(2.62, 1.63, -0.62);
+    const jarB = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8), brassMat);
+    jarB.position.set(2.82, 1.63, -0.62);
+    const jarC = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8), shutterMat);
+    jarC.position.set(3.02, 1.63, -0.62);
+    homestead.add(counter, counterTop, board, loaf, tomatoProp, flourBag, shelf, jarA, jarB, jarC);
+    kitchenRayTargets.push(counter, counterTop, loaf);
 
-    group.add(cottageRoot);
+    // Kitchen Veranda Timber Posts & Sloped Roof cleanly attached to House eaves!
+    const porchPostR = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 1.68, 8), timberMat);
+    porchPostR.position.set(3.32, 1.14, 0.96);
+    const porchPostM = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 1.68, 8), timberMat);
+    porchPostM.position.set(1.52, 1.14, 0.96);
+    const porchBeam = new THREE.Mesh(new THREE.BoxGeometry(2.12, 0.1, 0.12), timberMat);
+    porchBeam.position.set(2.4, 1.94, 0.96);
+    const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.13, 2.18), roofMat);
+    porchRoof.position.set(2.44, 2.12, 0.12);
+    porchRoof.rotation.x = 0.2;
+    homestead.add(porchPostR, porchPostM, porchBeam, porchRoof);
+    kitchenRayTargets.push(porchRoof);
+
+    group.add(homestead);
     boxColliders.push(
-      { minX: cx - 1.55, maxX: cx + 1.55, minZ: cz - 1.15, maxZ: cz + 1.12 },
-      { minX: cx + 1.55, maxX: cx + 3.62, minZ: cz - 0.35, maxZ: cz + 0.65 },
+      { minX: houseX - 1.56, maxX: houseX + 1.48, minZ: houseZ - 1.14, maxZ: houseZ + 1.24 },
+      { minX: houseX + 1.38, maxX: houseX + 3.44, minZ: houseZ - 0.94, maxZ: houseZ + 1.06 },
     );
   }
 
   // ---------------------------------------------------------------------------
-  // 5. FARMER TOM NPC & SEED STALL ("Bác Tom - Hạt Giống")
+  // 5. DETAILED FARMER TOM MARKET STALL ("Bác Tom - Hạt Giống")
   // ---------------------------------------------------------------------------
   const farmerRayTargets: THREE.Object3D[] = [];
   const farmerHeadGroup = new THREE.Group();
   const farmerArmWave = new THREE.Group();
-  const farmerX = 5.4;
-  const farmerZ = -6.4;
+  const farmerX = 4.65;
+  const farmerZ = -5.35;
   {
     const gy = getValleyTerrainHeight(farmerX, farmerZ);
     const stall = new THREE.Group();
     stall.position.set(farmerX, gy, farmerZ);
 
+    const plinthMat = createToonMaterial('#7C8A99');
     const counterMat = createToonMaterial('#B87B49');
+    const trimWoodMat = createToonMaterial('#7A4D2B');
     const awningA = createToonMaterial('#4CAF50');
     const awningB = createToonMaterial('#FFFBEB');
 
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.85, 0.72), counterMat);
-    counter.position.set(0, 0.425, 0.35);
-    stall.add(counter);
-    farmerRayTargets.push(counter);
+    // Stone floor plinth + planked wooden counter with recessed front slats
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.12, 1.64), plinthMat);
+    plinth.position.set(0, 0.06, 0.04);
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.78, 0.68), counterMat);
+    counter.position.set(0, 0.51, 0.38);
+    const counterTop = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.08, 0.78), trimWoodMat);
+    counterTop.position.set(0, 0.92, 0.38);
+    stall.add(plinth, counter, counterTop);
+    farmerRayTargets.push(counter, counterTop);
 
-    for (const px of [-0.95, 0.95]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 2.0, 8), railWoodMat);
-      post.position.set(px, 1.0, 0.35);
-      stall.add(post);
+    // 4 Timber Stall Posts + Back Fascia
+    for (const px of [-0.98, 0.98]) {
+      for (const pz of [-0.46, 0.62]) {
+        const post = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.055, 0.065, 1.98, 8),
+          railWoodMat,
+        );
+        post.position.set(px, 1.08, pz);
+        stall.add(post);
+      }
     }
+    const headerBeam = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 0.12), trimWoodMat);
+    headerBeam.position.set(0, 1.98, 0.62);
+    stall.add(headerBeam);
 
+    // Striped Awning Roof — spaced cleanly (width 0.40 at step 0.44 => zero touching side faces!)
+    const awningBase = new THREE.Mesh(new THREE.BoxGeometry(2.36, 0.08, 1.38), trimWoodMat);
+    awningBase.position.set(0, 2.08, 0.14);
+    awningBase.rotation.x = 0.22;
+    stall.add(awningBase);
     for (let i = 0; i < 5; i++) {
       const stripe = new THREE.Mesh(
-        new THREE.BoxGeometry(0.45, 0.1, 1.15),
+        new THREE.BoxGeometry(0.4, 0.09, 1.44),
         i % 2 === 0 ? awningA : awningB,
       );
-      stripe.position.set(-0.9 + i * 0.45, 2.04, 0.25);
-      stripe.rotation.x = 0.25;
+      stripe.position.set(-0.88 + i * 0.44, 2.15, 0.16);
+      stripe.rotation.x = 0.22;
       stall.add(stripe);
     }
 
-    // Seed sack & pumpkin prop on stall
+    // Produce Props on Counter & Side Crates (zero overlap!)
     const sack = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 10, 8),
+      new THREE.SphereGeometry(0.2, 10, 8),
       createToonMaterial('#F5E6C8'),
     );
     sack.scale.set(1, 1.18, 0.85);
-    sack.position.set(-0.62, 1.02, 0.38);
+    sack.position.set(-0.68, 1.12, 0.38);
     const pump = new THREE.Mesh(
-      new THREE.SphereGeometry(0.18, 10, 8),
+      new THREE.SphereGeometry(0.17, 10, 8),
       createToonMaterial('#EA580C'),
     );
     pump.scale.set(1.15, 0.88, 1.15);
-    pump.position.set(0.65, 1.0, 0.38);
-    stall.add(sack, pump);
+    pump.position.set(0.68, 1.1, 0.38);
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.3, 0.42), counterMat);
+    crate.position.set(0.74, 0.27, 0.94);
+    const appleMat = createToonMaterial('#EF4444');
+    for (const [ax, az] of [
+      [0.62, 0.9],
+      [0.82, 0.92],
+      [0.72, 1.02],
+    ]) {
+      const ap = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), appleMat);
+      ap.position.set(ax, 0.46, az);
+      stall.add(ap);
+    }
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.52, 10), counterMat);
+    barrel.position.set(-1.32, 0.32, 0.36);
+    const hoop = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.23, 0.06, 10), trimWoodMat);
+    hoop.position.set(-1.32, 0.42, 0.36);
+    stall.add(sack, pump, crate, barrel, hoop);
 
-    // Cute Farmer Tom NPC standing beside counter facing +Z
+    // Cute Farmer Tom NPC standing cleanly behind counter facing +Z
     const tom = new THREE.Group();
-    tom.position.set(0, 0, -0.35);
+    tom.position.set(0, 0.12, -0.14);
     const furMat = createToonMaterial('#C58B58');
     const apronMat = createToonMaterial('#3B82F6');
     const hatMat = createToonMaterial('#EAB308');
@@ -668,10 +940,10 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
 
     farmerHeadGroup.position.set(0, 0.98, 0);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 12), furMat);
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.045, 16), hatMat);
+    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 0.05, 16), hatMat);
     brim.position.y = 0.22;
     const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.18, 14), hatMat);
-    crown.position.y = 0.31;
+    crown.position.y = 0.32;
     const muzzle = new THREE.Mesh(
       new THREE.SphereGeometry(0.1, 10, 8),
       createToonMaterial('#FFF3DB'),
@@ -695,62 +967,253 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
 
     stall.add(tom);
     group.add(stall);
-    boxColliders.push({ minX: farmerX - 1.15, maxX: farmerX + 1.15, minZ: farmerZ - 0.75, maxZ: farmerZ + 0.78 });
+    boxColliders.push({
+      minX: farmerX - 1.5,
+      maxX: farmerX + 1.25,
+      minZ: farmerZ - 0.72,
+      maxZ: farmerZ + 1.15,
+    });
   }
 
   // ---------------------------------------------------------------------------
-  // 6. DAIRY COW PASTURE ("Chuồng Bò Sữa") & CHICKEN COOP ("Chuồng Gà")
+  // 6. FREE-ROAMING COZY LIVESTOCK (Smaller scale + Separation AI + Care Beacons!)
   // ---------------------------------------------------------------------------
+  interface RoamingAnimal {
+    root: THREE.Group;
+    kind: AnimalGroupKey;
+    radius: number;
+    x: number;
+    z: number;
+    yaw: number;
+    targetX: number;
+    targetZ: number;
+    pauseTimer: number;
+    speed: number;
+    isMoving: boolean;
+    updateRig: (elapsed: number, delta: number, isMoving: boolean) => void;
+  }
+  const roamingAnimals: RoamingAnimal[] = [];
+
+  const farmAvoidMinX = FARM_ORIGIN_X - FARM_TILE_SIZE * 0.72;
+  const farmAvoidMaxX = FARM_ORIGIN_X + (VALLEY_GRID_COLS - 0.28) * FARM_TILE_SIZE;
+  const farmAvoidMinZ = FARM_ORIGIN_Z - FARM_TILE_SIZE * 0.72;
+  const farmAvoidMaxZ = FARM_ORIGIN_Z + (VALLEY_GRID_ROWS - 0.28) * FARM_TILE_SIZE;
+
+  const isFreeMeadowPoint = (px: number, pz: number, r: number): boolean => {
+    if (px < -2.6 || px > 8.9 || pz < -4.2 || pz > 5.4) return false;
+    if (getValleyWaterDist(px, pz) < 1.7 + r) return false;
+    // Keep animals gently outside crop plots so they don't cover planted beds
+    if (
+      px >= farmAvoidMinX - r &&
+      px <= farmAvoidMaxX + r &&
+      pz >= farmAvoidMinZ - r &&
+      pz <= farmAvoidMaxZ + r
+    ) {
+      return false;
+    }
+    for (const col of circleColliders) {
+      if (Math.hypot(px - col.x, pz - col.z) < col.radius + r + 0.18) return false;
+    }
+    for (const box of boxColliders) {
+      const cx = THREE.MathUtils.clamp(px, box.minX, box.maxX);
+      const cz = THREE.MathUtils.clamp(pz, box.minZ, box.maxZ);
+      if (Math.hypot(px - cx, pz - cz) < r + 0.22) return false;
+    }
+    return true;
+  };
+
+  const pickMeadowTarget = (curX: number, curZ: number, r: number): [number, number] => {
+    for (let tries = 0; tries < 24; tries++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 1.4 + Math.random() * 3.4;
+      const tx = THREE.MathUtils.clamp(curX + Math.cos(angle) * dist, -2.4, 8.6);
+      const tz = THREE.MathUtils.clamp(curZ + Math.sin(angle) * dist, -4.0, 5.2);
+      if (isFreeMeadowPoint(tx, tz, r)) return [tx, tz];
+    }
+    // Safe fallback points in open East & South meadow
+    const fallbacks: [number, number][] = [
+      [5.8, -0.4],
+      [7.2, 1.2],
+      [6.2, 2.3],
+      [5.4, 4.4],
+      [7.6, -0.8],
+      [-0.4, 4.4],
+    ];
+    return fallbacks[Math.floor(Math.random() * fallbacks.length)];
+  };
+
+  // Care & Production Status Orbs
   const cowRayTargets: THREE.Object3D[] = [];
   const cow1 = buildDairyCowRig('spotted');
   const cow2 = buildDairyCowRig('caramel');
+  const milkBeaconMat = createToonMaterial('#FFFDF9', {
+    emissive: '#93C5FD',
+    emissiveIntensity: 0.48,
+  });
+  const sickBeaconMat = createToonMaterial('#FDA4AF', {
+    emissive: '#E11D48',
+    emissiveIntensity: 0.65,
+  });
+  const hungryBeaconMat = createToonMaterial('#FDE68A', {
+    emissive: '#D97706',
+    emissiveIntensity: 0.45,
+  });
+
   const milkBeacon = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.18, 0),
-    createToonMaterial('#FFFDF9', { emissive: '#93C5FD', emissiveIntensity: 0.45 }),
+    new THREE.OctahedronGeometry(0.13, 0),
+    milkBeaconMat,
   );
   {
-    const gy = getValleyTerrainHeight(9.4, 1.4);
-    cow1.root.position.set(9.1, gy, 0.6);
+    const c1x = 5.6;
+    const c1z = 0.2;
+    const c2x = 7.4;
+    const c2z = 1.6;
+    cow1.root.position.set(c1x, getValleyTerrainHeight(c1x, c1z), c1z);
     cow1.root.rotation.y = -Math.PI * 0.35;
-    cow2.root.position.set(10.1, gy, 2.2);
+    cow2.root.position.set(c2x, getValleyTerrainHeight(c2x, c2z), c2z);
     cow2.root.rotation.y = -Math.PI * 0.72;
-    milkBeacon.position.set(9.1, gy + 1.45, 0.6);
+    milkBeacon.position.set(c1x, cow1.root.position.y + 0.95, c1z);
     group.add(cow1.root, cow2.root, milkBeacon);
     cowRayTargets.push(...cow1.rayTargets, ...cow2.rayTargets);
-    circleColliders.push({ x: 9.1, z: 0.6, radius: 0.55 }, { x: 10.1, z: 2.2, radius: 0.55 });
 
-    // Wooden fence around pasture (open west gate around z=1.4 so player can step right in!)
-    buildWoodenFenceChain(
-      group,
-      [
-        [7.6, -0.3],
-        [9.4, -0.3],
-        [11.4, -0.3],
-        [11.4, 1.5],
-        [11.4, 3.3],
-        [9.4, 3.3],
-        [7.6, 3.3],
-      ],
-      getValleyTerrainHeight,
-      circleColliders,
+    // Detailed Open Hay Shelter & Water Trough (zero fences!)
+    const shelterX = 8.15;
+    const shelterZ = 0.4;
+    const gy = getValleyTerrainHeight(shelterX, shelterZ);
+    const shelter = new THREE.Group();
+    shelter.position.set(shelterX, gy, shelterZ);
+    const shelterPlinth = new THREE.Mesh(
+      new THREE.BoxGeometry(1.42, 0.08, 1.12),
+      createToonMaterial('#94A3B8'),
     );
+    shelterPlinth.position.y = 0.04;
+    shelter.add(shelterPlinth);
+    for (const sx of [-0.56, 0.56]) {
+      for (const sz of [-0.4, 0.4]) {
+        const post = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.05, 0.06, 1.15, 8),
+          railWoodMat,
+        );
+        post.position.set(sx, 0.62, sz);
+        shelter.add(post);
+      }
+    }
+    const shelterRoof = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.1, 1.24), plankWoodMat);
+    shelterRoof.position.set(0, 1.22, 0);
+    shelterRoof.rotation.x = 0.16;
+    shelter.add(shelterRoof);
 
-    // Cute hay bale & water trough
     const hay = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.32, 0.52, 10),
+      new THREE.CylinderGeometry(0.28, 0.28, 0.48, 10),
       createToonMaterial('#EAB308'),
     );
     hay.rotation.z = Math.PI / 2;
-    hay.position.set(10.6, gy + 0.3, 0.4);
+    hay.position.set(0, 0.34, -0.06);
     const trough = new THREE.Mesh(
-      new THREE.BoxGeometry(0.45, 0.24, 0.9),
+      new THREE.BoxGeometry(0.42, 0.22, 0.82),
       createToonMaterial('#8E5938'),
     );
-    trough.position.set(8.2, gy + 0.12, 2.7);
-    group.add(hay, trough);
-    circleColliders.push({ x: 10.6, z: 0.4, radius: 0.4 });
+    trough.position.set(-1.15, 0.12, 0.22);
+    const troughWater = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.06, 0.72),
+      createToonMaterial('#38BDF8'),
+    );
+    troughWater.position.set(-1.15, 0.22, 0.22);
+    shelter.add(hay, trough, troughWater);
+    group.add(shelter);
+    boxColliders.push({
+      minX: shelterX - 1.4,
+      maxX: shelterX + 0.8,
+      minZ: shelterZ - 0.62,
+      maxZ: shelterZ + 0.68,
+    });
+
+    roamingAnimals.push(
+      {
+        root: cow1.root,
+        kind: 'cow',
+        radius: 0.48,
+        x: c1x,
+        z: c1z,
+        yaw: -Math.PI * 0.35,
+        targetX: 6.4,
+        targetZ: -0.6,
+        pauseTimer: 0.4,
+        speed: 0.56,
+        isMoving: false,
+        updateRig: (e, d, mv) => cow1.update(e, d, milkReadyFlag, mv),
+      },
+      {
+        root: cow2.root,
+        kind: 'cow',
+        radius: 0.48,
+        x: c2x,
+        z: c2z,
+        yaw: -Math.PI * 0.72,
+        targetX: 5.5,
+        targetZ: 2.3,
+        pauseTimer: 0.9,
+        speed: 0.52,
+        isMoving: false,
+        updateRig: (e, d, mv) => cow2.update(e, d, milkReadyFlag, mv),
+      },
+    );
   }
 
+  // Free-roaming Fluffy Sheep ("Cừu Bông")
+  const sheepRayTargets: THREE.Object3D[] = [];
+  const sheep1 = buildFluffySheepRig('cream');
+  const sheep2 = buildFluffySheepRig('cotton');
+  const woolBeacon = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.12, 0),
+    createToonMaterial('#FFFBEB', { emissive: '#FCD34D', emissiveIntensity: 0.48 }),
+  );
+  {
+    const s1x = 5.4;
+    const s1z = 2.6;
+    const s2x = 7.4;
+    const s2z = 3.1;
+    sheep1.root.position.set(s1x, getValleyTerrainHeight(s1x, s1z), s1z);
+    sheep1.root.rotation.y = -0.7;
+    sheep2.root.position.set(s2x, getValleyTerrainHeight(s2x, s2z), s2z);
+    sheep2.root.rotation.y = -2.1;
+    woolBeacon.position.set(s1x, sheep1.root.position.y + 0.88, s1z);
+    group.add(sheep1.root, sheep2.root, woolBeacon);
+    sheepRayTargets.push(...sheep1.rayTargets, ...sheep2.rayTargets);
+
+    roamingAnimals.push(
+      {
+        root: sheep1.root,
+        kind: 'sheep',
+        radius: 0.42,
+        x: s1x,
+        z: s1z,
+        yaw: -0.7,
+        targetX: 4.9,
+        targetZ: 4.1,
+        pauseTimer: 0.6,
+        speed: 0.6,
+        isMoving: false,
+        updateRig: (e, d, mv) => sheep1.update(e, d, woolReadyFlag, mv),
+      },
+      {
+        root: sheep2.root,
+        kind: 'sheep',
+        radius: 0.42,
+        x: s2x,
+        z: s2z,
+        yaw: -2.1,
+        targetX: 6.2,
+        targetZ: 1.8,
+        pauseTimer: 1.1,
+        speed: 0.56,
+        isMoving: false,
+        updateRig: (e, d, mv) => sheep2.update(e, d, woolReadyFlag, mv),
+      },
+    );
+  }
+
+  // Detailed Gable Hen House + Free-roaming Hens ("Gà Đẻ Trứng")
   const coopRayTargets: THREE.Object3D[] = [];
   const hens = [
     buildFarmHenRig('white'),
@@ -758,65 +1221,104 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     buildFarmHenRig('brown'),
   ];
   const coopEggMeshes: THREE.Mesh[] = [];
+  const coopStatusBeacon = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.12, 0),
+    sickBeaconMat,
+  );
+  const coopX = 7.45;
+  const coopZ = -2.45;
+  const coopGy = getValleyTerrainHeight(coopX, coopZ);
   {
-    const coopX = 9.4;
-    const coopZ = -3.4;
-    const gy = getValleyTerrainHeight(coopX, coopZ);
-
     const coopGroup = new THREE.Group();
-    coopGroup.position.set(coopX, gy, coopZ);
+    coopGroup.position.set(coopX, coopGy, coopZ);
 
-    const coopBody = new THREE.Mesh(
-      new THREE.BoxGeometry(1.35, 1.0, 1.2),
-      createToonMaterial('#FDE68A'),
-    );
-    coopBody.position.set(0.4, 0.5, 0);
-    const coopRoof = new THREE.Mesh(
-      new THREE.ConeGeometry(1.18, 0.72, 4),
-      createToonMaterial('#EF4444'),
-    );
-    coopRoof.rotation.y = Math.PI / 4;
-    coopRoof.position.set(0.4, 1.32, 0);
+    const wallCream = createToonMaterial('#FDE68A');
+    const coopTrim = createToonMaterial('#9A5B32');
+    const coopRoofMat = createToonMaterial('#E05344');
+
+    // Raised timber stilt deck + wooden ramp with cleats
+    for (const lx of [-0.52, 0.52]) {
+      for (const lz of [-0.44, 0.44]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.3, 0.1), coopTrim);
+        leg.position.set(lx, 0.15, lz);
+        coopGroup.add(leg);
+      }
+    }
+    const coopDeck = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.08, 1.16), coopTrim);
+    coopDeck.position.set(0, 0.31, 0);
+    const coopBody = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.78, 0.98), wallCream);
+    coopBody.position.set(0, 0.74, 0);
+    coopGroup.add(coopDeck, coopBody);
+    coopRayTargets.push(coopBody, coopDeck);
+
+    // Pitched two-slope gable coop roof (clean separation, zero cone overlap!)
+    const coopSlopeL = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.1, 1.24), coopRoofMat);
+    coopSlopeL.position.set(-0.32, 1.32, 0);
+    coopSlopeL.rotation.z = 0.56;
+    const coopSlopeR = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.1, 1.24), coopRoofMat);
+    coopSlopeR.position.set(0.32, 1.32, 0);
+    coopSlopeR.rotation.z = -0.56;
+    const coopRidge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 1.28), coopTrim);
+    coopRidge.position.set(0, 1.54, 0);
+    coopGroup.add(coopSlopeL, coopSlopeR, coopRidge);
+    coopRayTargets.push(coopSlopeL, coopSlopeR);
+
+    // Coop Doorway + Sloped Ramp Ladder + Side Nest Box
     const doorHole = new THREE.Mesh(
-      new THREE.BoxGeometry(0.12, 0.45, 0.38),
+      new THREE.BoxGeometry(0.1, 0.42, 0.36),
       createToonMaterial('#3B2618'),
     );
-    doorHole.position.set(-0.26, 0.24, 0);
+    doorHole.position.set(-0.6, 0.56, 0);
+    const ramp = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.06, 0.32), plankWoodMat);
+    ramp.position.set(-0.88, 0.19, 0);
+    ramp.rotation.z = 0.52;
+    coopGroup.add(doorHole, ramp);
 
-    // Straw egg nest box right beside the coop door
+    // Side Nest Box with Straw Ring & 3 Fresh Eggs
+    const nestBox = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.24, 0.56), coopTrim);
+    nestBox.position.set(-0.56, 0.12, 0.66);
     const nestRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.32, 0.08, 7, 16),
+      new THREE.TorusGeometry(0.22, 0.065, 7, 14),
       createToonMaterial('#EAB308'),
     );
     nestRing.rotation.x = Math.PI / 2;
-    nestRing.position.set(-0.62, 0.08, 0.48);
-    coopGroup.add(coopBody, coopRoof, doorHole, nestRing);
-    coopRayTargets.push(coopBody, coopRoof, nestRing);
+    nestRing.position.set(-0.56, 0.26, 0.66);
+    coopGroup.add(nestBox, nestRing);
+    coopRayTargets.push(nestBox, nestRing);
 
     const eggOffsets: [number, number][] = [
-      [-0.72, 0.44],
-      [-0.52, 0.46],
-      [-0.62, 0.6],
+      [-0.64, 0.62],
+      [-0.48, 0.63],
+      [-0.56, 0.75],
     ];
     for (const [ex, ez] of eggOffsets) {
       const egg = new THREE.Mesh(
-        new THREE.SphereGeometry(0.09, 10, 8),
+        new THREE.SphereGeometry(0.075, 10, 8),
         createToonMaterial('#FFFBEB'),
       );
       egg.scale.set(0.85, 1.2, 0.85);
-      egg.position.set(ex, 0.14, ez);
+      egg.position.set(ex, 0.3, ez);
       coopGroup.add(egg);
       coopRayTargets.push(egg);
       coopEggMeshes.push(egg);
     }
 
+    coopStatusBeacon.position.set(0, 1.88, 0);
+    coopStatusBeacon.visible = false;
+    coopGroup.add(coopStatusBeacon);
+
     group.add(coopGroup);
-    circleColliders.push({ x: coopX + 0.4, z: coopZ, radius: 0.9 });
+    boxColliders.push({
+      minX: coopX - 1.05,
+      maxX: coopX + 0.72,
+      minZ: coopZ - 0.64,
+      maxZ: coopZ + 0.96,
+    });
 
     const henSpots: [number, number, number][] = [
-      [8.3, -2.5, 0.6],
-      [7.9, -3.7, 2.2],
-      [8.6, -4.2, -0.8],
+      [5.9, -2.1, 0.6],
+      [6.4, -3.5, 2.2],
+      [5.2, -1.2, -0.8],
     ];
     hens.forEach((h, idx) => {
       const [hx, hz, rot] = henSpots[idx];
@@ -824,61 +1326,132 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       h.root.rotation.y = rot;
       group.add(h.root);
       coopRayTargets.push(...h.rayTargets);
+      roamingAnimals.push({
+        root: h.root,
+        kind: 'coop',
+        radius: 0.26,
+        x: hx,
+        z: hz,
+        yaw: rot,
+        targetX: hx + 0.8,
+        targetZ: hz + 0.5,
+        pauseTimer: 0.3 + idx * 0.45,
+        speed: 0.68,
+        isMoving: false,
+        updateRig: (e, d, mv) => h.update(e, d, false, mv),
+      });
     });
-
-    buildWoodenFenceChain(
-      group,
-      [
-        [7.6, -4.8],
-        [9.8, -4.8],
-        [10.8, -4.8],
-        [10.8, -2.0],
-        [7.6, -2.0],
-      ],
-      getValleyTerrainHeight,
-      circleColliders,
-    );
   }
 
-  // Cute Stone Well near path
+  // Flowering Apiary Beehive Tree ("Cây Tổ Ong")
+  const hiveX = 6.35;
+  const hiveZ = 3.85;
+  const hiveGy = getValleyTerrainHeight(hiveX, hiveZ);
+  const beehiveTree = buildBeehiveTreeProp();
+  beehiveTree.root.position.set(hiveX, hiveGy, hiveZ);
+  const honeyBeacon = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.14, 0),
+    createToonMaterial('#FDE047', { emissive: '#F59E0B', emissiveIntensity: 0.55 }),
+  );
+  honeyBeacon.position.set(hiveX + 0.65, hiveGy + 1.85, hiveZ + 0.1);
+  group.add(beehiveTree.root, honeyBeacon);
+  circleColliders.push({ x: hiveX, z: hiveZ, radius: 0.66 });
+
+  // Detailed Artisan Workshop Station ("Xưởng Chế Biến") south of the field
+  const artisanX = 1.45;
+  const artisanZ = 5.15;
+  const artisanGy = getValleyTerrainHeight(artisanX, artisanZ);
+  const artisanStation = buildArtisanStationProp();
+  artisanStation.root.position.set(artisanX, artisanGy, artisanZ);
+  const artisanBeacon = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.15, 0),
+    createToonMaterial('#FDE047', { emissive: '#EC4899', emissiveIntensity: 0.55 }),
+  );
+  artisanBeacon.position.set(artisanX + 0.55, artisanGy + 1.78, artisanZ + 0.06);
+  group.add(artisanStation.root, artisanBeacon);
+  boxColliders.push({
+    minX: artisanX - 1.24,
+    maxX: artisanX + 1.24,
+    minZ: artisanZ - 0.84,
+    maxZ: artisanZ + 0.84,
+  });
+
+  // Detailed Cobble Well near South Path (solid water cylinder, windlass roller, hanging bucket!)
   {
-    const wx = -2.8;
-    const wz = 4.4;
+    const wx = -2.75;
+    const wz = 4.45;
     const gy = getValleyTerrainHeight(wx, wz);
     const well = new THREE.Group();
     well.position.set(wx, gy, wz);
-    const wall = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.46, 0.5, 0.48, 12),
+
+    const stoneRing = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.46, 0.52, 0.5, 14),
       createToonMaterial('#94A3B8'),
     );
-    wall.position.y = 0.24;
-    const waterDisc = new THREE.Mesh(
-      new THREE.CircleGeometry(0.36, 12),
+    stoneRing.position.y = 0.25;
+    const copingRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.42, 0.075, 8, 16),
+      createToonMaterial('#64748B'),
+    );
+    copingRim.rotation.x = Math.PI / 2;
+    copingRim.position.y = 0.52;
+    const waterCore = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.35, 0.35, 0.14, 14),
       createToonMaterial('#38BDF8'),
     );
-    waterDisc.rotation.x = -Math.PI / 2;
-    waterDisc.position.y = 0.45;
+    waterCore.position.y = 0.4;
+
     for (const sx of [-0.42, 0.42]) {
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.0, 6), railWoodMat);
-      p.position.set(sx, 0.85, 0);
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 1.05, 8), railWoodMat);
+      p.position.set(sx, 0.96, 0);
       well.add(p);
     }
-    const roof = new THREE.Mesh(
-      new THREE.ConeGeometry(0.68, 0.45, 4),
-      createToonMaterial('#C26B4A'),
+    const windlass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.055, 0.055, 0.88, 10),
+      plankWoodMat,
     );
-    roof.rotation.y = Math.PI / 4;
-    roof.position.y = 1.48;
-    well.add(wall, waterDisc, roof);
+    windlass.rotation.z = Math.PI / 2;
+    windlass.position.set(0, 1.15, 0);
+    const crankArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.05), railWoodMat);
+    crankArm.position.set(0.5, 1.15, 0);
+    const bucket = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.1, 0.08, 0.18, 10),
+      plankWoodMat,
+    );
+    bucket.position.set(0, 0.82, 0);
+
+    const roofMat = createToonMaterial('#C26B4A');
+    const roofL = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 0.98), roofMat);
+    roofL.position.set(-0.26, 1.56, 0);
+    roofL.rotation.z = 0.52;
+    const roofR = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 0.98), roofMat);
+    roofR.position.set(0.26, 1.56, 0);
+    roofR.rotation.z = -0.52;
+    const roofRidge = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 1.02), railWoodMat);
+    roofRidge.position.set(0, 1.72, 0);
+
+    well.add(
+      stoneRing,
+      copingRim,
+      waterCore,
+      windlass,
+      crankArm,
+      bucket,
+      roofL,
+      roofR,
+      roofRidge,
+    );
     group.add(well);
-    circleColliders.push({ x: wx, z: wz, radius: 0.62 });
+    circleColliders.push({ x: wx, z: wz, radius: 0.64 });
   }
 
   // ---------------------------------------------------------------------------
-  // 7. 8x6 = 48 TILLABLE FARM GRID PLOTS + TARGET RING + DYNAMIC CROP MESHES
+  // 7. COMPACT 8x6 = 48 TILLABLE FARM GRID PLOTS (Zero Z-fighting!)
   // ---------------------------------------------------------------------------
   const drySoilMat = createToonMaterial('#A37044');
   const wetSoilMat = createToonMaterial('#57351D');
+  const fertilizedSoilMat = createToonMaterial('#7C4F28');
+  const fertilizedWetSoilMat = createToonMaterial('#3F2513');
   const grassPlotDotMat = createToonMaterial('#71BA52');
 
   const plotSlotMap = new Map<
@@ -894,13 +1467,13 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       soilGroup: THREE.Group;
       soilBed: THREE.Mesh;
       soilRidges: THREE.Mesh[];
+      fertSpecks: THREE.Group;
       cropAnchor: THREE.Group;
       readyStar: THREE.Mesh;
       visualKey: string;
     }
   >();
 
-  // Corner fence posts framing the 8x6 field cleanly without blocking access
   const fieldMinX = FARM_ORIGIN_X - FARM_TILE_SIZE * 0.55;
   const fieldMaxX = FARM_ORIGIN_X + (VALLEY_GRID_COLS - 0.45) * FARM_TILE_SIZE;
   const fieldMinZ = FARM_ORIGIN_Z - FARM_TILE_SIZE * 0.55;
@@ -908,14 +1481,14 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
   for (const cx of [fieldMinX, fieldMaxX]) {
     for (const cz of [fieldMinZ, fieldMaxZ]) {
       const post = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.075, 0.085, 0.65, 8),
+        new THREE.CylinderGeometry(0.07, 0.08, 0.58, 8),
         railWoodMat,
       );
-      post.position.set(cx, getValleyTerrainHeight(cx, cz) + 0.32, cz);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 6), postCapMat);
-      cap.position.set(cx, getValleyTerrainHeight(cx, cz) + 0.66, cz);
+      post.position.set(cx, getValleyTerrainHeight(cx, cz) + 0.29, cz);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), postCapMat);
+      cap.position.set(cx, getValleyTerrainHeight(cx, cz) + 0.6, cz);
       group.add(post, cap);
-      circleColliders.push({ x: cx, z: cz, radius: 0.18 });
+      circleColliders.push({ x: cx, z: cz, radius: 0.16 });
     }
   }
 
@@ -923,6 +1496,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     emissive: '#F59E0B',
     emissiveIntensity: 0.48,
   });
+  const fertSpeckMat = createToonMaterial('#A3E635');
 
   for (let row = 0; row < VALLEY_GRID_ROWS; row++) {
     for (let col = 0; col < VALLEY_GRID_COLS; col++) {
@@ -934,53 +1508,66 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       const root = new THREE.Group();
       root.position.set(cx, gy, cz);
 
-      // Subtle grass-tile corner pegs so all 48 tillable tiles read clearly
       const grassMarkers = new THREE.Group();
-      for (const sx of [-0.4, 0.4]) {
-        for (const sz of [-0.4, 0.4]) {
+      for (const sx of [-0.33, 0.33]) {
+        for (const sz of [-0.33, 0.33]) {
           const peg = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.045, 0.055, 0.02, 6),
+            new THREE.CylinderGeometry(0.04, 0.05, 0.04, 6),
             grassPlotDotMat,
           );
-          peg.position.set(sx, 0.01, sz);
+          peg.position.set(sx, 0.025, sz);
           grassMarkers.add(peg);
         }
       }
       root.add(grassMarkers);
 
-      // Sculpted ridged farm bed (shown when tilled / planted / ready)
+      // Elevated thick soil bed cleanly above y=0 (bottom = 0.015, top = 0.085 -> zero terrain Z-fight!)
       const soilGroup = new THREE.Group();
       soilGroup.visible = false;
       const soilBed = new THREE.Mesh(
-        new THREE.BoxGeometry(0.96, 0.06, 0.96),
+        new THREE.BoxGeometry(0.78, 0.07, 0.78),
         drySoilMat,
       );
-      soilBed.position.y = 0.03;
+      soilBed.position.y = 0.05;
       soilGroup.add(soilBed);
 
       const soilRidges: THREE.Mesh[] = [];
-      for (const rz of [-0.26, 0, 0.26]) {
+      for (const rz of [-0.21, 0, 0.21]) {
         const ridge = new THREE.Mesh(
-          new THREE.CapsuleGeometry(0.075, 0.72, 4, 8),
+          new THREE.CapsuleGeometry(0.06, 0.56, 4, 8),
           drySoilMat,
         );
         ridge.rotation.z = Math.PI / 2;
         ridge.scale.set(1, 1, 0.55);
-        ridge.position.set(0, 0.055, rz);
+        ridge.position.set(0, 0.085, rz);
         soilGroup.add(ridge);
         soilRidges.push(ridge);
       }
+
+      const fertSpecks = new THREE.Group();
+      fertSpecks.visible = false;
+      for (const [fx, fz] of [
+        [-0.22, -0.14],
+        [0.2, 0.16],
+        [-0.12, 0.22],
+        [0.22, -0.2],
+      ]) {
+        const sp = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 5), fertSpeckMat);
+        sp.position.set(fx, 0.115, fz);
+        fertSpecks.add(sp);
+      }
+      soilGroup.add(fertSpecks);
       root.add(soilGroup);
 
       const cropAnchor = new THREE.Group();
-      cropAnchor.position.y = 0.075;
+      cropAnchor.position.y = 0.105;
       root.add(cropAnchor);
 
       const readyStar = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.11, 0),
+        new THREE.OctahedronGeometry(0.1, 0),
         readyStarMat,
       );
-      readyStar.position.y = 0.82;
+      readyStar.position.y = 0.78;
       readyStar.visible = false;
       root.add(readyStar);
 
@@ -996,14 +1583,15 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
         soilGroup,
         soilBed,
         soilRidges,
+        fertSpecks,
         cropAnchor,
         readyStar,
-        visualKey: 'grass|none|0|0',
+        visualKey: 'grass|none|0|0|0|normal',
       });
     }
   }
 
-  // Highlight reticle frame over player's targeted tile
+  // Highlight reticle frame cleanly outside soil bed perimeter (±0.425m, y=0.075) -> zero intersection!
   const highlightGroup = new THREE.Group();
   const hlMat = createToonMaterial('#FEF08A', {
     emissive: '#FACC15',
@@ -1011,69 +1599,68 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     transparent: true,
     opacity: 0.9,
   });
-  for (const side of [-0.48, 0.48]) {
-    const barZ = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.035, 0.065), hlMat);
-    barZ.position.set(0, 0.055, side);
-    const barX = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.035, 1.02), hlMat);
-    barX.position.set(side, 0.055, 0);
+  for (const side of [-0.425, 0.425]) {
+    const barZ = new THREE.Mesh(new THREE.BoxGeometry(0.89, 0.04, 0.055), hlMat);
+    barZ.position.set(0, 0.075, side);
+    const barX = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.04, 0.89), hlMat);
+    barX.position.set(side, 0.075, 0);
     highlightGroup.add(barZ, barX);
   }
   highlightGroup.visible = false;
   group.add(highlightGroup);
 
   // ---------------------------------------------------------------------------
-  // 8. PERIMETER VALLEY TREES, FLOWERING BUSHES & COHESIVE FLORA
+  // 8. COMPACT PERIMETER VALLEY TREES, BUSHES & FLORA
   // ---------------------------------------------------------------------------
   const trees: [number, number, number, boolean][] = [
-    [-12.6, -7.2, 1.12, false],
-    [-11.8, 7.6, 1.08, true],
-    [-8.6, -9.8, 1.15, false],
-    [-5.2, -10.4, 1.05, true],
-    [1.8, -10.8, 1.14, false],
-    [8.2, -10.2, 1.12, true],
-    [13.0, -7.4, 1.18, false],
-    [13.4, -0.6, 1.1, true],
-    [13.2, 5.8, 1.15, false],
-    [8.4, 8.6, 1.08, true],
-    [2.4, 8.8, 1.14, false],
-    [-3.6, 8.6, 1.08, false],
-    [-8.8, 9.2, 1.15, true],
-    [10.2, -8.8, 1.06, false],
+    [-10.4, -5.8, 1.08, false],
+    [-9.8, 5.8, 1.04, true],
+    [-6.6, -7.8, 1.1, false],
+    [-3.6, -8.2, 1.04, true],
+    [1.6, -8.4, 1.1, false],
+    [6.8, -7.8, 1.08, true],
+    [10.2, -5.4, 1.12, false],
+    [10.6, -0.4, 1.06, true],
+    [10.2, 4.8, 1.1, false],
+    [6.8, 6.8, 1.04, true],
+    [1.6, 7.2, 1.1, false],
+    [-3.6, 6.8, 1.05, false],
+    [-7.2, 6.6, 1.1, true],
   ];
 
   const bushes: [number, number, number][] = [
-    [-7.8, 0.2, 0.9],
-    [-11.2, 4.8, 0.95],
-    [-3.6, -3.9, 0.85],
-    [2.2, -7.8, 0.92],
-    [7.4, -7.6, 0.9],
-    [11.8, -2.0, 0.9],
-    [11.8, 4.4, 0.92],
-    [5.8, 6.8, 0.9],
-    [-0.6, 6.8, 0.92],
-    [-7.6, 6.2, 0.9],
+    [-7.2, -3.2, 0.85],
+    [-9.4, 3.8, 0.9],
+    [-3.4, -3.4, 0.82],
+    [2.2, -6.2, 0.88],
+    [6.8, -6.0, 0.88],
+    [9.2, -1.6, 0.85],
+    [9.2, 3.4, 0.88],
+    [4.4, 5.8, 0.88],
+    [-0.8, 5.8, 0.88],
+    [-6.8, 5.2, 0.86],
   ];
 
   const flowers: [number, number, number][] = [];
   const grassTufts: [number, number, number][] = [];
 
-  for (let i = 0; i < 65; i++) {
+  for (let i = 0; i < 54; i++) {
     const a = rand() * Math.PI * 2;
-    const r = 7.4 + rand() * 7.2;
+    const r = 5.6 + rand() * 5.2;
     const fx = Math.cos(a) * r;
     const fz = Math.sin(a) * r;
-    if (getValleyWaterDist(fx, fz) < 2.2) continue;
-    if (getValleyPathDist(fx, fz) < 1.1) continue;
+    if (getValleyWaterDist(fx, fz) < 1.9) continue;
+    if (getValleyPathDist(fx, fz) < 1.0) continue;
     if (
-      fx >= fieldMinX - 0.6 &&
-      fx <= fieldMaxX + 0.6 &&
-      fz >= fieldMinZ - 0.6 &&
-      fz <= fieldMaxZ + 0.6
+      fx >= fieldMinX - 0.5 &&
+      fx <= fieldMaxX + 0.5 &&
+      fz >= fieldMinZ - 0.5 &&
+      fz <= fieldMaxZ + 0.5
     ) {
       continue;
     }
-    if (i % 2 === 0) flowers.push([fx, fz, 0.9 + rand() * 0.3]);
-    else grassTufts.push([fx, fz, 0.85 + rand() * 0.35]);
+    if (i % 2 === 0) flowers.push([fx, fz, 0.88 + rand() * 0.28]);
+    else grassTufts.push([fx, fz, 0.85 + rand() * 0.32]);
   }
 
   populateCohesiveIslandFlora(
@@ -1095,15 +1682,15 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
 
   buildNatureSceneryProps(group, getValleyTerrainHeight, circleColliders, {
     fallenLogs: [
-      [-10.4, -3.2, 0.65, 0.9],
-      [7.4, 5.8, -0.45, 0.95],
+      [-8.6, -3.4, 0.65, 0.85],
+      [6.2, 5.3, -0.45, 0.9],
     ],
     cairns: [
-      [-7.4, -2.6, 0.9],
-      [6.2, 6.0, 0.85],
+      [-6.8, -2.2, 0.85],
+      [4.8, 5.2, 0.82],
     ],
-    clovers: flowers.slice(0, 20).map(([x, z]) => [x + 0.25, z - 0.2, 1.0]),
-    dandelions: grassTufts.slice(0, 16).map(([x, z]) => [x - 0.2, z + 0.25, 0.95]),
+    clovers: flowers.slice(0, 18).map(([x, z]) => [x + 0.22, z - 0.18, 0.95]),
+    dandelions: grassTufts.slice(0, 14).map(([x, z]) => [x - 0.18, z + 0.22, 0.9]),
   });
 
   scene.add(group);
@@ -1166,23 +1753,21 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     const onBridge = getValleyBridgeY(rx, rz) !== null;
     if (!onBridge) {
       const wd = getValleyWaterDist(rx, rz);
-      if (wd < 1.38) {
+      if (wd < 1.24) {
         const cx = valleyBrookCenterX(rz);
         const sign = rx >= cx ? 1 : -1;
-        rx = cx + sign * 1.38;
+        rx = cx + sign * 1.24;
       }
     }
 
-    // Keep player smoothly inside cozy walkable valley perimeter
-    rx = THREE.MathUtils.clamp(rx, -12.6, 12.6);
-    rz = THREE.MathUtils.clamp(rz, -9.6, 8.8);
+    rx = THREE.MathUtils.clamp(rx, -10.2, 9.6);
+    rz = THREE.MathUtils.clamp(rz, -7.8, 7.2);
     return { x: rx, z: rz };
   };
 
   const getTargetPlotAtPlayer = (x: number, z: number, yaw: number): string | null => {
-    // Check point ~0.58m in front of player first; fallback to under player's feet
     const probes: [number, number][] = [
-      [x + Math.sin(yaw) * 0.58, z + Math.cos(yaw) * 0.58],
+      [x + Math.sin(yaw) * 0.52, z + Math.cos(yaw) * 0.52],
       [x, z],
     ];
     for (const [px, pz] of probes) {
@@ -1203,10 +1788,41 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     return null;
   };
 
+  // ---------------------------------------------------------------------------
+  // 9. GARDEN BUGS ON ACTIVE CROP & FLOWER PLOTS
+  // ---------------------------------------------------------------------------
+  interface GardenBugSlot {
+    active: boolean;
+    plotId: string;
+    def: BugDef;
+    rig: BugRigMesh | null;
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    phase: number;
+    cooldown: number;
+  }
+  const gardenBugSlots: GardenBugSlot[] = Array.from({ length: 4 }, (_, idx) => ({
+    active: false,
+    plotId: '',
+    def: pickBugForBehavior('fly'),
+    rig: null,
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: idx * 1.4,
+    phase: idx * 1.7,
+    cooldown: 1.0 + idx * 1.5,
+  }));
+  let activeCropBugTargets: { id: string; x: number; y: number; z: number; weight: number }[] = [];
+
   const syncFarmPlots = (
     plots: Record<string, FarmPlotState>,
     highlightedPlotId: string | null,
   ) => {
+    const bugCandidates: { id: string; x: number; y: number; z: number; weight: number }[] = [];
+
     for (const [id, slot] of plotSlotMap.entries()) {
       const st = plots[id];
       if (!st) continue;
@@ -1218,31 +1834,52 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
         const frac = def ? st.elapsedSec / def.growSeconds : 0;
         cropStage = frac >= 0.45 ? 1 : 0;
       }
-      const nextKey = `${st.stage}|${st.cropId ?? 'none'}|${st.watered ? 1 : 0}|${cropStage}`;
+      if ((st.stage === 'planted' || st.stage === 'ready') && st.cropId) {
+        const def = getCropById(st.cropId);
+        bugCandidates.push({
+          id,
+          x: slot.cx,
+          y: slot.gy + (cropStage === 2 ? 0.56 : 0.4),
+          z: slot.cz,
+          weight: (def?.isFlower ? 3 : 1) + (st.watered ? 1 : 0),
+        });
+      }
+
+      const mutation = st.mutation ?? 'normal';
+      const isFert = Boolean(st.fertilized);
+      const nextKey = `${st.stage}|${st.cropId ?? 'none'}|${st.watered ? 1 : 0}|${isFert ? 1 : 0}|${cropStage}|${mutation}`;
       if (nextKey !== slot.visualKey) {
         slot.visualKey = nextKey;
         const isDug = st.stage !== 'grass';
         slot.grassMarkers.visible = !isDug;
         slot.soilGroup.visible = isDug;
-        const soilMat = st.watered ? wetSoilMat : drySoilMat;
+        const soilMat = st.watered
+          ? isFert
+            ? fertilizedWetSoilMat
+            : wetSoilMat
+          : isFert
+            ? fertilizedSoilMat
+            : drySoilMat;
         slot.soilBed.material = soilMat;
         for (const r of slot.soilRidges) {
           r.material = soilMat;
         }
+        slot.fertSpecks.visible = isFert;
 
-        // Rebuild crop mesh inside anchor only when crop/stage changes
         while (slot.cropAnchor.children.length > 0) {
           const old = slot.cropAnchor.children[0];
           slot.cropAnchor.remove(old);
           disposeObjTree(old);
         }
         if ((st.stage === 'planted' || st.stage === 'ready') && st.cropId) {
-          const mesh = buildCropStageMesh(st.cropId, cropStage);
+          const mesh = buildCropStageMesh(st.cropId, cropStage, mutation);
           slot.cropAnchor.add(mesh);
         }
         slot.readyStar.visible = st.stage === 'ready';
       }
     }
+
+    activeCropBugTargets = bugCandidates;
 
     if (highlightedPlotId && plotSlotMap.has(highlightedPlotId)) {
       const target = plotSlotMap.get(highlightedPlotId)!;
@@ -1253,37 +1890,119 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     }
   };
 
-  let milkReadyFlag = false;
+  const evaluateValleyNetCatch = (
+    px: number,
+    _py: number,
+    pz: number,
+    yaw: number,
+  ): NetCatchEvalResult => {
+    const netX = px + Math.sin(yaw) * 1.0;
+    const netZ = pz + Math.cos(yaw) * 1.0;
+    let bestSlot: GardenBugSlot | null = null;
+    let bestDist = 1.24;
+    let missedNearBug = false;
 
-  const syncLivestock = (milkReady: boolean, coopEggCount: number) => {
+    for (const slot of gardenBugSlots) {
+      if (!slot.active || !slot.rig) continue;
+      const d = Math.hypot(slot.x - netX, slot.z - netZ);
+      if (d < bestDist) {
+        bestDist = d;
+        bestSlot = slot;
+      } else if (Math.hypot(slot.x - px, slot.z - pz) < 2.1) {
+        missedNearBug = true;
+      }
+    }
+
+    if (!bestSlot) {
+      return { caught: null, missedNearBug };
+    }
+
+    const def = bestSlot.def;
+    const weightKg = rollBugWeight(def);
+    const xuValue = def.rarity === 'rare' ? 2 : 1;
+
+    bestSlot.active = false;
+    bestSlot.cooldown = 7.5 + Math.random() * 5.0;
+    if (bestSlot.rig) {
+      group.remove(bestSlot.rig.group);
+      disposeObjTree(bestSlot.rig.group);
+      bestSlot.rig = null;
+    }
+
+    return {
+      caught: { def, weightKg, xuValue },
+      missedNearBug: false,
+    };
+  };
+
+  let milkReadyFlag = false;
+  let woolReadyFlag = false;
+  let honeyReadyFlag = false;
+  let artisanActiveFlag = false;
+  let careSnapshot: Record<AnimalGroupKey, AnimalCareEntry> = {
+    cow: { fed: true, sick: false },
+    coop: { fed: true, sick: false },
+    sheep: { fed: true, sick: false },
+  };
+
+  const syncLivestock = (
+    milkReady: boolean,
+    coopEggCount: number,
+    woolReady = false,
+    honeyReady = false,
+    artisanActive = false,
+    animalCare?: Record<AnimalGroupKey, AnimalCareEntry>,
+  ) => {
     milkReadyFlag = milkReady;
-    milkBeacon.visible = milkReady;
+    woolReadyFlag = woolReady;
+    honeyReadyFlag = honeyReady;
+    artisanActiveFlag = artisanActive;
+    if (animalCare) {
+      careSnapshot = animalCare;
+    }
+
+    milkBeacon.visible = milkReady || careSnapshot.cow.sick || !careSnapshot.cow.fed;
+    milkBeacon.material = careSnapshot.cow.sick
+      ? sickBeaconMat
+      : milkReady
+        ? milkBeaconMat
+        : hungryBeaconMat;
+
+    woolBeacon.visible = woolReady || careSnapshot.sheep.sick || !careSnapshot.sheep.fed;
+    woolBeacon.material = careSnapshot.sheep.sick
+      ? sickBeaconMat
+      : woolReady
+        ? milkBeaconMat
+        : hungryBeaconMat;
+
+    coopStatusBeacon.visible = careSnapshot.coop.sick || !careSnapshot.coop.fed;
+    coopStatusBeacon.material = careSnapshot.coop.sick ? sickBeaconMat : hungryBeaconMat;
+
+    honeyBeacon.visible = honeyReady;
+    artisanBeacon.visible = artisanActive;
     for (let i = 0; i < coopEggMeshes.length; i++) {
       coopEggMeshes[i].visible = i < coopEggCount;
     }
   };
 
-  const kitchenGy = getValleyTerrainHeight(0.6, -5.2);
   const farmerGy = getValleyTerrainHeight(farmerX, farmerZ);
-  const cowGy = getValleyTerrainHeight(8.6, 1.4);
-  const coopGy = getValleyTerrainHeight(8.4, -3.4);
 
   return {
     group,
     getGroundHeight,
     resolveCollision,
     getSpawnPoint: () => {
-      const sx = -7.0;
-      const sz = 4.2;
+      const sx = -7.2;
+      const sz = 2.0;
       return { x: sx, y: getGroundHeight(sx, sz), z: sz };
     },
     getBalloonAnchor: () => balloon.anchor,
     getKitchenAnchor: () => ({
-      x: 0.5,
-      y: kitchenGy + 2.05,
-      z: -6.2,
-      groundX: 0.5,
-      groundZ: -5.0,
+      x: houseX + 1.15,
+      y: houseGy + 2.25,
+      z: houseZ + 0.4,
+      groundX: houseX + 0.9,
+      groundZ: houseZ + 1.45,
     }),
     getKitchenRayTargets: () => kitchenRayTargets,
     getFarmerAnchor: () => ({
@@ -1291,25 +2010,49 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       y: farmerGy + 1.85,
       z: farmerZ,
       groundX: farmerX,
-      groundZ: farmerZ + 1.5,
+      groundZ: farmerZ + 1.45,
     }),
     getFarmerRayTargets: () => farmerRayTargets,
     getCowAnchor: () => ({
-      x: 9.2,
-      y: cowGy + 1.55,
-      z: 1.4,
-      groundX: 7.4,
-      groundZ: 1.4,
+      x: cow1.root.position.x,
+      y: cow1.root.position.y + 1.0,
+      z: cow1.root.position.z,
+      groundX: cow1.root.position.x,
+      groundZ: cow1.root.position.z,
     }),
     getCowRayTargets: () => cowRayTargets,
     getCoopAnchor: () => ({
-      x: 8.9,
-      y: coopGy + 1.45,
-      z: -3.2,
-      groundX: 7.4,
-      groundZ: -3.2,
+      x: coopX - 0.1,
+      y: coopGy + 1.55,
+      z: coopZ,
+      groundX: coopX - 1.25,
+      groundZ: coopZ,
     }),
     getCoopRayTargets: () => coopRayTargets,
+    getSheepAnchor: () => ({
+      x: sheep1.root.position.x,
+      y: sheep1.root.position.y + 0.92,
+      z: sheep1.root.position.z,
+      groundX: sheep1.root.position.x,
+      groundZ: sheep1.root.position.z,
+    }),
+    getSheepRayTargets: () => sheepRayTargets,
+    getHiveAnchor: () => ({
+      x: hiveX + 0.4,
+      y: hiveGy + 2.0,
+      z: hiveZ + 0.1,
+      groundX: hiveX,
+      groundZ: hiveZ,
+    }),
+    getHiveRayTargets: () => beehiveTree.rayTargets,
+    getArtisanAnchor: () => ({
+      x: artisanX,
+      y: artisanGy + 2.1,
+      z: artisanZ,
+      groundX: artisanX,
+      groundZ: artisanZ,
+    }),
+    getArtisanRayTargets: () => artisanStation.rayTargets,
     getTargetPlotAtPlayer,
     getPlotWorldCenter: (plotId: string) => {
       const slot = plotSlotMap.get(plotId);
@@ -1318,40 +2061,222 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     },
     syncFarmPlots,
     syncLivestock,
+    evaluateValleyNetCatch,
     clampCameraPosition: (camPos: THREE.Vector3, activeGroundY: number) => {
-      const minY = Math.max(activeGroundY + 0.6, getValleyTerrainHeight(camPos.x, camPos.z) + 0.72);
+      const minY = Math.max(
+        activeGroundY + 0.6,
+        getValleyTerrainHeight(camPos.x, camPos.z) + 0.72,
+      );
       if (camPos.y < minY) camPos.y = minY;
     },
     update: (elapsed: number, delta: number) => {
-      waterTextures.update(elapsed, delta);
+      const dt = Math.min(delta, 0.05);
+      waterTextures.update(elapsed, dt);
       balloon.update(elapsed);
-      cow1.update(elapsed, delta, milkReadyFlag);
-      cow2.update(elapsed, delta, milkReadyFlag);
-      for (const h of hens) h.update(elapsed, delta);
+      beehiveTree.update(elapsed, honeyReadyFlag);
+      artisanStation.update(elapsed, artisanActiveFlag);
+
+      // Free-roaming gentle meadow wander AI with pairwise separation & obstacle repulsion
+      for (let i = 0; i < roamingAnimals.length; i++) {
+        const a = roamingAnimals[i];
+        const sick = careSnapshot[a.kind].sick;
+        const moveScale = sick ? 0.35 : 1.0;
+
+        if (a.pauseTimer > 0) {
+          a.pauseTimer -= dt;
+          a.isMoving = false;
+          if (a.pauseTimer <= 0) {
+            const [tx, tz] = pickMeadowTarget(a.x, a.z, a.radius);
+            a.targetX = tx;
+            a.targetZ = tz;
+          }
+        } else {
+          let dirX = a.targetX - a.x;
+          let dirZ = a.targetZ - a.z;
+          const dist = Math.hypot(dirX, dirZ);
+
+          if (dist < 0.24) {
+            a.pauseTimer = 1.0 + Math.random() * 1.8;
+            a.isMoving = false;
+          } else {
+            dirX /= dist;
+            dirZ /= dist;
+
+            // Strong pairwise separation force so animals NEVER overlap or clump
+            let sepX = 0;
+            let sepZ = 0;
+            for (let j = 0; j < roamingAnimals.length; j++) {
+              if (i === j) continue;
+              const o = roamingAnimals[j];
+              const ox = a.x - o.x;
+              const oz = a.z - o.z;
+              const d = Math.hypot(ox, oz);
+              const minSep = a.radius + o.radius + 0.45;
+              if (d < minSep) {
+                const push = (minSep - d) / minSep;
+                const inv = d > 0.001 ? 1 / d : 1;
+                sepX += (ox * inv || Math.cos(i)) * push * 2.2;
+                sepZ += (oz * inv || Math.sin(i)) * push * 2.2;
+              }
+            }
+
+            const steerX = dirX + sepX;
+            const steerZ = dirZ + sepZ;
+            const desiredYaw = Math.atan2(steerX, steerZ);
+            let diff = desiredYaw - a.yaw;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            a.yaw += diff * Math.min(1, dt * 4.8);
+
+            const step = Math.min(dist, a.speed * moveScale * dt);
+            const nextX = a.x + Math.sin(a.yaw) * step;
+            const nextZ = a.z + Math.cos(a.yaw) * step;
+            if (isFreeMeadowPoint(nextX, nextZ, a.radius)) {
+              a.x = nextX;
+              a.z = nextZ;
+              a.isMoving = true;
+            } else {
+              const [tx, tz] = pickMeadowTarget(a.x, a.z, a.radius);
+              a.targetX = tx;
+              a.targetZ = tz;
+              a.pauseTimer = 0.25;
+              a.isMoving = false;
+            }
+          }
+        }
+
+        // Gentle immediate separation nudge even when paused so two animals never stand merged
+        for (let j = i + 1; j < roamingAnimals.length; j++) {
+          const b = roamingAnimals[j];
+          const dx = a.x - b.x;
+          const dz = a.z - b.z;
+          const d = Math.hypot(dx, dz);
+          const minSep = a.radius + b.radius + 0.28;
+          if (d < minSep) {
+            const inv = d > 0.001 ? 1 / d : 1;
+            const nudge = (minSep - d) * 0.45;
+            const nx = a.x + dx * inv * nudge;
+            const nz = a.z + dz * inv * nudge;
+            if (isFreeMeadowPoint(nx, nz, a.radius)) {
+              a.x = nx;
+              a.z = nz;
+            }
+          }
+        }
+
+        const hop = a.isMoving ? Math.abs(Math.sin(elapsed * 8.5 + i)) * 0.025 : 0;
+        a.root.position.set(a.x, getValleyTerrainHeight(a.x, a.z) + hop, a.z);
+        a.root.rotation.y = a.yaw;
+        a.updateRig(elapsed, dt, a.isMoving);
+      }
+
+      // Garden Bug spawning & wing flutter on active farm plots
+      for (let i = 0; i < gardenBugSlots.length; i++) {
+        const b = gardenBugSlots[i];
+        if (!b.active) {
+          b.cooldown -= dt;
+          if (b.cooldown <= 0 && activeCropBugTargets.length > 0) {
+            const used = new Set(
+              gardenBugSlots.filter((s) => s.active).map((s) => s.plotId),
+            );
+            const avail = activeCropBugTargets.filter((c) => !used.has(c.id));
+            if (avail.length > 0) {
+              const totalW = avail.reduce((s, c) => s + c.weight, 0);
+              let pickR = Math.random() * totalW;
+              let chosen = avail[0];
+              for (const c of avail) {
+                pickR -= c.weight;
+                if (pickR <= 0) {
+                  chosen = c;
+                  break;
+                }
+              }
+              b.def = pickBugForBehavior('fly');
+              b.rig = buildBug3DMesh(b.def.id);
+              b.rig.group.scale.setScalar(b.def.scale * 1.15);
+              b.plotId = chosen.id;
+              b.x = chosen.x;
+              b.y = chosen.y;
+              b.z = chosen.z;
+              b.yaw = Math.random() * Math.PI * 2;
+              b.active = true;
+              b.rig.group.position.set(b.x, b.y, b.z);
+              b.rig.group.rotation.y = b.yaw;
+              group.add(b.rig.group);
+            } else {
+              b.cooldown = 3.0;
+            }
+          }
+        } else if (b.rig) {
+          const stillActive = activeCropBugTargets.find((c) => c.id === b.plotId);
+          if (!stillActive) {
+            b.active = false;
+            b.cooldown = 4.0;
+            group.remove(b.rig.group);
+            disposeObjTree(b.rig.group);
+            b.rig = null;
+          } else {
+            const orbit = elapsed * 1.2 + b.phase;
+            b.x = stillActive.x + Math.cos(orbit) * 0.22;
+            b.z = stillActive.z + Math.sin(orbit) * 0.22;
+            b.y = stillActive.y + Math.sin(elapsed * 3.2 + b.phase) * 0.08;
+            b.yaw = -orbit;
+            b.rig.group.position.set(b.x, b.y, b.z);
+            b.rig.group.rotation.y = b.yaw;
+            const flap = Math.sin(elapsed * 16 + b.phase) * 0.62;
+            if (b.rig.wingLeftPivot) b.rig.wingLeftPivot.rotation.z = flap;
+            if (b.rig.wingRightPivot) b.rig.wingRightPivot.rotation.z = -flap;
+          }
+        }
+      }
 
       farmerHeadGroup.rotation.y = Math.sin(elapsed * 1.4) * 0.22;
       farmerArmWave.rotation.z = 0.25 + Math.max(0, Math.sin(elapsed * 2.5)) * 0.45;
 
       if (milkBeacon.visible) {
         milkBeacon.rotation.y = elapsed * 2.2;
-        milkBeacon.position.y = cowGy + 1.45 + Math.sin(elapsed * 3.5) * 0.1;
+        milkBeacon.position.set(
+          cow1.root.position.x,
+          cow1.root.position.y + 0.92 + Math.sin(elapsed * 3.5) * 0.08,
+          cow1.root.position.z,
+        );
+      }
+      if (woolBeacon.visible) {
+        woolBeacon.rotation.y = elapsed * 2.2;
+        woolBeacon.position.set(
+          sheep1.root.position.x,
+          sheep1.root.position.y + 0.85 + Math.sin(elapsed * 3.5 + 1) * 0.08,
+          sheep1.root.position.z,
+        );
+      }
+      if (coopStatusBeacon.visible) {
+        coopStatusBeacon.rotation.y = elapsed * 2.2;
+        coopStatusBeacon.position.y = 1.88 + Math.sin(elapsed * 3.5 + 1.5) * 0.08;
+      }
+      if (honeyBeacon.visible) {
+        honeyBeacon.rotation.y = elapsed * 2.2;
+        honeyBeacon.position.y = hiveGy + 1.88 + Math.sin(elapsed * 3.5 + 2) * 0.08;
+      }
+      if (artisanBeacon.visible) {
+        artisanBeacon.rotation.y = elapsed * 2.6;
+        artisanBeacon.position.y = artisanGy + 1.78 + Math.sin(elapsed * 3.8) * 0.08;
       }
 
       for (const slot of plotSlotMap.values()) {
         if (slot.readyStar.visible) {
           slot.readyStar.rotation.y = elapsed * 2.4;
-          slot.readyStar.position.y = 0.8 + Math.sin(elapsed * 4 + slot.col) * 0.08;
+          slot.readyStar.position.y = 0.78 + Math.sin(elapsed * 4 + slot.col) * 0.07;
         }
       }
 
       for (const sp of smokePuffs) {
         const cycle = (elapsed * 0.28 + sp.offset) % 1;
-        sp.mesh.position.y = kitchenGy + 3.35 + cycle * 1.3;
-        sp.mesh.scale.setScalar(0.65 + cycle * 0.9);
+        sp.mesh.position.y = houseGy + 3.68 + cycle * 1.25;
+        sp.mesh.scale.setScalar(0.65 + cycle * 0.85);
       }
       for (const st of steamPuffs) {
         const cycle = (elapsed * 0.55 + st.offset) % 1;
-        st.mesh.position.y = kitchenGy + 1.32 + cycle * 0.65;
+        st.mesh.position.y = houseGy + 1.38 + cycle * 0.62;
         st.mesh.scale.setScalar(0.55 + Math.sin(cycle * Math.PI) * 0.45);
       }
     },

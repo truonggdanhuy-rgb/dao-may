@@ -865,6 +865,85 @@ export function buildFarmItem3DMesh(itemId: string): THREE.Group | null {
       return g;
     }
 
+    case 'item_fertilizer': {
+      const sack = new THREE.Mesh(
+        new THREE.SphereGeometry(0.145, 12, 10),
+        createToonMaterial('#A3E635'),
+      );
+      sack.scale.set(1.0, 1.25, 0.78);
+      sack.position.y = 0.14;
+      const collar = new THREE.Mesh(
+        new THREE.TorusGeometry(0.068, 0.016, 6, 12),
+        createToonMaterial('#65A30D'),
+      );
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = 0.27;
+      const top = new THREE.Mesh(
+        new THREE.ConeGeometry(0.09, 0.07, 8),
+        createToonMaterial('#BEF264'),
+      );
+      top.rotation.x = Math.PI;
+      top.position.y = 0.305;
+      const leaf = new THREE.Mesh(
+        new THREE.SphereGeometry(0.048, 8, 6),
+        createToonMaterial('#15803D'),
+      );
+      leaf.scale.set(1.3, 0.5, 0.6);
+      leaf.position.set(0, 0.14, 0.115);
+      g.add(sack, collar, top, leaf);
+      return g;
+    }
+
+    case 'item_animal_feed': {
+      const bag = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.26, 0.13),
+        createToonMaterial('#FDE68A'),
+      );
+      bag.position.y = 0.14;
+      const band = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 0.07, 0.15),
+        createToonMaterial('#D97706'),
+      );
+      band.position.y = 0.14;
+      const hay = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.075, 0.095, 0.07, 10),
+        createToonMaterial('#EAB308'),
+      );
+      hay.position.y = 0.295;
+      g.add(bag, band, hay);
+      return g;
+    }
+
+    case 'item_animal_med': {
+      const bottle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.095, 0.105, 0.22, 12),
+        createToonMaterial('#FFFDF9'),
+      );
+      bottle.position.y = 0.12;
+      const liquid = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.088, 0.098, 0.12, 12),
+        createToonMaterial('#FB7185'),
+      );
+      liquid.position.y = 0.085;
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.058, 0.058, 0.055, 10),
+        createToonMaterial('#E11D48'),
+      );
+      cap.position.y = 0.255;
+      const crossV = new THREE.Mesh(
+        new THREE.BoxGeometry(0.032, 0.09, 0.03),
+        createToonMaterial('#E11D48'),
+      );
+      crossV.position.set(0, 0.15, 0.098);
+      const crossH = new THREE.Mesh(
+        new THREE.BoxGeometry(0.09, 0.032, 0.03),
+        createToonMaterial('#E11D48'),
+      );
+      crossH.position.set(0, 0.15, 0.098);
+      g.add(bottle, liquid, cap, crossV, crossH);
+      return g;
+    }
+
     default:
       return null;
   }
@@ -886,10 +965,10 @@ export function buildDish3DMesh(dishId: string): THREE.Group {
     );
     plate.position.y = 0.021;
     const inner = new THREE.Mesh(
-      new THREE.CylinderGeometry(radius * 0.84, radius * 0.84, 0.012, 20),
+      new THREE.CylinderGeometry(radius * 0.82, radius * 0.82, 0.014, 20),
       rimMat,
     );
-    inner.position.y = 0.039;
+    inner.position.y = 0.045;
     g.add(plate, inner);
   };
 
@@ -1171,7 +1250,12 @@ export function buildDish3DMesh(dishId: string): THREE.Group {
 export interface FarmAnimalRig {
   root: THREE.Group;
   rayTargets: THREE.Object3D[];
-  update: (elapsed: number, delta: number, isReady?: boolean) => void;
+  update: (
+    elapsed: number,
+    delta: number,
+    isReady?: boolean,
+    isMoving?: boolean,
+  ) => void;
 }
 
 /**
@@ -1282,12 +1366,16 @@ export function buildDairyCowRig(variant: 'spotted' | 'caramel'): FarmAnimalRig 
   tailPivot.add(tailShaft, tailTuft);
   root.add(tailPivot);
 
+  root.scale.setScalar(0.62);
+
   return {
     root,
     rayTargets,
-    update: (elapsed, _delta, isReady = false) => {
+    update: (elapsed, _delta, isReady = false, isMoving = false) => {
       const phase = variant === 'spotted' ? 0 : 1.9;
-      headPivot.rotation.x = 0.12 + Math.sin(elapsed * 1.4 + phase) * 0.18;
+      headPivot.rotation.x = isMoving
+        ? 0.05 + Math.sin(elapsed * 6.5 + phase) * 0.08
+        : 0.14 + Math.sin(elapsed * 1.4 + phase) * 0.18;
       headPivot.rotation.y = Math.sin(elapsed * 0.7 + phase) * 0.16;
       tailPivot.rotation.z = Math.sin(elapsed * 4.2 + phase) * 0.28;
       if (isReady) {
@@ -1371,16 +1459,18 @@ export function buildFarmHenRig(variant: 'white' | 'gold' | 'brown'): FarmAnimal
   }
 
   const phase = variant === 'white' ? 0 : variant === 'gold' ? 2.1 : 4.2;
+  root.scale.setScalar(0.68);
 
   return {
     root,
     rayTargets,
-    update: (elapsed) => {
-      const peck = Math.max(0, Math.sin(elapsed * 2.8 + phase));
+    update: (elapsed, _delta, _isReady = false, isMoving = false) => {
+      const peck = isMoving ? 0 : Math.max(0, Math.sin(elapsed * 2.8 + phase));
       bodyPivot.rotation.x = Math.pow(peck, 6) * 0.42;
-      bodyPivot.position.y = 0.14 + Math.abs(Math.sin(elapsed * 2.2 + phase)) * 0.02;
-      wingL.rotation.z = -0.15 - Math.abs(Math.sin(elapsed * 4.5 + phase)) * 0.14;
-      wingR.rotation.z = 0.15 + Math.abs(Math.sin(elapsed * 4.5 + phase)) * 0.14;
+      bodyPivot.position.y =
+        0.14 + Math.abs(Math.sin(elapsed * (isMoving ? 9.5 : 2.2) + phase)) * (isMoving ? 0.035 : 0.018);
+      wingL.rotation.z = -0.15 - Math.abs(Math.sin(elapsed * (isMoving ? 10 : 4.5) + phase)) * 0.16;
+      wingR.rotation.z = 0.15 + Math.abs(Math.sin(elapsed * (isMoving ? 10 : 4.5) + phase)) * 0.16;
     },
   };
 }
@@ -1458,12 +1548,15 @@ export function buildFluffySheepRig(variant: 'cream' | 'cotton'): FarmAnimalRig 
   root.add(headPivot);
 
   const phase = variant === 'cream' ? 0.8 : 3.2;
+  root.scale.setScalar(0.58);
 
   return {
     root,
     rayTargets,
-    update: (elapsed, _delta, isReady = false) => {
-      headPivot.rotation.x = 0.08 + Math.sin(elapsed * 1.6 + phase) * 0.16;
+    update: (elapsed, _delta, isReady = false, isMoving = false) => {
+      headPivot.rotation.x = isMoving
+        ? 0.04 + Math.sin(elapsed * 7.2 + phase) * 0.07
+        : 0.08 + Math.sin(elapsed * 1.6 + phase) * 0.16;
       headPivot.rotation.y = Math.sin(elapsed * 0.8 + phase) * 0.2;
       woolGroup.scale.setScalar(isReady ? 1.06 + Math.sin(elapsed * 3.5) * 0.02 : 0.92);
     },
@@ -1471,7 +1564,7 @@ export function buildFluffySheepRig(variant: 'cream' | 'cotton'): FarmAnimalRig 
 }
 
 /**
- * Flowering Apiary Tree with hanging Golden Beehive & buzzing 3D bees!
+ * Flowering Apiary Tree with hanging Golden Beehive, Wooden Bee Box & buzzing 3D bees!
  */
 export function buildBeehiveTreeProp(): {
   root: THREE.Group;
@@ -1483,37 +1576,64 @@ export function buildBeehiveTreeProp(): {
 
   const trunkMat = createToonMaterial('#8B5A3C');
   const canopyMat = createToonMaterial('#7AC75E');
+  const canopyAltMat = createToonMaterial('#8FD86E');
   const hiveMat = createToonMaterial('#F59E0B');
   const stripeMat = createToonMaterial('#D97706');
   const boxMat = createToonMaterial('#FDE68A');
+  const woodTrimMat = createToonMaterial('#B4753E');
+  const blossomMat = createToonMaterial('#F9A8D4');
 
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.26, 1.75, 10), trunkMat);
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.25, 1.75, 10), trunkMat);
   trunk.position.y = 0.88;
   root.add(trunk);
   rayTargets.push(trunk);
 
+  // Flared roots around base
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.4;
+    const rt = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.14, 0.34), trunkMat);
+    rt.position.set(Math.sin(a) * 0.22, 0.07, Math.cos(a) * 0.22);
+    rt.rotation.y = a;
+    root.add(rt);
+  }
+
   const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.09, 0.85, 8), trunkMat);
-  branch.position.set(0.38, 1.5, 0);
+  branch.position.set(0.38, 1.48, 0);
   branch.rotation.z = -0.95;
   root.add(branch);
 
-  const canopies: [number, number, number, number][] = [
-    [0, 2.1, 0, 0.88],
-    [-0.45, 1.9, 0.25, 0.62],
-    [0.48, 1.95, -0.15, 0.66],
+  const canopies: [number, number, number, number, boolean][] = [
+    [0, 2.1, 0, 0.86, false],
+    [-0.45, 1.9, 0.25, 0.6, true],
+    [0.48, 1.95, -0.15, 0.64, false],
+    [-0.1, 2.55, -0.12, 0.56, true],
   ];
-  for (const [cx, cy, cz, cr] of canopies) {
-    const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(cr, 1), canopyMat);
+  for (const [cx, cy, cz, cr, alt] of canopies) {
+    const puff = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(cr, 1),
+      alt ? canopyAltMat : canopyMat,
+    );
     root.add(puff);
     puff.position.set(cx, cy, cz);
     rayTargets.push(puff);
   }
 
-  // Hanging Golden Honeycomb Hive
+  for (const [fx, fy, fz] of [
+    [-0.55, 2.05, 0.6],
+    [0.35, 2.32, 0.52],
+    [0.62, 1.98, 0.3],
+    [-0.25, 2.55, 0.28],
+  ]) {
+    const bl = new THREE.Mesh(new THREE.SphereGeometry(0.085, 7, 6), blossomMat);
+    bl.position.set(fx, fy, fz);
+    root.add(bl);
+  }
+
+  // Hanging Golden Honeycomb Skep Hive
   const hiveGroup = new THREE.Group();
-  hiveGroup.position.set(0.68, 1.28, 0.1);
+  hiveGroup.position.set(0.68, 1.26, 0.1);
   for (let i = 0; i < 4; i++) {
-    const r = i === 0 ? 0.14 : i === 3 ? 0.12 : 0.19;
+    const r = i === 0 ? 0.13 : i === 3 ? 0.11 : 0.18;
     const tier = new THREE.Mesh(
       new THREE.TorusGeometry(r, 0.052, 8, 14),
       i % 2 === 0 ? hiveMat : stripeMat,
@@ -1523,32 +1643,35 @@ export function buildBeehiveTreeProp(): {
     hiveGroup.add(tier);
     rayTargets.push(tier);
   }
-  const hole = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), createToonMaterial('#451A03'));
-  hole.position.set(0, -0.14, 0.2);
+  const hole = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 6), createToonMaterial('#451A03'));
+  hole.position.set(0, -0.14, 0.19);
   hiveGroup.add(hole);
   root.add(hiveGroup);
 
-  // Cute wooden apiary crate at base
-  const apiary = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.54, 0.48), boxMat);
-  apiary.position.set(-0.56, 0.27, 0.24);
-  const apiaryRoof = new THREE.Mesh(
-    new THREE.BoxGeometry(0.7, 0.08, 0.56),
-    createToonMaterial('#D97706'),
-  );
-  apiaryRoof.position.set(-0.56, 0.56, 0.24);
-  root.add(apiary, apiaryRoof);
-  rayTargets.push(apiary, apiaryRoof);
+  // Detailed Two-Tier Langstroth Bee Box on Timber Stand
+  const boxStand = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.16, 0.44), woodTrimMat);
+  boxStand.position.set(-0.56, 0.08, 0.24);
+  const apiaryLower = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.28, 0.42), boxMat);
+  apiaryLower.position.set(-0.56, 0.30, 0.24);
+  const apiaryUpper = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.24, 0.42), createToonMaterial('#FEF3C7'));
+  apiaryUpper.position.set(-0.56, 0.56, 0.24);
+  const landingLedge = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.12), woodTrimMat);
+  landingLedge.position.set(-0.56, 0.20, 0.48);
+  const apiaryRoof = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.09, 0.54), stripeMat);
+  apiaryRoof.position.set(-0.56, 0.725, 0.24);
+  root.add(boxStand, apiaryLower, apiaryUpper, landingLedge, apiaryRoof);
+  rayTargets.push(apiaryLower, apiaryUpper, apiaryRoof);
 
   // 3 Tiny buzzing 3D bees
   const bees: THREE.Group[] = [];
   const beeBodyMat = createToonMaterial('#FACC15');
-  const beeWingMat = createToonMaterial('#FFFFFF', { transparent: true, opacity: 0.85 });
+  const beeWingMat = createToonMaterial('#FFFFFF', { transparent: true, opacity: 0.88 });
   for (let i = 0; i < 3; i++) {
     const bee = new THREE.Group();
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), beeBodyMat);
     b.scale.set(0.85, 0.85, 1.25);
-    const w = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.01, 0.045), beeWingMat);
-    w.position.y = 0.036;
+    const w = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.02, 0.045), beeWingMat);
+    w.position.y = 0.045;
     bee.add(b, w);
     root.add(bee);
     bees.push(bee);
@@ -1574,7 +1697,7 @@ export function buildBeehiveTreeProp(): {
 }
 
 /**
- * Cozy Artisan Workshop Station: Wooden Windmill Millstone + Copper Jam & Juice Press.
+ * Cozy Artisan Workshop Station: Stone Windmill Tower, Copper Jam Cauldron & Oak Juice Press.
  */
 export function buildArtisanStationProp(): {
   root: THREE.Group;
@@ -1585,54 +1708,84 @@ export function buildArtisanStationProp(): {
   const rayTargets: THREE.Object3D[] = [];
 
   const stoneMat = createToonMaterial('#94A3B8');
+  const stoneTrimMat = createToonMaterial('#64748B');
   const woodMat = createToonMaterial('#A96E42');
+  const darkWoodMat = createToonMaterial('#7C4D2B');
   const copperMat = createToonMaterial('#E07A42');
-  const roofMat = createToonMaterial('#5B9BD5');
+  const brassMat = createToonMaterial('#FACC15');
+  const roofMat = createToonMaterial('#4B89C8');
 
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.16, 1.55), woodMat);
-  deck.position.y = 0.08;
-  root.add(deck);
-  rayTargets.push(deck);
+  // Stone foundation plinth + raised timber deck (well separated, zero Z-fighting)
+  const stonePlinth = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.14, 1.65), stoneTrimMat);
+  stonePlinth.position.y = 0.07;
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.30, 0.12, 1.50), woodMat);
+  deck.position.y = 0.20;
+  root.add(stonePlinth, deck);
+  rayTargets.push(stonePlinth, deck);
 
-  // Stone Mill Tower with Spinning Wooden Vanes
-  const millBase = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 1.45, 10), stoneMat);
-  millBase.position.set(-0.55, 0.88, -0.05);
-  const millRoof = new THREE.Mesh(new THREE.ConeGeometry(0.62, 0.58, 10), roofMat);
-  millRoof.position.set(-0.55, 1.88, -0.05);
-  root.add(millBase, millRoof);
-  rayTargets.push(millBase, millRoof);
+  // Stone Mill Tower with timber doorway, collar trim, conical roof & finial
+  const millPlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.62, 0.22, 12), stoneTrimMat);
+  millPlinth.position.set(-0.56, 0.37, -0.08);
+  const millBase = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.56, 1.32, 12), stoneMat);
+  millBase.position.set(-0.56, 1.14, -0.08);
+  const millCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.10, 12), darkWoodMat);
+  millCollar.position.set(-0.56, 1.82, -0.08);
+  const millRoof = new THREE.Mesh(new THREE.ConeGeometry(0.66, 0.62, 12), roofMat);
+  millRoof.position.set(-0.56, 2.18, -0.08);
+  const millFinial = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), brassMat);
+  millFinial.position.set(-0.56, 2.52, -0.08);
+  const millDoor = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.48, 0.12), darkWoodMat);
+  millDoor.position.set(-0.56, 0.54, 0.46);
+  root.add(millPlinth, millBase, millCollar, millRoof, millFinial, millDoor);
+  rayTargets.push(millBase, millRoof, millDoor);
+
+  // Rotor Hub & 4 Offset Wooden Sails (sail offset cleanly along +Z past spar!)
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.16, 10), darkWoodMat);
+  hub.rotation.x = Math.PI / 2;
+  hub.position.set(-0.56, 1.50, 0.44);
+  root.add(hub);
 
   const rotor = new THREE.Group();
-  rotor.position.set(-0.55, 1.38, 0.44);
+  rotor.position.set(-0.56, 1.50, 0.52);
+  const sailMat = createToonMaterial('#FFFDF7');
   for (let i = 0; i < 4; i++) {
     const arm = new THREE.Group();
     arm.rotation.z = (i * Math.PI) / 2;
-    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.68, 0.035), woodMat);
-    spar.position.y = 0.34;
-    const sail = new THREE.Mesh(
-      new THREE.BoxGeometry(0.22, 0.44, 0.018),
-      createToonMaterial('#FFFDF7'),
-    );
-    sail.position.set(0.09, 0.42, 0.01);
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.72, 0.045), darkWoodMat);
+    spar.position.y = 0.36;
+    const sail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.46, 0.032), sailMat);
+    sail.position.set(0.11, 0.46, 0.042);
     arm.add(spar, sail);
     rotor.add(arm);
   }
   root.add(rotor);
 
-  // Copper Jam Vat & Juice Press on the right side
-  const vat = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.28, 0.56, 14), copperMat);
-  vat.position.set(0.55, 0.44, 0.08);
+  // Copper Jam Cauldron + Brick Hearth + Juice Press on the right side
+  const hearth = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.38, 0.24, 12), stoneTrimMat);
+  hearth.position.set(0.55, 0.38, 0.06);
+  const vat = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.27, 0.44, 14), copperMat);
+  vat.position.set(0.55, 0.72, 0.06);
+  const vatRim = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.035, 7, 16), brassMat);
+  vatRim.rotation.x = Math.PI / 2;
+  vatRim.position.set(0.55, 0.94, 0.06);
   const berryGlaze = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.26, 0.26, 0.03, 14),
+    new THREE.CylinderGeometry(0.25, 0.25, 0.06, 14),
     createToonMaterial('#EC4899'),
   );
-  berryGlaze.position.set(0.55, 0.72, 0.08);
-  const crank = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.52, 8), woodMat);
-  crank.position.set(0.55, 0.92, 0.08);
-  const handleBar = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.05), woodMat);
-  handleBar.position.set(0.55, 1.16, 0.08);
-  root.add(vat, berryGlaze, crank, handleBar);
-  rayTargets.push(vat, handleBar);
+  berryGlaze.position.set(0.55, 0.93, 0.06);
+  const crank = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.48, 8), darkWoodMat);
+  crank.position.set(0.55, 1.15, 0.06);
+  const handleBar = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.055, 0.055), darkWoodMat);
+  handleBar.position.set(0.55, 1.38, 0.06);
+
+  // Oak aging barrel beside the press
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.36, 12), woodMat);
+  barrel.position.set(0.04, 0.44, 0.42);
+  const hoop = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.045, 12), stoneTrimMat);
+  hoop.position.set(0.04, 0.52, 0.42);
+
+  root.add(hearth, vat, vatRim, berryGlaze, crank, handleBar, barrel, hoop);
+  rayTargets.push(vat, handleBar, barrel);
 
   return {
     root,

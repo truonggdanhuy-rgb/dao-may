@@ -15,7 +15,8 @@ import {
 } from '../features/fishing/fishingAssets';
 import { CatchCarryMode } from '../features/fishing/fishingCatalog';
 import { buildBugStaticMesh } from '../features/bugs/bugAssets';
-import { buildDish3DMesh } from '../features/farming/farmingAssets';
+import { buildDish3DMesh, buildCropHold3DMesh } from '../features/farming/farmingAssets';
+import type { CropMutationVariant } from '../features/farming/farmingCatalog';
 
 function disposeGroupChildren(group: THREE.Group) {
   while (group.children.length > 0) {
@@ -81,9 +82,10 @@ export class CritterCharacterRig {
   private fishingPoseElapsed = 0;
   private rodBendTarget = 0;
   private rodBendCurrent = 0;
-  private caughtKind: 'fish' | 'bug' | 'dish' | null = null;
+  private caughtKind: 'fish' | 'bug' | 'dish' | 'crop' | null = null;
   private caughtFishId: string | null = null;
   private caughtCarryMode: CatchCarryMode = 'hand';
+  private caughtMutation: CropMutationVariant = 'normal';
   private caughtIsShowcase = false;
   private readonly _rodTipWorldPos = new THREE.Vector3();
   private readonly _rootWorldQuat = new THREE.Quaternion();
@@ -1775,7 +1777,9 @@ export class CritterCharacterRig {
     if (
       this.activeToolGroup &&
       this.caughtKind &&
-      (this.caughtIsShowcase || (this.caughtKind === 'fish' && this.caughtCarryMode === 'hug'))
+      (this.caughtIsShowcase ||
+        ((this.caughtKind === 'fish' || this.caughtKind === 'crop') &&
+          this.caughtCarryMode === 'hug'))
     ) {
       this.activeToolGroup.visible = false;
     }
@@ -1814,22 +1818,25 @@ export class CritterCharacterRig {
   }
 
   public setCaughtCritter(
-    kind: 'fish' | 'bug' | 'dish' | null,
+    kind: 'fish' | 'bug' | 'dish' | 'crop' | null,
     critterId: string | null,
     carryMode: CatchCarryMode = 'hand',
     isShowcase = false,
+    mutation: CropMutationVariant = 'normal',
   ) {
     if (
       this.caughtKind === kind &&
       this.caughtFishId === critterId &&
       this.caughtCarryMode === carryMode &&
-      this.caughtIsShowcase === isShowcase
+      this.caughtIsShowcase === isShowcase &&
+      this.caughtMutation === mutation
     ) {
       return;
     }
     this.caughtKind = kind;
     this.caughtFishId = critterId;
     this.caughtCarryMode = carryMode;
+    this.caughtMutation = mutation;
     this.caughtIsShowcase = Boolean(kind && critterId && isShowcase);
     disposeGroupChildren(this.caughtFishAnchor);
 
@@ -1839,7 +1846,9 @@ export class CritterCharacterRig {
           ? buildDish3DMesh(critterId)
           : kind === 'bug'
             ? buildBugStaticMesh(critterId)
-            : buildFish3DMesh(critterId);
+            : kind === 'crop'
+              ? buildCropHold3DMesh(critterId, mutation)
+              : buildFish3DMesh(critterId);
 
       if (kind === 'dish') {
         mesh.rotation.set(0.18, 0.25, 0);
@@ -1849,6 +1858,16 @@ export class CritterCharacterRig {
         mesh.rotation.set(0.28, -Math.PI * 0.18, 0);
         mesh.scale.multiplyScalar(1.25);
         this.caughtFishAnchor.position.set(0, 0.34, 0.42);
+      } else if (kind === 'crop') {
+        if (carryMode === 'hug') {
+          mesh.rotation.set(0.08, 0.18, 0);
+          mesh.scale.multiplyScalar(1.32);
+          this.caughtFishAnchor.position.set(0, 0.22, 0.36);
+        } else {
+          mesh.rotation.set(0.12, 0.24, 0);
+          mesh.scale.multiplyScalar(1.18);
+          this.caughtFishAnchor.position.set(0, 0.30, 0.42);
+        }
       } else if (carryMode === 'hug') {
         // Huge aquatic catch (e.g., Pink Dolphin): stow tool & hug against chest
         mesh.rotation.set(0.06, Math.PI * 0.44, 0.08);
@@ -1864,7 +1883,7 @@ export class CritterCharacterRig {
         this.activeToolGroup.visible = !(
           isShowcase ||
           kind === 'dish' ||
-          (kind === 'fish' && carryMode === 'hug')
+          ((kind === 'fish' || kind === 'crop') && carryMode === 'hug')
         );
       }
       this.caughtFishAnchor.add(mesh);
@@ -2262,12 +2281,15 @@ export class CritterCharacterRig {
         isHappyEyes = true;
         isSmiling = true;
       }
-      if (this.caughtKind === 'fish' && this.caughtCarryMode === 'hug') {
+      if (
+        (this.caughtKind === 'fish' || this.caughtKind === 'crop') &&
+        this.caughtCarryMode === 'hug'
+      ) {
         armCharRightX = -1.16;
         armCharRightZ = 0.24;
         armCharLeftX = -1.16;
         armCharLeftZ = -0.24;
-      } else if (this.caughtKind === 'dish') {
+      } else if (this.caughtKind === 'dish' || this.caughtKind === 'crop') {
         armCharRightX = -1.24;
         armCharRightZ = -0.18;
         armCharLeftX = -1.24;

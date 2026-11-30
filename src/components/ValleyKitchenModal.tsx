@@ -1,6 +1,21 @@
 import React from 'react';
-import { Flame, Hand, Heart, Sparkles, UtensilsCrossed, X, Zap } from 'lucide-react';
-import { KITCHEN_RECIPES, KitchenRecipeDef } from '../features/farming/farmingCatalog';
+import {
+  Check,
+  Clock,
+  Flame,
+  Hand,
+  Heart,
+  Sparkles,
+  UtensilsCrossed,
+  X,
+  Zap,
+} from 'lucide-react';
+import {
+  KITCHEN_RECIPES,
+  KitchenRecipeDef,
+  MAX_SIMULTANEOUS_COOK_SLOTS,
+  getKitchenRecipe,
+} from '../features/farming/farmingCatalog';
 import { getItemDisplayName, TownPlayerState } from '../types/townSystem';
 import { Item3DIcon } from './Item3DIcon';
 
@@ -8,7 +23,9 @@ interface ValleyKitchenModalProps {
   open: boolean;
   onClose: () => void;
   townState: TownPlayerState;
-  onCookRecipe: (recipe: KitchenRecipeDef) => void;
+  valleyTimeNow: number;
+  onStartCookSlot: (recipe: KitchenRecipeDef) => void;
+  onCollectCookSlot: (slotIndex: number) => void;
   onHoldDish: (dishId: string) => void;
   onEatDish: (dishId: string) => void;
 }
@@ -17,16 +34,15 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
   open,
   onClose,
   townState,
-  onCookRecipe,
+  valleyTimeNow,
+  onStartCookSlot,
+  onCollectCookSlot,
   onHoldDish,
   onEatDish,
 }) => {
   if (!open) return null;
 
-  const totalDishes = Object.values(townState.dishInventory).reduce(
-    (sum, n) => sum + (n > 0 ? n : 0),
-    0,
-  );
+  const slotsFull = townState.kitchenSlots.length >= MAX_SIMULTANEOUS_COOK_SLOTS;
 
   return (
     <div
@@ -37,7 +53,7 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
     >
       <section
         aria-label="Nhà Bếp Thung Lũng"
-        className="flex max-h-[min(86dvh,580px)] w-[min(470px,100%)] flex-col overflow-hidden rounded-3xl border-[3px] border-[#C25E3A] bg-[#FFFDF7] shadow-2xl"
+        className="flex max-h-[min(86dvh,600px)] w-[min(470px,100%)] flex-col overflow-hidden rounded-3xl border-[3px] border-[#C25E3A] bg-[#FFFDF7] shadow-2xl"
       >
         <header className="flex items-center justify-between gap-2 bg-[#C25E3A] px-4 py-2.5 text-white">
           <div className="flex items-center gap-2.5">
@@ -48,16 +64,16 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
               <h2 className="font-display text-sm font-extrabold leading-tight">
                 Nhà Bếp Thung Lũng
               </h2>
-              <p className="text-[10.5px] font-semibold text-white/85">
-                Nấu ăn miễn phí • Món 3D cầm tay
+              <p className="text-[10.5px] font-semibold text-white/90">
+                Nấu 3 món cùng lúc
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-extrabold text-[#92400E]">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-extrabold tabular-nums text-[#92400E]">
               <Flame className="h-3 w-3 text-[#EA580C]" />
-              {totalDishes} món
+              {townState.kitchenSlots.length}/{MAX_SIMULTANEOUS_COOK_SLOTS} bếp
             </span>
             <button
               type="button"
@@ -70,24 +86,91 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
           </div>
         </header>
 
-        <div className="border-b border-[#EFE3D0] bg-[#FAF1E4] px-3.5 py-2 text-[11px] font-semibold text-[#6B4A35]">
-          Chọn công thức từ nguyên liệu nông trại để nấu thành phẩm 3D. Món nấu xong có thể <b>cầm trên tay</b> hoặc <b>ăn để hồi sức</b>!
+        {/* 3 Active Cooking Slots */}
+        <div className="border-b border-[#EFE3D0] bg-[#FAF1E4] px-3 py-2.5">
+          <div className="grid grid-cols-3 gap-2">
+            {[0, 1, 2].map((idx) => {
+              const slot = townState.kitchenSlots[idx];
+              if (!slot) {
+                return (
+                  <div
+                    key={idx}
+                    className="flex h-[68px] flex-col items-center justify-center rounded-xl border border-dashed border-[#D8C4AA] bg-[#FFFDF7]/70 text-[10px] font-bold text-[#9A8570]"
+                  >
+                    <Flame className="mb-0.5 h-3.5 w-3.5 opacity-60" />
+                    <span>Bếp #{idx + 1} trống</span>
+                  </div>
+                );
+              }
+              const r = getKitchenRecipe(slot.recipeId);
+              const totalMs = Math.max(1000, slot.finishAt - slot.startedAt);
+              const remSec = Math.max(0, Math.ceil((slot.finishAt - valleyTimeNow) / 1000));
+              const pct = Math.max(
+                0,
+                Math.min(100, ((valleyTimeNow - slot.startedAt) / totalMs) * 100),
+              );
+              const done = valleyTimeNow >= slot.finishAt;
+
+              return (
+                <div
+                  key={`${slot.recipeId}_${slot.startedAt}_${idx}`}
+                  className={`flex h-[68px] flex-col justify-between rounded-xl border p-1.5 ${
+                    done
+                      ? 'border-[#469B6C] bg-[#ECF9F1]'
+                      : 'border-[#E6B88A] bg-[#FFFDF7]'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5">
+                    <Item3DIcon itemId={slot.recipeId} className="h-7 w-7 shrink-0" />
+                    <span className="line-clamp-1 text-[9.5px] font-extrabold text-[#2D2620]">
+                      {r?.name ?? getItemDisplayName(slot.recipeId)}
+                    </span>
+                  </div>
+
+                  {done ? (
+                    <button
+                      type="button"
+                      onClick={() => onCollectCookSlot(idx)}
+                      className="flex w-full items-center justify-center gap-1 rounded-lg bg-[#469B6C] py-1 text-[10px] font-extrabold text-white active:scale-95"
+                    >
+                      <Check className="h-3 w-3" />
+                      <span>Thu món</span>
+                    </button>
+                  ) : (
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[9px] font-extrabold tabular-nums text-[#92400E]">
+                        <span>Đang nấu</span>
+                        <span>{remSec}s</span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EDE0CC]">
+                        <div
+                          className="h-full rounded-full bg-[#EA580C] transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3">
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
           {KITCHEN_RECIPES.map((recipe) => {
             const canCook = recipe.ingredients.every(
               (ing) => (townState.inventory[ing.itemId] ?? 0) >= ing.qty,
             );
             const dishCount = townState.dishInventory[recipe.id] ?? 0;
+            const disabledCook = !canCook || slotsFull;
 
             return (
               <div
                 key={recipe.id}
                 className="flex items-start gap-2.5 rounded-2xl border-2 border-[#EADBC8] bg-[#FAF4E8] p-2.5 shadow-xs"
               >
-                <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-[#E5D4BD] bg-[#FFFDF7]">
-                  <Item3DIcon itemId={recipe.id} className="h-14 w-14" />
+                <div className="relative flex h-15 w-15 shrink-0 items-center justify-center rounded-2xl border border-[#E5D4BD] bg-[#FFFDF7]">
+                  <Item3DIcon itemId={recipe.id} className="h-13 w-13" />
                   {dishCount > 0 && (
                     <span className="absolute -bottom-1 -right-1 rounded-md bg-[#2D2620] px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-white">
                       x{dishCount}
@@ -101,6 +184,10 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
                       {recipe.name}
                     </h3>
                     <div className="flex items-center gap-1">
+                      <span className="inline-flex items-center gap-0.5 rounded-md bg-[#F3E9D8] px-1.5 py-0.5 text-[9.5px] font-extrabold tabular-nums text-[#6B5D50]">
+                        <Clock className="h-2.5 w-2.5" />
+                        {recipe.cookSeconds}s
+                      </span>
                       <span className="inline-flex items-center gap-0.5 rounded-md bg-[#E8F6EE] px-1.5 py-0.5 text-[9.5px] font-extrabold text-[#2B7A57]">
                         <Zap className="h-2.5 w-2.5" />+{recipe.energyGain}
                       </span>
@@ -109,10 +196,6 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
                       </span>
                     </div>
                   </div>
-
-                  <p className="mt-0.5 text-[10.5px] leading-snug text-[#6B5D50]">
-                    {recipe.desc}
-                  </p>
 
                   {/* Ingredient chips */}
                   <div className="mt-1.5 flex flex-wrap gap-1">
@@ -128,7 +211,7 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
                               : 'border-[#F2C6C6] bg-[#FDF2F2] text-[#A43232]'
                           }`}
                         >
-                          <span className="truncate max-w-[110px]">
+                          <span className="max-w-[115px] truncate">
                             {getItemDisplayName(ing.itemId)}
                           </span>
                           <span className="tabular-nums">
@@ -143,16 +226,20 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
-                      disabled={!canCook}
-                      onClick={() => onCookRecipe(recipe)}
+                      disabled={disabledCook}
+                      onClick={() => onStartCookSlot(recipe)}
                       className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-extrabold shadow-xs transition-transform ${
-                        canCook
+                        !disabledCook
                           ? 'bg-[#C25E3A] text-white hover:bg-[#AA4F2E] active:scale-95'
                           : 'cursor-not-allowed bg-[#E7DAC7] text-[#948371]'
                       }`}
                     >
                       <Sparkles className="h-3 w-3" />
-                      <span>Nấu món</span>
+                      <span>
+                        {slotsFull && canCook
+                          ? 'Bếp đầy (3/3)'
+                          : `Nấu (${recipe.cookSeconds}s)`}
+                      </span>
                     </button>
 
                     {dishCount > 0 && (

@@ -15,6 +15,7 @@ import {
   Smartphone,
   Smile,
   Sparkles,
+  Sprout,
   Trophy,
   X,
   Zap,
@@ -37,6 +38,10 @@ import {
 import { PET_CATALOG, PetCategory } from '../types/townSystem';
 import { FISH_CATALOG } from '../features/fishing/fishingCatalog';
 import { BUG_CATALOG } from '../features/bugs/bugCatalog';
+import {
+  CROP_CATALOG,
+  CropRecordEntry,
+} from '../features/farming/farmingCatalog';
 import { Item3DIcon } from './Item3DIcon';
 import {
   BottomItemIcon,
@@ -55,7 +60,7 @@ type PhoneScreen =
   | 'encyclopedia'
   | 'camera';
 type WardrobeTab = 'top' | 'bottom' | 'hat' | 'prop';
-type EncyclopediaTab = 'fish' | 'bug';
+type EncyclopediaTab = 'fish' | 'bug' | 'crop';
 
 interface PhoneHUDProps {
   open: boolean;
@@ -83,10 +88,11 @@ interface PhoneHUDProps {
   onWhistlePet?: () => void;
   fishRecords?: Record<string, number>;
   bugRecords?: Record<string, number>;
+  cropRecords?: Record<string, CropRecordEntry>;
   fishBasketCounts?: Record<string, number>;
   bugBasketCounts?: Record<string, number>;
-  heldShowcaseCritter?: { kind: 'fish' | 'bug'; id: string } | null;
-  onSelectHoldCritter?: (kind: 'fish' | 'bug', id: string) => void;
+  heldShowcaseCritter?: { kind: 'fish' | 'bug' | 'crop'; id: string } | null;
+  onSelectHoldCritter?: (kind: 'fish' | 'bug' | 'crop', id: string) => void;
   requestedScreen?: { screen: PhoneScreen; seq: number } | null;
   inlineTrigger?: boolean;
 }
@@ -146,6 +152,7 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
   onWhistlePet,
   fishRecords = {},
   bugRecords = {},
+  cropRecords = {},
   fishBasketCounts = {},
   bugBasketCounts = {},
   heldShowcaseCritter = null,
@@ -158,7 +165,7 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
   const [petCategory, setPetCategory] = useState<PetCategory>('ground');
   const [encyclopediaTab, setEncyclopediaTab] = useState<EncyclopediaTab>('fish');
   const [selectedBookCritter, setSelectedBookCritter] = useState<{
-    kind: 'fish' | 'bug';
+    kind: 'fish' | 'bug' | 'crop';
     id: string;
   } | null>(null);
   const [editingName, setEditingName] = useState(false);
@@ -864,42 +871,55 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
           </div>
         )}
 
-        {/* Screen 6: Creature Encyclopedia ("Sổ sinh vật": Sổ Cá & Sổ Côn Trùng + Chọn cầm trên tay) */}
+        {/* Screen 6: Creature & Crop Encyclopedia ("Sổ sinh vật": Sổ Cá, Côn Trùng & Sổ Nông Sản) */}
         {screen === 'encyclopedia' && (
           <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F3E9D8] p-1">
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#F3E9D8] p-1">
               <button
                 type="button"
                 onClick={() => setEncyclopediaTab('fish')}
-                className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[10.5px] font-bold transition-colors ${
+                className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[10px] font-bold transition-colors ${
                   encyclopediaTab === 'fish'
                     ? 'bg-[#FFFDF7] text-[#1D5E7A] shadow-sm'
                     : 'text-[#6B5D50] hover:text-[#2D2620]'
                 }`}
               >
                 <Fish className="h-3 w-3 text-[#2B82A6]" />
-                <span>
-                  Sổ cá ({FISH_CATALOG.length}/{FISH_CATALOG.length})
-                </span>
+                <span>Cá ({FISH_CATALOG.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setEncyclopediaTab('bug')}
-                className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[10.5px] font-bold transition-colors ${
+                className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[10px] font-bold transition-colors ${
                   encyclopediaTab === 'bug'
                     ? 'bg-[#FFFDF7] text-[#1E5E42] shadow-sm'
                     : 'text-[#6B5D50] hover:text-[#2D2620]'
                 }`}
               >
                 <Bug className="h-3 w-3 text-[#2B7A57]" />
+                <span>Bọ ({BUG_CATALOG.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setEncyclopediaTab('crop')}
+                className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[10px] font-bold transition-colors ${
+                  encyclopediaTab === 'crop'
+                    ? 'bg-[#FFFDF7] text-[#2F6B34] shadow-sm'
+                    : 'text-[#6B5D50] hover:text-[#2D2620]'
+                }`}
+              >
+                <Sprout className="h-3 w-3 text-[#4E9653]" />
                 <span>
-                  Côn trùng ({BUG_CATALOG.length}/{BUG_CATALOG.length})
+                  Nông sản (
+                  {CROP_CATALOG.filter((c) => (cropRecords[c.id]?.count ?? 0) > 0).length}/
+                  {CROP_CATALOG.length})
                 </span>
               </button>
             </div>
 
             {selectedBookCritter &&
               selectedBookCritter.kind === encyclopediaTab &&
+              selectedBookCritter.kind !== 'crop' &&
               (() => {
                 const isFish = selectedBookCritter.kind === 'fish';
                 const itemDef = isFish
@@ -1039,7 +1059,7 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                   );
                 })}
               </div>
-            ) : (
+            ) : encyclopediaTab === 'bug' ? (
               <div className="grid grid-cols-2 gap-1.5">
                 {BUG_CATALOG.map((bug) => {
                   const bestKg = Math.max(
@@ -1113,6 +1133,94 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                           }`}
                         >
                           {isHeld ? 'Bỏ xuống' : 'Chọn'}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-1.5">
+                {CROP_CATALOG.map((crop) => {
+                  const rec = cropRecords[crop.id];
+                  const count = rec?.count ?? 0;
+                  const bestKg = Math.max(rec?.maxKg ?? 0, crop.minWeightKg);
+                  const isHeld =
+                    heldShowcaseCritter?.kind === 'crop' &&
+                    heldShowcaseCritter.id === crop.id;
+
+                  return (
+                    <div
+                      key={crop.id}
+                      className={`flex flex-col items-center rounded-xl border p-1.5 text-center transition-colors ${
+                        isHeld
+                          ? 'border-2 border-[#4E9653] bg-[#E8F6EE]'
+                          : count > 0
+                            ? 'border-[#C6DFBF] bg-[#F2FAF0]'
+                            : 'border-[#E6DAC6] bg-[#FAF4E8] opacity-75'
+                      }`}
+                    >
+                      <div className="relative flex h-11 w-11 items-center justify-center rounded-lg border border-[#E5DAC7] bg-[#FFFDF7]">
+                        <Item3DIcon
+                          itemId={crop.harvestItemId}
+                          className="h-9 w-9"
+                        />
+                        {count > 0 && (
+                          <span className="absolute -left-1 -top-1 rounded bg-[#2D2620] px-1 text-[8px] font-extrabold tabular-nums text-white">
+                            x{count}
+                          </span>
+                        )}
+                        {crop.hybridOnly && (
+                          <span className="absolute -bottom-1 -right-1 rounded bg-[#A855F7] px-1 text-[7.5px] font-extrabold text-white">
+                            Lai
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="mt-1 line-clamp-2 min-h-[22px] w-full text-[9.5px] font-extrabold leading-tight text-[#2D2620]">
+                        {crop.harvestName}
+                      </p>
+
+                      <span className="mt-0.5 inline-flex items-center gap-0.5 rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[9px] font-extrabold tabular-nums text-[#92400E]">
+                        <Trophy className="h-2.5 w-2.5 text-[#D97706]" />
+                        {count > 0 ? `${bestKg.toFixed(2)} kg` : 'Chưa gặt'}
+                      </span>
+
+                      {(rec?.hasGiant || rec?.hasGold || rec?.hasRainbow) && (
+                        <div className="mt-1 flex flex-wrap justify-center gap-0.5">
+                          {rec?.hasGiant && (
+                            <span className="rounded bg-[#EA580C] px-1 py-0.2 text-[7.5px] font-extrabold text-white">
+                              Khổng lồ
+                            </span>
+                          )}
+                          {rec?.hasGold && (
+                            <span className="rounded bg-[#EAB308] px-1 py-0.2 text-[7.5px] font-extrabold text-[#422006]">
+                              Vàng
+                            </span>
+                          )}
+                          {rec?.hasRainbow && (
+                            <span className="rounded bg-[#EC4899] px-1 py-0.2 text-[7.5px] font-extrabold text-white">
+                              Cầu vồng
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {crop.hybridHint && (
+                        <p className="mt-0.5 text-[8px] font-bold leading-tight text-[#7E22CE]">
+                          {crop.hybridHint}
+                        </p>
+                      )}
+
+                      {count > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => onSelectHoldCritter?.('crop', crop.id)}
+                          className={`mt-1 w-full rounded-lg py-1 text-[9.5px] font-extrabold text-white active:scale-95 ${
+                            isHeld ? 'bg-[#2D2620]' : 'bg-[#4E9653]'
+                          }`}
+                        >
+                          {isHeld ? 'Bỏ xuống' : 'Cầm 3D'}
                         </button>
                       )}
                     </div>

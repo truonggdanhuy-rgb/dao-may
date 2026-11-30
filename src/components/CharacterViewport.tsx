@@ -32,7 +32,12 @@ import type {
   TownBuildingId,
   TownNpcSpec,
 } from '../types/townSystem';
-import type { FarmPlotState } from '../features/farming/farmingCatalog';
+import type {
+  AnimalCareEntry,
+  AnimalGroupKey,
+  CropMutationVariant,
+  FarmPlotState,
+} from '../features/farming/farmingCatalog';
 import { buildItem3DMesh } from '../utils/item3dPreview';
 import {
   playBobberSplashSound,
@@ -72,7 +77,7 @@ export type FishingPhase =
   | 'caught';
 
 export type FarmActionSignal = {
-  kind: 'hoe' | 'hoe_all' | 'water' | 'plant' | 'harvest';
+  kind: 'hoe' | 'hoe_all' | 'water' | 'plant' | 'harvest' | 'fertilize';
   seedId?: string;
   seq: number;
 };
@@ -94,6 +99,9 @@ interface CharacterViewportProps {
   valleyFarmerLabelRef?: React.RefObject<HTMLDivElement | null>;
   valleyCowLabelRef?: React.RefObject<HTMLDivElement | null>;
   valleyCoopLabelRef?: React.RefObject<HTMLDivElement | null>;
+  valleySheepLabelRef?: React.RefObject<HTMLDivElement | null>;
+  valleyHiveLabelRef?: React.RefObject<HTMLDivElement | null>;
+  valleyArtisanLabelRef?: React.RefObject<HTMLDivElement | null>;
   seatButtonRefs: React.MutableRefObject<(HTMLButtonElement | null)[]>;
   selectedPicnicSeat?: number | null;
   picnicSeatSignal?: number;
@@ -135,18 +143,23 @@ interface CharacterViewportProps {
   onBugCaught?: (caught: CaughtBugEntry) => void;
   onBugAlert?: (msg: string) => void;
   heldShowcaseCritter?: {
-    kind: 'fish' | 'bug' | 'dish';
+    kind: 'fish' | 'bug' | 'dish' | 'crop';
     id: string;
     carryMode: 'hand' | 'hug';
+    mutation?: CropMutationVariant;
   } | null;
   farmPlots?: Record<string, FarmPlotState>;
   farmActionSignal?: FarmActionSignal | null;
   cowMilkReady?: boolean;
   coopEggCount?: number;
+  sheepWoolReady?: boolean;
+  hiveHoneyReady?: boolean;
+  artisanActive?: boolean;
+  animalCare?: Record<AnimalGroupKey, AnimalCareEntry>;
   onNearbyFarmPlotChange?: (plot: FarmPlotState | null) => void;
   onFarmPlotAction?: (
     plotId: string,
-    kind: 'hoe' | 'hoe_all' | 'water' | 'plant' | 'harvest',
+    kind: 'hoe' | 'hoe_all' | 'water' | 'plant' | 'harvest' | 'fertilize',
     seedId?: string,
   ) => void;
   onValleyProximityChange?: (state: {
@@ -154,11 +167,17 @@ interface CharacterViewportProps {
     nearFarmer: boolean;
     nearCow: boolean;
     nearCoop: boolean;
+    nearSheep: boolean;
+    nearHive: boolean;
+    nearArtisan: boolean;
   }) => void;
   onInteractKitchen?: () => void;
   onInteractFarmer?: () => void;
   onInteractCow?: () => void;
   onInteractCoop?: () => void;
+  onInteractSheep?: () => void;
+  onInteractHive?: () => void;
+  onInteractArtisan?: () => void;
 }
 
 const _moveVec = new THREE.Vector3();
@@ -196,6 +215,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   valleyFarmerLabelRef,
   valleyCowLabelRef,
   valleyCoopLabelRef,
+  valleySheepLabelRef,
+  valleyHiveLabelRef,
+  valleyArtisanLabelRef,
   seatButtonRefs,
   selectedPicnicSeat = null,
   picnicSeatSignal = 0,
@@ -241,6 +263,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   farmActionSignal = null,
   cowMilkReady = false,
   coopEggCount = 0,
+  sheepWoolReady = false,
+  hiveHoneyReady = false,
+  artisanActive = false,
+  animalCare,
   onNearbyFarmPlotChange,
   onFarmPlotAction,
   onValleyProximityChange,
@@ -248,6 +274,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onInteractFarmer,
   onInteractCow,
   onInteractCoop,
+  onInteractSheep,
+  onInteractHive,
+  onInteractArtisan,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [fallbackError, setFallbackError] = useState<string | null>(null);
@@ -324,6 +353,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   cowMilkReadyRef.current = cowMilkReady;
   const coopEggCountRef = useRef(coopEggCount);
   coopEggCountRef.current = coopEggCount;
+  const sheepWoolReadyRef = useRef(sheepWoolReady);
+  sheepWoolReadyRef.current = sheepWoolReady;
+  const hiveHoneyReadyRef = useRef(hiveHoneyReady);
+  hiveHoneyReadyRef.current = hiveHoneyReady;
+  const artisanActiveRef = useRef(artisanActive);
+  artisanActiveRef.current = artisanActive;
+  const animalCareRef = useRef(animalCare);
+  animalCareRef.current = animalCare;
   const onNearbyFarmPlotRef = useRef(onNearbyFarmPlotChange);
   onNearbyFarmPlotRef.current = onNearbyFarmPlotChange;
   const onFarmPlotActionRef = useRef(onFarmPlotAction);
@@ -338,6 +375,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onInteractCowRef.current = onInteractCow;
   const onInteractCoopRef = useRef(onInteractCoop);
   onInteractCoopRef.current = onInteractCoop;
+  const onInteractSheepRef = useRef(onInteractSheep);
+  onInteractSheepRef.current = onInteractSheep;
+  const onInteractHiveRef = useRef(onInteractHive);
+  onInteractHiveRef.current = onInteractHive;
+  const onInteractArtisanRef = useRef(onInteractArtisan);
+  onInteractArtisanRef.current = onInteractArtisan;
 
   // Physics refs synced from React signals
   const pendingJumpRef = useRef<boolean>(false);
@@ -580,6 +623,21 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       const valleyCoopRayTargets = valleyStage
         ? valleyStage.getCoopRayTargets()
         : [];
+      const valleySheepRayTargets = valleyStage
+        ? valleyStage.getSheepRayTargets()
+        : [];
+      const valleyHiveAnchor: ValleyInteractAnchor | null = valleyStage
+        ? valleyStage.getHiveAnchor()
+        : null;
+      const valleyHiveRayTargets = valleyStage
+        ? valleyStage.getHiveRayTargets()
+        : [];
+      const valleyArtisanAnchor: ValleyInteractAnchor | null = valleyStage
+        ? valleyStage.getArtisanAnchor()
+        : null;
+      const valleyArtisanRayTargets = valleyStage
+        ? valleyStage.getArtisanRayTargets()
+        : [];
 
       onPicnicProximityRef.current?.(false, picnicSeats);
       onValleyProximityRef.current?.({
@@ -587,6 +645,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         nearFarmer: false,
         nearCow: false,
         nearCoop: false,
+        nearSheep: false,
+        nearHive: false,
+        nearArtisan: false,
       });
       onNearbyFarmPlotRef.current?.(null);
 
@@ -979,6 +1040,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         nearFarmer: false,
         nearCow: false,
         nearCoop: false,
+        nearSheep: false,
+        nearHive: false,
+        nearArtisan: false,
       };
       let swingLockTimer = 0;
       let swingTargetYaw = 0;
@@ -1118,16 +1182,25 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               return;
             }
           }
-          if (valleyCowAnchor) {
-            const cd = Math.hypot(
-              rig.root.position.x - valleyCowAnchor.groundX,
-              rig.root.position.z - valleyCowAnchor.groundZ,
-            );
-            if (cd <= 4.8 && _raycaster.intersectObjects(valleyCowRayTargets, false).length > 0) {
-              onClosePetMenuRef.current?.();
-              onInteractCowRef.current?.();
-              return;
-            }
+          const liveCowAnchor = valleyStage.getCowAnchor();
+          const cd = Math.hypot(
+            rig.root.position.x - liveCowAnchor.groundX,
+            rig.root.position.z - liveCowAnchor.groundZ,
+          );
+          if (cd <= 4.8 && _raycaster.intersectObjects(valleyCowRayTargets, false).length > 0) {
+            onClosePetMenuRef.current?.();
+            onInteractCowRef.current?.();
+            return;
+          }
+          const liveSheepAnchor = valleyStage.getSheepAnchor();
+          const sd = Math.hypot(
+            rig.root.position.x - liveSheepAnchor.groundX,
+            rig.root.position.z - liveSheepAnchor.groundZ,
+          );
+          if (sd <= 4.8 && _raycaster.intersectObjects(valleySheepRayTargets, false).length > 0) {
+            onClosePetMenuRef.current?.();
+            onInteractSheepRef.current?.();
+            return;
           }
           if (valleyCoopAnchor) {
             const cod = Math.hypot(
@@ -1137,6 +1210,28 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             if (cod <= 4.8 && _raycaster.intersectObjects(valleyCoopRayTargets, false).length > 0) {
               onClosePetMenuRef.current?.();
               onInteractCoopRef.current?.();
+              return;
+            }
+          }
+          if (valleyHiveAnchor) {
+            const hd = Math.hypot(
+              rig.root.position.x - valleyHiveAnchor.groundX,
+              rig.root.position.z - valleyHiveAnchor.groundZ,
+            );
+            if (hd <= 4.6 && _raycaster.intersectObjects(valleyHiveRayTargets, false).length > 0) {
+              onClosePetMenuRef.current?.();
+              onInteractHiveRef.current?.();
+              return;
+            }
+          }
+          if (valleyArtisanAnchor) {
+            const ad = Math.hypot(
+              rig.root.position.x - valleyArtisanAnchor.groundX,
+              rig.root.position.z - valleyArtisanAnchor.groundZ,
+            );
+            if (ad <= 4.6 && _raycaster.intersectObjects(valleyArtisanRayTargets, false).length > 0) {
+              onClosePetMenuRef.current?.();
+              onInteractArtisanRef.current?.();
               return;
             }
           }
@@ -1288,11 +1383,19 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         if (fishingPhase === 'idle' && activeCaughtBug === null) {
           const sc = heldShowcaseCritterRef.current;
-          const nextShowcaseKey = sc ? `${sc.kind}:${sc.id}:${sc.carryMode}` : '';
+          const nextShowcaseKey = sc
+            ? `${sc.kind}:${sc.id}:${sc.carryMode}:${sc.mutation ?? 'normal'}`
+            : '';
           if (nextShowcaseKey !== lastSyncedShowcaseKey) {
             lastSyncedShowcaseKey = nextShowcaseKey;
             if (sc) {
-              rig.setCaughtCritter(sc.kind, sc.id, sc.carryMode, true);
+              rig.setCaughtCritter(
+                sc.kind,
+                sc.id,
+                sc.carryMode,
+                true,
+                sc.mutation ?? 'normal',
+              );
             } else {
               rig.setCaughtCritter(null, null, 'hand', false);
             }
@@ -1566,6 +1669,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                 playPickupSound();
                 spawnWaterSplashes(plotCenter.x, plotCenter.y + 0.25, plotCenter.z, 7, 0.85, true);
                 onFarmPlotActionRef.current?.(targetPlotId, 'harvest');
+              } else if (req.kind === 'fertilize') {
+                swingLockTimer = 0.28;
+                playPlantSeedSound();
+                spawnWaterSplashes(plotCenter.x, plotCenter.y + 0.14, plotCenter.z, 8, 0.85, true);
+                onFarmPlotActionRef.current?.(targetPlotId, 'fertilize');
               }
             }
           }
@@ -1978,7 +2086,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             rig.root.rotation.y,
           );
           valleyStage.syncFarmPlots(farmPlotsRef.current ?? {}, valleyTargetPlotId);
-          valleyStage.syncLivestock(cowMilkReadyRef.current, coopEggCountRef.current);
+          valleyStage.syncLivestock(
+            cowMilkReadyRef.current,
+            coopEggCountRef.current,
+            sheepWoolReadyRef.current,
+            hiveHoneyReadyRef.current,
+            artisanActiveRef.current,
+            animalCareRef.current,
+          );
           valleyStage.update(elapsed, delta);
         }
 
@@ -2125,34 +2240,43 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         }
 
-        // Timed dust puff + strict frontal Bug Net catch evaluation on slam impact
+        // Timed dust puff + strict frontal Bug Net catch evaluation on slam impact (Sky Island & Valley plots)
         if (pendingNetDust) {
           pendingNetDust.timer -= delta;
           if (pendingNetDust.timer <= 0) {
             spawnWaterSplashes(pendingNetDust.x, pendingNetDust.y, pendingNetDust.z, 7, 0.85, true);
             pendingNetDust = null;
-            if (bugManager) {
-              const evalRes = bugManager.evaluateNetCatch(
-                rig.root.position.x,
-                playerY,
-                rig.root.position.z,
-                rig.root.rotation.y,
-              );
-              if (evalRes.caught) {
-                const caughtEntry: CaughtBugEntry = {
-                  uid: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-                  bugId: evalRes.caught.def.id,
-                  name: evalRes.caught.def.name,
-                  rarity: evalRes.caught.def.rarity,
-                  weightKg: evalRes.caught.weightKg,
-                  xuValue: evalRes.caught.xuValue,
-                  caughtAt: Date.now(),
-                };
-                activeCaughtBug = caughtEntry;
-                rig.setCaughtBug(caughtEntry.bugId);
-                playCatchFanfareSound();
-                onBugCaughtRef.current?.(caughtEntry);
-              }
+            const evalRes = bugManager
+              ? bugManager.evaluateNetCatch(
+                  rig.root.position.x,
+                  playerY,
+                  rig.root.position.z,
+                  rig.root.rotation.y,
+                )
+              : valleyStage
+                ? valleyStage.evaluateValleyNetCatch(
+                    rig.root.position.x,
+                    playerY,
+                    rig.root.position.z,
+                    rig.root.rotation.y,
+                  )
+                : null;
+            if (evalRes?.caught) {
+              const caughtEntry: CaughtBugEntry = {
+                uid: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                bugId: evalRes.caught.def.id,
+                name: evalRes.caught.def.name,
+                rarity: evalRes.caught.def.rarity,
+                weightKg: evalRes.caught.weightKg,
+                xuValue: evalRes.caught.xuValue,
+                caughtAt: Date.now(),
+              };
+              activeCaughtBug = caughtEntry;
+              rig.setCaughtBug(caughtEntry.bugId);
+              playCatchFanfareSound();
+              onBugCaughtRef.current?.(caughtEntry);
+            } else if (evalRes?.missedNearBug) {
+              onBugAlertRef.current?.('Hụt rồi! Tiến sát thêm chút nữa rồi vung vợt nhé.');
             }
           }
         }
@@ -2669,16 +2793,42 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             valleyFarmerLabelRef,
             3.35,
           );
-          const nearCow = projectValleyAnchor(valleyCowAnchor, valleyCowLabelRef, 3.6);
+          const nearCow = projectValleyAnchor(
+            valleyStage.getCowAnchor(),
+            valleyCowLabelRef,
+            3.6,
+          );
           const nearCoop = projectValleyAnchor(valleyCoopAnchor, valleyCoopLabelRef, 3.6);
+          const nearSheep = projectValleyAnchor(
+            valleyStage.getSheepAnchor(),
+            valleySheepLabelRef,
+            3.6,
+          );
+          const nearHive = projectValleyAnchor(valleyHiveAnchor, valleyHiveLabelRef, 3.5);
+          const nearArtisan = projectValleyAnchor(
+            valleyArtisanAnchor,
+            valleyArtisanLabelRef,
+            3.5,
+          );
 
           if (
             nearKitchen !== lastValleyProx.nearKitchen ||
             nearFarmer !== lastValleyProx.nearFarmer ||
             nearCow !== lastValleyProx.nearCow ||
-            nearCoop !== lastValleyProx.nearCoop
+            nearCoop !== lastValleyProx.nearCoop ||
+            nearSheep !== lastValleyProx.nearSheep ||
+            nearHive !== lastValleyProx.nearHive ||
+            nearArtisan !== lastValleyProx.nearArtisan
           ) {
-            lastValleyProx = { nearKitchen, nearFarmer, nearCow, nearCoop };
+            lastValleyProx = {
+              nearKitchen,
+              nearFarmer,
+              nearCow,
+              nearCoop,
+              nearSheep,
+              nearHive,
+              nearArtisan,
+            };
             onValleyProximityRef.current?.(lastValleyProx);
           }
 
@@ -2687,7 +2837,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               ? farmPlotsRef.current[valleyTargetPlotId] ?? null
               : null;
           const nextPlotKey = targetPlotObj
-            ? `${targetPlotObj.id}:${targetPlotObj.stage}:${targetPlotObj.watered ? 1 : 0}:${targetPlotObj.cropId ?? 'none'}`
+            ? `${targetPlotObj.id}:${targetPlotObj.stage}:${targetPlotObj.watered ? 1 : 0}:${targetPlotObj.fertilized ? 1 : 0}:${targetPlotObj.cropId ?? 'none'}`
             : '';
           if (nextPlotKey !== lastNearbyPlotKey) {
             lastNearbyPlotKey = nextPlotKey;

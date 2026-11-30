@@ -16,6 +16,8 @@ export interface CropDef {
   flowerSpecies?: 'tulip' | 'rose';
   hybridOnly?: boolean;
   hybridHint?: string;
+  seedCostXu?: number;
+  seedBarter?: { itemId: string; qty: number };
 }
 
 export const CROP_CATALOG: CropDef[] = [
@@ -31,6 +33,7 @@ export const CROP_CATALOG: CropDef[] = [
     minWeightKg: 0.25,
     maxWeightKg: 0.75,
     color: '#EC4899',
+    seedBarter: { itemId: 'mat_wood', qty: 1 },
   },
   {
     id: 'wheat',
@@ -44,6 +47,7 @@ export const CROP_CATALOG: CropDef[] = [
     minWeightKg: 0.4,
     maxWeightKg: 1.2,
     color: '#EAB308',
+    seedBarter: { itemId: 'mat_wood', qty: 1 },
   },
   {
     id: 'carrot',
@@ -57,6 +61,7 @@ export const CROP_CATALOG: CropDef[] = [
     minWeightKg: 0.35,
     maxWeightKg: 1.15,
     color: '#F97316',
+    seedBarter: { itemId: 'mat_wood', qty: 1 },
   },
   {
     id: 'tomato',
@@ -70,6 +75,7 @@ export const CROP_CATALOG: CropDef[] = [
     minWeightKg: 0.3,
     maxWeightKg: 0.95,
     color: '#EF4444',
+    seedBarter: { itemId: 'mat_wood', qty: 1 },
   },
   {
     id: 'corn',
@@ -83,6 +89,7 @@ export const CROP_CATALOG: CropDef[] = [
     minWeightKg: 0.45,
     maxWeightKg: 1.35,
     color: '#FACC15',
+    seedCostXu: 1,
   },
   {
     id: 'pumpkin',
@@ -96,6 +103,7 @@ export const CROP_CATALOG: CropDef[] = [
     minWeightKg: 3.2,
     maxWeightKg: 6.4,
     color: '#EA580C',
+    seedCostXu: 1,
   },
   // Base Flowers (Sold by Farmer Tom, cross-breed when planted adjacent & watered!)
   {
@@ -112,6 +120,7 @@ export const CROP_CATALOG: CropDef[] = [
     color: '#EF4444',
     isFlower: true,
     flowerSpecies: 'tulip',
+    seedBarter: { itemId: 'mat_stone', qty: 1 },
   },
   {
     id: 'tulip_white',
@@ -127,6 +136,7 @@ export const CROP_CATALOG: CropDef[] = [
     color: '#F8FAFC',
     isFlower: true,
     flowerSpecies: 'tulip',
+    seedBarter: { itemId: 'mat_stone', qty: 1 },
   },
   {
     id: 'tulip_yellow',
@@ -142,6 +152,7 @@ export const CROP_CATALOG: CropDef[] = [
     color: '#FACC15',
     isFlower: true,
     flowerSpecies: 'tulip',
+    seedBarter: { itemId: 'mat_stone', qty: 1 },
   },
   {
     id: 'rose_red',
@@ -157,6 +168,7 @@ export const CROP_CATALOG: CropDef[] = [
     color: '#E11D48',
     isFlower: true,
     flowerSpecies: 'rose',
+    seedCostXu: 1,
   },
   {
     id: 'rose_white',
@@ -172,6 +184,7 @@ export const CROP_CATALOG: CropDef[] = [
     color: '#FFFDF7',
     isFlower: true,
     flowerSpecies: 'rose',
+    seedCostXu: 1,
   },
   // Rare Hybrid Flowers (Animal Crossing cross-breeding!)
   {
@@ -280,16 +293,27 @@ export function resolveFlowerHybrid(cropA: string, cropB: string): string | null
   }
 }
 
-export function rollCropHarvestOutcome(crop: CropDef): {
+export function rollCropMutationVariant(
+  crop: CropDef,
+  fertilized = false,
+): CropMutationVariant {
+  const mult = fertilized ? 2.0 : 1.0;
+  const r = Math.random();
+  if (r < 0.04 * mult) return 'rainbow';
+  if (r < 0.12 * mult) return 'gold';
+  if (r < 0.24 * mult && !crop.isFlower) return 'giant';
+  return 'normal';
+}
+
+export function rollCropHarvestOutcome(
+  crop: CropDef,
+  fixedVariant?: CropMutationVariant,
+): {
   weightKg: number;
   variant: CropMutationVariant;
   isGiantHug: boolean;
 } {
-  const r = Math.random();
-  let variant: CropMutationVariant = 'normal';
-  if (r < 0.04) variant = 'rainbow';
-  else if (r < 0.12) variant = 'gold';
-  else if (r < 0.22 && !crop.isFlower) variant = 'giant';
+  const variant = fixedVariant ?? rollCropMutationVariant(crop);
 
   const baseKg =
     crop.minWeightKg + Math.random() * (crop.maxWeightKg - crop.minWeightKg);
@@ -538,9 +562,57 @@ export interface FarmPlotState {
   stage: FarmPlotStage;
   cropId: string | null;
   watered: boolean;
+  fertilized?: boolean;
   elapsedSec: number; // Accumulated effective growth seconds
   mutation?: CropMutationVariant;
 }
+
+export type AnimalGroupKey = 'cow' | 'coop' | 'sheep';
+
+export interface AnimalCareEntry {
+  fed: boolean;
+  sick: boolean;
+}
+
+export interface ValleySupplyDef {
+  id: 'item_fertilizer' | 'item_animal_feed' | 'item_animal_med';
+  name: string;
+  effectLabel: string;
+  packQty: number;
+  costXu: number;
+  color: string;
+}
+
+export const VALLEY_SUPPLY_CATALOG: ValleySupplyDef[] = [
+  {
+    id: 'item_fertilizer',
+    name: 'Phân Bón Hữu Cơ',
+    effectLabel: 'Lớn nhanh + x2 tỉ lệ đột biến',
+    packQty: 3,
+    costXu: 1,
+    color: '#65A30D',
+  },
+  {
+    id: 'item_animal_feed',
+    name: 'Thức Ăn Chăn Nuôi',
+    effectLabel: 'Cho Bò / Gà / Cừu ăn no',
+    packQty: 4,
+    costXu: 1,
+    color: '#D97706',
+  },
+  {
+    id: 'item_animal_med',
+    name: 'Thuốc Thú Y',
+    effectLabel: 'Chữa khỏi bệnh cho vật nuôi',
+    packQty: 2,
+    costXu: 1,
+    color: '#E11D48',
+  },
+];
+
+export const FERTILIZER_SPEED_MULTIPLIER = 1.65;
+export const ANIMAL_HUNGRY_TICK_RATE = 0.4; // 2.5x slower when hungry
+export const ANIMAL_SICK_CHANCE = 0.18; // 18% chance after production cycle
 
 export interface CookingSlotState {
   slotIndex: number; // 0, 1, 2
@@ -611,10 +683,20 @@ export const VALLEY_INGREDIENT_DEFS: {
     name: 'Lông Cừu Bông',
     color: '#FFFBEB',
   },
+  {
+    id: 'ing_honey',
+    name: 'Mật Ong Rừng Hoa',
+    color: '#F59E0B',
+  },
   ...ARTISAN_RECIPES.map((a) => ({
     id: a.id,
     name: a.name,
     color: a.color,
+  })),
+  ...VALLEY_SUPPLY_CATALOG.map((s) => ({
+    id: s.id,
+    name: s.name,
+    color: s.color,
   })),
 ];
 
@@ -624,3 +706,4 @@ export const COOP_MAX_EGGS = 3;
 export const SHEEP_WOOL_COOLDOWN_MS = 45_000;
 export const HIVE_HONEY_COOLDOWN_MS = 36_000;
 export const MAX_SIMULTANEOUS_COOK_SLOTS = 3;
+export const MAX_ARTISAN_SLOTS = 3;

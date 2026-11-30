@@ -3,6 +3,8 @@ import { FISH_CATALOG, FishRarity } from '../features/fishing/fishingCatalog';
 import { BUG_CATALOG, BugRarity } from '../features/bugs/bugCatalog';
 import {
   ARTISAN_RECIPES,
+  AnimalCareEntry,
+  AnimalGroupKey,
   CROP_CATALOG,
   CookingSlotState,
   CropRecordEntry,
@@ -688,6 +690,7 @@ export interface TownPlayerState {
   starterFishingBugToolsGranted?: boolean;
   valleyStarterSeedsGranted?: boolean;
   valleyStage2SeedsGranted?: boolean;
+  valleyEconomyRebalanceGranted?: boolean;
   farmPlots: Record<string, FarmPlotState>;
   farmTickAt: number;
   cowMilkReadyAt: number;
@@ -695,6 +698,7 @@ export interface TownPlayerState {
   coopEggCount: number;
   sheepWoolReadyAt: number;
   hiveHoneyReadyAt: number;
+  animalCare: Record<AnimalGroupKey, AnimalCareEntry>;
   kitchenSlots: CookingSlotState[];
   artisanSlots: CookingSlotState[];
   cropRecords: Record<string, CropRecordEntry>;
@@ -771,20 +775,32 @@ export function getDefaultCropRecords(): Record<string, CropRecordEntry> {
   return records;
 }
 
+export function getDefaultAnimalCare(): Record<AnimalGroupKey, AnimalCareEntry> {
+  return {
+    cow: { fed: true, sick: false },
+    coop: { fed: true, sick: false },
+    sheep: { fed: true, sick: false },
+  };
+}
+
 export function getDefaultTownPlayerState(): TownPlayerState {
   const now = Date.now();
   return {
-    xuMay: 100,
+    xuMay: 12,
     townName: 'Thị Trấn Đảo Mây',
     lastDailyGiftDate: null,
     inventory: {
-      mat_wood: 2,
+      mat_wood: 4,
+      mat_stone: 3,
       ing_flour: 2,
       seed_strawberry: 3,
       seed_carrot: 3,
       seed_tomato: 2,
       seed_tulip_red: 2,
       seed_tulip_white: 2,
+      item_fertilizer: 2,
+      item_animal_feed: 3,
+      item_animal_med: 1,
     },
     ownedBlueprints: [],
     craftedProducts: {},
@@ -799,6 +815,7 @@ export function getDefaultTownPlayerState(): TownPlayerState {
     starterFishingBugToolsGranted: true,
     valleyStarterSeedsGranted: true,
     valleyStage2SeedsGranted: true,
+    valleyEconomyRebalanceGranted: true,
     farmPlots: createInitialFarmPlots(),
     farmTickAt: now,
     cowMilkReadyAt: now,
@@ -806,6 +823,7 @@ export function getDefaultTownPlayerState(): TownPlayerState {
     coopEggCount: 2,
     sheepWoolReadyAt: now,
     hiveHoneyReadyAt: now,
+    animalCare: getDefaultAnimalCare(),
     kitchenSlots: [],
     artisanSlots: [],
     cropRecords: getDefaultCropRecords(),
@@ -907,6 +925,13 @@ export function loadTownPlayerState(): TownPlayerState {
       mergedInventory.seed_tulip_red = Math.max(2, mergedInventory.seed_tulip_red ?? 0);
       mergedInventory.seed_tulip_white = Math.max(2, mergedInventory.seed_tulip_white ?? 0);
     }
+    if (!parsed.valleyEconomyRebalanceGranted) {
+      mergedInventory.item_fertilizer = Math.max(2, mergedInventory.item_fertilizer ?? 0);
+      mergedInventory.item_animal_feed = Math.max(3, mergedInventory.item_animal_feed ?? 0);
+      mergedInventory.item_animal_med = Math.max(1, mergedInventory.item_animal_med ?? 0);
+      mergedInventory.mat_wood = Math.max(4, mergedInventory.mat_wood ?? 0);
+      mergedInventory.mat_stone = Math.max(3, mergedInventory.mat_stone ?? 0);
+    }
 
     const basePlots = createInitialFarmPlots();
     const mergedFarmPlots: Record<string, FarmPlotState> = { ...basePlots };
@@ -921,6 +946,21 @@ export function loadTownPlayerState(): TownPlayerState {
     const mergedCropRecords: Record<string, CropRecordEntry> = {
       ...getDefaultCropRecords(),
       ...(parsed.cropRecords ?? {}),
+    };
+
+    const mergedAnimalCare: Record<AnimalGroupKey, AnimalCareEntry> = {
+      cow: {
+        fed: parsed.animalCare?.cow?.fed ?? true,
+        sick: parsed.animalCare?.cow?.sick ?? false,
+      },
+      coop: {
+        fed: parsed.animalCare?.coop?.fed ?? true,
+        sick: parsed.animalCare?.coop?.sick ?? false,
+      },
+      sheep: {
+        fed: parsed.animalCare?.sheep?.fed ?? true,
+        sick: parsed.animalCare?.sheep?.sick ?? false,
+      },
     };
 
     return {
@@ -941,6 +981,7 @@ export function loadTownPlayerState(): TownPlayerState {
       starterFishingBugToolsGranted: true,
       valleyStarterSeedsGranted: true,
       valleyStage2SeedsGranted: true,
+      valleyEconomyRebalanceGranted: true,
       farmPlots: mergedFarmPlots,
       farmTickAt: typeof parsed.farmTickAt === 'number' ? parsed.farmTickAt : Date.now(),
       cowMilkReadyAt:
@@ -952,6 +993,7 @@ export function loadTownPlayerState(): TownPlayerState {
         typeof parsed.sheepWoolReadyAt === 'number' ? parsed.sheepWoolReadyAt : Date.now(),
       hiveHoneyReadyAt:
         typeof parsed.hiveHoneyReadyAt === 'number' ? parsed.hiveHoneyReadyAt : Date.now(),
+      animalCare: mergedAnimalCare,
       kitchenSlots: Array.isArray(parsed.kitchenSlots) ? parsed.kitchenSlots : [],
       artisanSlots: Array.isArray(parsed.artisanSlots) ? parsed.artisanSlots : [],
       cropRecords: mergedCropRecords,
