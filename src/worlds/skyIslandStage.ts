@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { createToonMaterial } from '../engine/materials';
+import {
+  createLambertMaterial,
+  createToonMaterial,
+} from '../engine/materials';
 import {
   buildUpperTownAndLandmarks,
   getPicnicSeats,
@@ -11,8 +14,6 @@ import {
   PICNIC_X,
   PICNIC_Z,
   PicnicSeatInfo,
-  PORTAL_X,
-  PORTAL_Z,
   QuestBoardAnchorInfo,
   UPPER_BRIDGE_HALF_LEN,
   UPPER_BRIDGE_HALF_WIDTH,
@@ -31,9 +32,20 @@ import {
 import {
   buildWoodenFenceChain,
   CircleCollider,
+  FruitTreeHandle,
+  FruitTreeInfo,
   HarvestNodeHandle,
   HarvestNodeInfo,
+  populateCohesiveIslandFlora,
+  TreeFruitKind,
 } from './islandFloraProps';
+import {
+  BalloonAnchorInfo,
+  buildHotAirBalloon,
+  buildNatureSceneryProps,
+  buildWaterwheel,
+} from './islandLandmarks';
+import { JACOB_PATH_WAYPOINTS } from '../characters/jacobNpc';
 import {
   buildRiverRocksAndWakes,
   createRiverWaterTextures,
@@ -41,7 +53,14 @@ import {
   StreamRockSpec,
 } from './waterEffects';
 
-export type { CircleCollider, HarvestNodeInfo, PicnicSeatInfo, QuestBoardAnchorInfo };
+export type {
+  BalloonAnchorInfo,
+  CircleCollider,
+  FruitTreeInfo,
+  HarvestNodeInfo,
+  PicnicSeatInfo,
+  QuestBoardAnchorInfo,
+};
 
 export type SurfaceType =
   | 'bridge'
@@ -68,14 +87,6 @@ export interface VineZoneInfo {
   getCliffZAtY: (y: number) => number;
 }
 
-export interface PortalAnchorInfo {
-  x: number;
-  y: number;
-  z: number;
-  groundX: number;
-  groundZ: number;
-}
-
 export interface SkyIslandStage {
   group: THREE.Group;
   getGroundHeight: (x: number, z: number, currentY?: number) => number;
@@ -89,7 +100,7 @@ export interface SkyIslandStage {
   ) => { x: number; z: number };
   getSpawnPoint: () => { x: number; y: number; z: number };
   getVineZone: () => VineZoneInfo;
-  getPortalAnchor: () => PortalAnchorInfo;
+  getBalloonAnchor: () => BalloonAnchorInfo;
   getPicnicSeats: () => PicnicSeatInfo[];
   getPicnicCenter: () => { x: number; z: number };
   getDiningSeats: () => PicnicSeatInfo[];
@@ -97,6 +108,8 @@ export interface SkyIslandStage {
   getQuestBoardAnchor: () => QuestBoardAnchorInfo;
   getQuestBoardRayTargets: () => THREE.Object3D[];
   getHarvestNodes: () => HarvestNodeInfo[];
+  getFruitTreeNodes: () => FruitTreeInfo[];
+  harvestFruitTree: (nodeId: string) => boolean;
   triggerHarvestHit: (nodeId: string, hitDirX: number, hitDirZ: number) => void;
   clampCameraPosition: (
     camPos: THREE.Vector3,
@@ -143,12 +156,19 @@ const PATH_POLYLINES: [number, number][][] = [
     [1.6, -8.3],
     [1.6, -10.5],
   ],
-  // East Plaza -> Spatial Portal Clearing (leads straight to South stone stairs)
+  // Plaza -> East Scenic Meadow
   [
     [1.6, 2.0],
-    [4.2, 2.55],
-    [6.3, 2.65],
-    [7.4, 2.55],
+    [4.0, 2.8],
+    [5.8, 3.8],
+    [6.6, 5.2],
+  ],
+  // Plaza -> Pond Wooden Fishing Dock
+  [
+    [0.5, 1.8],
+    [-0.2, 3.6],
+    [-0.75, 5.1],
+    [-1.25, 6.2],
   ],
   // Plaza -> South Cloud Lookout
   [
@@ -288,51 +308,6 @@ export function getBridgeDeckY(x: number, z: number): number | null {
   return null;
 }
 
-/**
- * Prepare geometry for safe BufferGeometryUtils.mergeGeometries
- * (non-indexed, position + normal only, avoiding UV mismatches).
- */
-function prepForMerge(geo: THREE.BufferGeometry): THREE.BufferGeometry {
-  const g = geo.index ? geo.toNonIndexed() : geo.clone();
-  if (g.attributes.uv) g.deleteAttribute('uv');
-  g.computeVertexNormals();
-  return g;
-}
-
-function mergeClean(geos: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const prepped = geos.map(prepForMerge);
-  const merged = mergeGeometries(prepped, false);
-  prepped.forEach((g) => g.dispose());
-  geos.forEach((g) => g.dispose());
-  if (!merged) {
-    return new THREE.BoxGeometry(0.1, 0.1, 0.1);
-  }
-  return merged;
-}
-
-function createStratifiedRockGeometry(
-  seed: number,
-  sx: number,
-  sy: number,
-  sz: number,
-): THREE.BufferGeometry {
-  const geo = new THREE.IcosahedronGeometry(1, 1);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const vx = pos.getX(i);
-    const vy = pos.getY(i);
-    const vz = pos.getZ(i);
-    const ledge = Math.round(vy * 3.5) / 3.5;
-    const n1 = Math.sin(vx * 3.4 + seed) * Math.cos(vz * 2.9 - seed * 0.7);
-    const n2 = Math.sin(ledge * 5.2 + seed * 1.3);
-    const factor = 1 + 0.18 * n1 + 0.09 * n2;
-    const flatBottomY = vy < -0.22 ? -0.22 + (vy + 0.22) * 0.22 : vy;
-    pos.setXYZ(i, vx * sx * factor, flatBottomY * sy * factor, vz * sz * factor);
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
 function seededRand(seed: number): () => number {
   let s = seed % 2147483647;
   if (s <= 0) s += 2147483646;
@@ -351,21 +326,26 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   scene.background = skyColor;
   scene.fog = new THREE.Fog('#DCF2FD', 38, 102);
 
-  // Warm Lil Gator / Animal Crossing 3-point sunlit lighting
-  const hemiLight = new THREE.HemisphereLight('#FFFFFF', '#98C47A', 1.18);
+  // Warm Lil Gator / Animal Crossing 3-point + ambient sunlit lighting
+  // AmbientLight uses simple vec3 uniform (safe even if legacy mobile GPU drops struct light arrays)
+  const ambLight = new THREE.AmbientLight('#FFF9EE', 0.45);
+  scene.add(ambLight);
+
+  const hemiLight = new THREE.HemisphereLight('#FFFFFF', '#98C47A', 0.86);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight('#FFF5DE', 0.94);
+  const keyLight = new THREE.DirectionalLight('#FFF5DE', 0.9);
   keyLight.position.set(10, 18, 12);
   scene.add(keyLight);
 
-  const rimLight = new THREE.DirectionalLight('#BDE8FF', 0.42);
+  const rimLight = new THREE.DirectionalLight('#BDE8FF', 0.38);
   rimLight.position.set(-12, 8, -10);
   scene.add(rimLight);
 
   const circleColliders: CircleCollider[] = [];
   const boxColliders: BoxCollider[] = [];
   const harvestNodes: HarvestNodeHandle[] = [];
+  const fruitTreeHandles: FruitTreeHandle[] = [];
 
   // Bridge side handrail colliders
   boxColliders.push(
@@ -583,40 +563,32 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   // ---------------------------------------------------------------------------
   const waterTextures = createRiverWaterTextures();
 
-  const waterMat = new THREE.MeshLambertMaterial({
-    color: '#FFFFFF',
+  const waterMat = createLambertMaterial('#FFFFFF', {
     map: waterTextures.streamTex,
     vertexColors: true,
     transparent: true,
     opacity: 0.92,
     side: THREE.FrontSide,
-    depthWrite: true,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
+    depthWrite: false,
   });
 
-  const fallWaterMat = new THREE.MeshLambertMaterial({
-    color: '#FFFFFF',
+  const fallWaterMat = createLambertMaterial('#FFFFFF', {
     map: waterTextures.fallTex,
     vertexColors: true,
     transparent: true,
     opacity: 0.92,
     side: THREE.FrontSide,
-    depthWrite: true,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
+    depthWrite: false,
   });
 
   const cWaterFoam = new THREE.Color('#CBEFFB');
   const cWaterEdge = new THREE.Color('#64C7EC');
   const cWaterDeep = new THREE.Color('#309ED4');
 
-  // 7-column continuous stream + pond ribbon (no overlapping disc seam!)
+  // 7-column continuous stream + pond ribbon extending slightly past shoreline under sand bank
   const brookStartZ = -11.2;
   const brookEndZ = 13.75;
-  const brookSegs = 40;
+  const brookSegs = 44;
   const brookCols = 7;
   const brookPos: number[] = [];
   const brookUvs: number[] = [];
@@ -626,23 +598,25 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     const frac = i / brookSegs;
     const z = THREE.MathUtils.lerp(brookStartZ, brookEndZ, frac);
     const cx = brookCenterX(z);
-    // Smooth cosine bell widening into the cozy pond around z = 6.2
-    const pondDist = Math.abs(z - 6.2) / 2.85;
-    const pondBulge = pondDist < 1 ? Math.pow(Math.cos(pondDist * Math.PI * 0.5), 1.35) * 1.28 : 0;
+    // Smoothly widen ribbon to cover full sculpted pond basin around z = 6.2
+    const pondT = Math.abs(z - 6.2) / 3.4;
+    const pondBell = pondT < 1 ? Math.pow(Math.cos(pondT * Math.PI * 0.5), 1.25) : 0;
     const lipTaper = z > 12.2 ? smoothstep(12.2, brookEndZ, z) : 0;
-    const halfW = THREE.MathUtils.lerp(1.58, 1.14, lipTaper) + pondBulge;
-    const pondCenterShift = pondDist < 1 ? -0.38 * Math.pow(Math.cos(pondDist * Math.PI * 0.5), 1.35) : 0;
+    const centerX = THREE.MathUtils.lerp(cx, -5.0, pondBell * 0.85);
+    const halfW = THREE.MathUtils.lerp(2.15, 1.32, lipTaper) + pondBell * 2.35;
     const lipDrop = z > 13.05 ? smoothstep(13.05, brookEndZ, z) * 0.12 : 0;
     for (let c = 0; c < brookCols; c++) {
       const u = (c / (brookCols - 1)) * 2 - 1; // -1..1
       const absU = Math.abs(u);
-      brookPos.push(cx + pondCenterShift + u * halfW, WATER_Y - lipDrop, z);
+      // Tuck outermost water skirt vertices gently beneath dry sand bank so shoreline is seamless
+      const edgeTuck = absU > 0.9 ? 0.055 : 0;
+      brookPos.push(centerX + u * halfW, WATER_Y - lipDrop - edgeTuck, z);
       brookUvs.push(c / (brookCols - 1), frac * 3.6);
       tmpColor.copy(cWaterDeep);
-      tmpColor.lerp(cWaterEdge, smoothstep(0.36, 0.82, absU));
+      tmpColor.lerp(cWaterEdge, smoothstep(0.28, 0.72, absU));
       tmpColor.lerp(
         cWaterFoam,
-        Math.max(smoothstep(0.84, 1.0, absU), lipDrop > 0 ? 0.45 * (lipDrop / 0.12) : 0),
+        Math.max(smoothstep(0.58, 0.92, absU), lipDrop > 0 ? 0.45 * (lipDrop / 0.12) : 0),
       );
       brookVCols.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
@@ -771,12 +745,12 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   );
 
   // Sparse, Matte Lily Pads & Delicate Lotus Blossoms (zero glare/highlights)
-  const padMat = new THREE.MeshLambertMaterial({ color: '#4A8C50' });
-  const padAltMat = new THREE.MeshLambertMaterial({ color: '#539457' });
-  const lotusSepalMat = new THREE.MeshLambertMaterial({ color: '#4B8249' });
-  const lotusOuterMat = new THREE.MeshLambertMaterial({ color: '#E28BA7' });
-  const lotusInnerMat = new THREE.MeshLambertMaterial({ color: '#EFAFC3' });
-  const lotusPodMat = new THREE.MeshLambertMaterial({ color: '#D6B156' });
+  const padMat = createLambertMaterial('#4A8C50');
+  const padAltMat = createLambertMaterial('#539457');
+  const lotusSepalMat = createLambertMaterial('#4B8249');
+  const lotusOuterMat = createLambertMaterial('#E28BA7');
+  const lotusInnerMat = createLambertMaterial('#EFAFC3');
+  const lotusPodMat = createLambertMaterial('#D6B156');
 
   const lilyPadSpecs: [number, number, number, number, boolean][] = [
     [-5.65, 5.4, 0.48, 0.6, true],
@@ -800,15 +774,16 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     idx: number,
   ) => {
     const padGroup = new THREE.Group();
-    padGroup.position.set(lx, WATER_Y + 0.018, lz);
+    padGroup.position.set(lx, WATER_Y + 0.032, lz);
     padGroup.rotation.y = rotY;
     padGroup.scale.setScalar(lr);
 
-    // Clean notched pad disc without glossy/bright spoke ridges
+    // Clean notched pad disc sitting cleanly above water at any camera pitch
     const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(1, 0.98, 0.036, 18, 1, false, 0.24, Math.PI * 1.85),
+      new THREE.CylinderGeometry(1, 0.98, 0.044, 18, 1, false, 0.24, Math.PI * 1.85),
       idx % 2 === 0 ? padMat : padAltMat,
     );
+    base.renderOrder = 4;
     padGroup.add(base);
 
     if (hasLotus) {
@@ -858,6 +833,9 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
       );
       pod.position.y = 0.075;
       lotus.add(pod);
+      lotus.traverse((o) => {
+        o.renderOrder = 4;
+      });
 
       padGroup.add(lotus);
     }
@@ -872,6 +850,19 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   // ---------------------------------------------------------------------------
   // 2B. INSTANCED AQUATIC PLANTS ALONG SHALLOW RIVER & POND SHORES ("Cỏ Thủy Sinh")
   // ---------------------------------------------------------------------------
+  const mergeClean = (parts: THREE.BufferGeometry[]) => {
+    const clean = parts.map((g) => {
+      const ng = g.index ? g.toNonIndexed() : g.clone();
+      ng.deleteAttribute('uv');
+      if (!ng.getAttribute('normal')) ng.computeVertexNormals();
+      return ng;
+    });
+    const merged = mergeGeometries(clean, false);
+    clean.forEach((c) => c.dispose());
+    parts.forEach((p) => p.dispose());
+    return merged;
+  };
+
   // Type 1: Tall River Reeds & Cattails (Cỏ nến & Sậy ven sông)
   const reedBladeParts: THREE.BufferGeometry[] = [];
   for (let b = 0; b < 5; b++) {
@@ -1188,14 +1179,11 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   group.add(bridgeGroup);
 
   // ---------------------------------------------------------------------------
-  // 4. DETAILED STRATIFIED MOSSY ROCKS ("Đá Tảng, Đá Vừa, Đá Cuội Bám Rêu")
+  // 4. DETAILED MOSSY ROCKS, PICKABLE FRUIT TREES, FLOWERING BUSHES & SCENERY
   // ---------------------------------------------------------------------------
-  const boulderStoneMat = createToonMaterial('#8B9095');
   const boulderDarkMat = createToonMaterial('#73787E');
-  const mossMat = createToonMaterial('#5EAA4C');
-  const mossLightMat = createToonMaterial('#79C85E');
+  const dummy = new THREE.Object3D();
 
-  // 4A. Hero Mossy Boulders (Multi-tier rock strata + multi-lobe moss pads + fern sprigs)
   const heroBoulders: [number, number, number, number][] = [
     [-1.4, -8.8, 1.32, 0.4],
     [-4.3, -9.2, 1.12, 1.6],
@@ -1205,80 +1193,6 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     [5.4, 9.6, 1.18, 1.1],
   ];
 
-  heroBoulders.forEach(([bx, bz, bs, brot], idx) => {
-    const gy = getTerrainHeight(bx, bz);
-    const bGroup = new THREE.Group();
-    bGroup.position.set(bx, gy - 0.1 * bs, bz);
-    bGroup.rotation.y = brot;
-    bGroup.scale.setScalar(bs);
-
-    // Main stratified boulder + 2 interlocking base ledges
-    const mainRock = new THREE.Mesh(
-      createStratifiedRockGeometry(idx * 7 + 1, 1.05, 0.82, 0.94),
-      boulderStoneMat,
-    );
-    mainRock.position.y = 0.45;
-    bGroup.add(mainRock);
-
-    const sideLedge = new THREE.Mesh(
-      createStratifiedRockGeometry(idx * 13 + 3, 0.68, 0.5, 0.62),
-      boulderDarkMat,
-    );
-    sideLedge.position.set(0.76, 0.25, 0.34);
-    bGroup.add(sideLedge);
-
-    const rearChunk = new THREE.Mesh(
-      createStratifiedRockGeometry(idx * 19 + 5, 0.56, 0.46, 0.52),
-      boulderDarkMat,
-    );
-    rearChunk.position.set(-0.66, 0.22, -0.45);
-    bGroup.add(rearChunk);
-
-    // 3 overlapping organic moss cushions hugging top & crevices
-    const mossParts: [number, number, number, number, number, number, THREE.Material][] = [
-      [-0.08, 0.72, 0.05, 0.72, 0.36, 0.66, mossMat],
-      [0.32, 0.64, -0.18, 0.48, 0.28, 0.44, mossLightMat],
-      [0.72, 0.44, 0.32, 0.46, 0.24, 0.42, mossMat],
-    ];
-    for (const [mx, my, mz, rx, ry, rz, mat] of mossParts) {
-      const cap = new THREE.Mesh(
-        new THREE.SphereGeometry(1, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.52),
-        mat,
-      );
-      cap.position.set(mx, my, mz);
-      cap.scale.set(rx, ry, rz);
-      bGroup.add(cap);
-    }
-
-    // Tiny moss fern blades on boulder shoulder
-    for (let f = 0; f < 3; f++) {
-      const blade = new THREE.Mesh(
-        new THREE.ConeGeometry(0.07, 0.28, 4),
-        mossLightMat,
-      );
-      blade.position.set(-0.18 + f * 0.14, 0.94, 0.08);
-      blade.rotation.z = (f - 1) * 0.32;
-      bGroup.add(blade);
-    }
-
-    group.add(bGroup);
-    circleColliders.push({ x: bx, z: bz, radius: 1.05 * bs });
-    harvestNodes.push({
-      id: `lower_hb_${idx}`,
-      kind: 'rock',
-      x: bx,
-      y: gy,
-      z: bz,
-      radius: 1.05 * bs,
-      plateau: 'lower',
-      applyShake: (wx, wz) => {
-        bGroup.rotation.x = wx;
-        bGroup.rotation.z = wz;
-      },
-    });
-  });
-
-  // 4B. Instanced Medium Stratified Mossy Rocks ("Đá Vừa Bám Rêu")
   const medRockPlacements: [number, number, number][] = [
     [-1.3, -5.8, 0.66],
     [-5.8, -4.4, 0.6],
@@ -1301,81 +1215,6 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     [3.2, 11.2, 0.62],
     [-0.8, 10.6, 0.54],
   ];
-
-  const medMain = createStratifiedRockGeometry(99, 0.76, 0.52, 0.68);
-  const medSub = createStratifiedRockGeometry(142, 0.44, 0.34, 0.42);
-  medSub.translate(0.42, -0.1, 0.22);
-  const medRockGeo = mergeClean([medMain, medSub]);
-
-  const mossPadA = new THREE.SphereGeometry(0.52, 9, 7, 0, Math.PI * 2, 0, Math.PI * 0.5);
-  mossPadA.scale(1.06, 0.38, 0.94);
-  mossPadA.translate(-0.04, 0.24, 0);
-  const mossPadB = new THREE.SphereGeometry(0.32, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.5);
-  mossPadB.scale(1.0, 0.35, 0.92);
-  mossPadB.translate(0.38, 0.09, 0.2);
-  const medMossGeo = mergeClean([mossPadA, mossPadB]);
-
-  const medRockInst = new THREE.InstancedMesh(
-    medRockGeo,
-    createToonMaterial('#FFFFFF'),
-    medRockPlacements.length,
-  );
-  const medMossInst = new THREE.InstancedMesh(
-    medMossGeo,
-    mossMat,
-    medRockPlacements.length,
-  );
-
-  const rockTintColors = [
-    new THREE.Color('#8E9398'),
-    new THREE.Color('#7C8389'),
-    new THREE.Color('#9D978C'),
-  ];
-  const dummy = new THREE.Object3D();
-  const harvestShakeDummy = new THREE.Object3D();
-  const fruitShakeDummy = new THREE.Object3D();
-  const fruitLocalVec = new THREE.Vector3();
-
-  medRockPlacements.forEach(([rx, rz, rs], idx) => {
-    const gy = getTerrainHeight(rx, rz);
-    const baseRotY = idx * 1.37;
-    const baseRotZ = ((idx % 3) - 1) * 0.08;
-    dummy.position.set(rx, gy + 0.14 * rs, rz);
-    dummy.rotation.set(0, baseRotY, baseRotZ);
-    dummy.scale.setScalar(rs);
-    dummy.updateMatrix();
-    medRockInst.setMatrixAt(idx, dummy.matrix);
-    medMossInst.setMatrixAt(idx, dummy.matrix);
-    medRockInst.setColorAt(idx, rockTintColors[idx % rockTintColors.length]);
-    if (rs >= 0.6) {
-      circleColliders.push({ x: rx, z: rz, radius: 0.58 * rs, jumpTopY: gy + 0.58 * rs });
-    }
-    harvestNodes.push({
-      id: `lower_mr_${idx}`,
-      kind: 'rock',
-      x: rx,
-      y: gy,
-      z: rz,
-      radius: Math.max(0.45, 0.58 * rs),
-      plateau: 'lower',
-      applyShake: (wx, wz) => {
-        harvestShakeDummy.position.set(rx, gy + 0.14 * rs, rz);
-        harvestShakeDummy.rotation.set(wx, baseRotY, baseRotZ + wz);
-        harvestShakeDummy.scale.setScalar(rs);
-        harvestShakeDummy.updateMatrix();
-        medRockInst.setMatrixAt(idx, harvestShakeDummy.matrix);
-        medMossInst.setMatrixAt(idx, harvestShakeDummy.matrix);
-        medRockInst.instanceMatrix.needsUpdate = true;
-        medMossInst.instanceMatrix.needsUpdate = true;
-      },
-    });
-  });
-  medRockInst.instanceMatrix.needsUpdate = true;
-  if (medRockInst.instanceColor) medRockInst.instanceColor.needsUpdate = true;
-  medMossInst.instanceMatrix.needsUpdate = true;
-  medRockInst.computeBoundingSphere();
-  medMossInst.computeBoundingSphere();
-  group.add(medRockInst, medMossInst);
 
   // 4C. Instanced Sparse Stepping Stones ("Lối Đi Đá Thưa") + Shore Pebbles
   //     (Strictly kept clear of bridge ramps & approaches!)
@@ -1434,561 +1273,181 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   group.add(stoneInst);
 
   // ---------------------------------------------------------------------------
-  // 5. DETAILED INSTANCED TREES (SCULPTED ROOT TRUNK + BRANCHES + LAYERED CROWN)
+  // 5-7. COHESIVE SHARED FLORA (FRUIT TREES, MUSHROOMS, 42 FLOWERING BUSHES, FLOWERS, GRASS)
+  //      + ANIMAL CROSSING NATURE SCENERY (FALLEN LOGS, CAIRNS, CLOVERS, DANDELIONS)
   // ---------------------------------------------------------------------------
-  const treeSpecs: [number, number, number, boolean][] = [
-    [-8.5, -7.8, 1.12, false],
-    [-11.4, -1.6, 1.05, true],
-    [-9.8, 4.4, 1.15, false],
-    [-9.2, 8.8, 0.96, false],
-    [3.8, -10.3, 1.12, true],
-    [8.9, -8.5, 1.15, false],
-    [11.4, -4.2, 1.04, true],
-    [10.8, 1.2, 1.12, false],
-    [9.4, 6.2, 1.08, false],
-    [6.6, 10.6, 0.98, true],
-    [-0.4, -9.6, 1.02, false],
-    [-12.2, -6.5, 0.95, true],
-    [4.9, 4.8, 1.04, false],
-    [-7.4, -3.5, 0.96, false],
+  const treeSpecs: [number, number, number, boolean, TreeFruitKind?][] = [
+    [-8.5, -7.8, 1.12, false, 'apple'],
+    [-11.4, -1.6, 1.05, true, 'none'],
+    [-9.8, 4.4, 1.15, false, 'berry'],
+    [-9.2, 8.8, 0.96, false, 'apple'],
+    [3.8, -10.3, 1.12, true, 'none'],
+    [8.9, -8.5, 1.15, false, 'berry'],
+    [11.4, -4.2, 1.04, true, 'none'],
+    [10.8, 1.2, 1.12, false, 'apple'],
+    [9.4, 6.2, 1.08, false, 'berry'],
+    [6.6, 10.6, 0.98, true, 'none'],
+    [-0.4, -9.6, 1.02, false, 'apple'],
+    [-12.2, -6.5, 0.95, true, 'none'],
+    [4.9, 4.8, 1.04, false, 'berry'],
+    [-7.4, -3.5, 0.96, false, 'apple'],
   ];
 
-  // Build detailed sculpted trunk with flared roots + forked branches
-  const trunkPts = [
-    new THREE.Vector2(0.56, 0.0),
-    new THREE.Vector2(0.45, 0.22),
-    new THREE.Vector2(0.32, 0.65),
-    new THREE.Vector2(0.28, 1.25),
-    new THREE.Vector2(0.26, 1.75),
-    new THREE.Vector2(0.01, 1.82),
-  ];
-  const trunkParts: THREE.BufferGeometry[] = [
-    new THREE.LatheGeometry(trunkPts, 12),
-  ];
-  for (let r = 0; r < 3; r++) {
-    const ra = (r / 3) * Math.PI * 2 + 0.4;
-    const rootButtress = new THREE.CapsuleGeometry(0.11, 0.34, 4, 6);
-    rootButtress.rotateZ(0.88);
-    rootButtress.rotateY(ra);
-    rootButtress.translate(Math.cos(ra) * 0.36, 0.14, -Math.sin(ra) * 0.36);
-    trunkParts.push(rootButtress);
-  }
-  for (let b = 0; b < 2; b++) {
-    const ba = b * Math.PI + 0.3;
-    const branch = new THREE.CylinderGeometry(0.1, 0.15, 0.68, 7);
-    branch.rotateZ(0.65);
-    branch.rotateY(ba);
-    branch.translate(Math.cos(ba) * 0.32, 1.48, -Math.sin(ba) * 0.32);
-    trunkParts.push(branch);
-  }
-  const detailedTrunkGeo = mergeClean(trunkParts);
-
-  // Merged lower scalloped canopy + mid asymmetric canopy + top puff
-  const lowerCanopyParts: THREE.BufferGeometry[] = [];
-  for (let c = 0; c < 3; c++) {
-    const ca = (c / 3) * Math.PI * 2;
-    const lobe = new THREE.SphereGeometry(0.88, 12, 10);
-    lobe.scale(1.06, 0.88, 1.06);
-    lobe.translate(Math.cos(ca) * 0.56, 1.98, Math.sin(ca) * 0.56);
-    lowerCanopyParts.push(lobe);
-  }
-  const coreCrown = new THREE.SphereGeometry(1.02, 14, 12);
-  coreCrown.translate(0, 2.24, 0);
-  lowerCanopyParts.push(coreCrown);
-  const crownBaseGeo = mergeClean(lowerCanopyParts);
-
-  const midCanopyParts: THREE.BufferGeometry[] = [];
-  for (let c = 0; c < 3; c++) {
-    const ca = (c / 3) * Math.PI * 2 + 0.9;
-    const lobe = new THREE.SphereGeometry(0.72, 12, 10);
-    lobe.translate(Math.cos(ca) * 0.44, 2.48, Math.sin(ca) * 0.44);
-    midCanopyParts.push(lobe);
-  }
-  const crownMidGeo = mergeClean(midCanopyParts);
-
-  const crownTopGeo = new THREE.SphereGeometry(0.76, 12, 10);
-  crownTopGeo.scale(1.05, 0.88, 1.05);
-  crownTopGeo.translate(0.06, 2.92, 0.05);
-
-  const treeCount = treeSpecs.length;
-  const trunkInst = new THREE.InstancedMesh(
-    detailedTrunkGeo,
-    createToonMaterial('#9A6945'),
-    treeCount,
-  );
-  const canopyBaseInst = new THREE.InstancedMesh(
-    crownBaseGeo,
-    createToonMaterial('#FFFFFF'),
-    treeCount,
-  );
-  const canopyMidInst = new THREE.InstancedMesh(
-    crownMidGeo,
-    createToonMaterial('#FFFFFF'),
-    treeCount,
-  );
-  const canopyTopInst = new THREE.InstancedMesh(
-    crownTopGeo,
-    createToonMaterial('#FFFFFF'),
-    treeCount,
-  );
-
-  // Fruits with tiny leaf cap
-  const fruitOrb = new THREE.SphereGeometry(0.16, 10, 8);
-  const fruitLeaf = new THREE.ConeGeometry(0.065, 0.14, 5);
-  fruitLeaf.rotateZ(-0.55);
-  fruitLeaf.translate(0.06, 0.16, 0);
-  const fruitInst = new THREE.InstancedMesh(
-    fruitOrb,
-    createToonMaterial('#F48332'),
-    treeCount * 3,
-  );
-  const fruitLeafInst = new THREE.InstancedMesh(
-    fruitLeaf,
-    createToonMaterial('#4B9E4D'),
-    treeCount * 3,
-  );
-
-  const greenDark = new THREE.Color('#53A050');
-  const greenMid = new THREE.Color('#66B558');
-  const greenLight = new THREE.Color('#7BCE62');
-  const goldDark = new THREE.Color('#DF8834');
-  const goldMid = new THREE.Color('#EDA040');
-  const goldLight = new THREE.Color('#F7BA4E');
-
-  treeSpecs.forEach(([tx, tz, ts, isGold], idx) => {
-    const gy = getTerrainHeight(tx, tz);
-    const rot = idx * 1.15;
-
-    dummy.position.set(tx, gy - 0.04, tz);
-    dummy.rotation.set(0, rot, 0);
-    dummy.scale.setScalar(ts);
-    dummy.updateMatrix();
-    trunkInst.setMatrixAt(idx, dummy.matrix);
-    canopyBaseInst.setMatrixAt(idx, dummy.matrix);
-    canopyMidInst.setMatrixAt(idx, dummy.matrix);
-    canopyTopInst.setMatrixAt(idx, dummy.matrix);
-
-    canopyBaseInst.setColorAt(idx, isGold ? goldDark : greenDark);
-    canopyMidInst.setColorAt(idx, isGold ? goldMid : greenMid);
-    canopyTopInst.setColorAt(idx, isGold ? goldLight : greenLight);
-
-    for (let f = 0; f < 3; f++) {
-      const fa = rot + f * 2.1 + 0.4;
-      dummy.position.set(
-        tx + Math.cos(fa) * 0.96 * ts,
-        gy + (2.05 + (f % 2) * 0.42) * ts,
-        tz + Math.sin(fa) * 0.96 * ts,
-      );
-      dummy.rotation.set(0, fa, 0);
-      dummy.scale.setScalar(ts);
-      dummy.updateMatrix();
-      fruitInst.setMatrixAt(idx * 3 + f, dummy.matrix);
-      fruitLeafInst.setMatrixAt(idx * 3 + f, dummy.matrix);
-    }
-
-    circleColliders.push({ x: tx, z: tz, radius: 0.56 * ts });
-    harvestNodes.push({
-      id: `lower_tr_${idx}`,
-      kind: 'tree',
-      x: tx,
-      y: gy,
-      z: tz,
-      radius: 0.56 * ts,
-      plateau: 'lower',
-      applyShake: (wx, wz) => {
-        harvestShakeDummy.position.set(tx, gy - 0.04, tz);
-        harvestShakeDummy.rotation.set(wx, rot, wz);
-        harvestShakeDummy.scale.setScalar(ts);
-        harvestShakeDummy.updateMatrix();
-        trunkInst.setMatrixAt(idx, harvestShakeDummy.matrix);
-        canopyBaseInst.setMatrixAt(idx, harvestShakeDummy.matrix);
-        canopyMidInst.setMatrixAt(idx, harvestShakeDummy.matrix);
-        canopyTopInst.setMatrixAt(idx, harvestShakeDummy.matrix);
-
-        for (let f = 0; f < 3; f++) {
-          const fa = rot + f * 2.1 + 0.4;
-          fruitLocalVec
-            .set(Math.cos(fa) * 0.96, 2.09 + (f % 2) * 0.42, Math.sin(fa) * 0.96)
-            .multiplyScalar(ts)
-            .applyEuler(harvestShakeDummy.rotation);
-          fruitShakeDummy.position.set(
-            tx + fruitLocalVec.x,
-            gy - 0.04 + fruitLocalVec.y,
-            tz + fruitLocalVec.z,
-          );
-          fruitShakeDummy.rotation.set(wx, fa, wz);
-          fruitShakeDummy.scale.setScalar(ts);
-          fruitShakeDummy.updateMatrix();
-          fruitInst.setMatrixAt(idx * 3 + f, fruitShakeDummy.matrix);
-          fruitLeafInst.setMatrixAt(idx * 3 + f, fruitShakeDummy.matrix);
-        }
-
-        trunkInst.instanceMatrix.needsUpdate = true;
-        canopyBaseInst.instanceMatrix.needsUpdate = true;
-        canopyMidInst.instanceMatrix.needsUpdate = true;
-        canopyTopInst.instanceMatrix.needsUpdate = true;
-        fruitInst.instanceMatrix.needsUpdate = true;
-        fruitLeafInst.instanceMatrix.needsUpdate = true;
-      },
-    });
-  });
-
-  [
-    trunkInst,
-    canopyBaseInst,
-    canopyMidInst,
-    canopyTopInst,
-    fruitInst,
-    fruitLeafInst,
-  ].forEach((inst) => {
-    inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-    inst.computeBoundingSphere();
-    group.add(inst);
-  });
-
-  // ---------------------------------------------------------------------------
-  // 6. CUTE LAYERED MUSHROOMS GROWING NEAR TREE ROOTS ("Nấm Mọc Gần Gốc Cây")
-  // ---------------------------------------------------------------------------
-  const mushroomCoords: [number, number, number][] = [];
-  treeSpecs.forEach(([tx, tz, ts], idx) => {
-    const clusterCount = idx % 2 === 0 ? 3 : 2;
-    for (let m = 0; m < clusterCount; m++) {
-      const ma = idx * 1.8 + m * 0.65 + 0.4;
-      const dist = 0.72 * ts + m * 0.22;
-      const mx = tx + Math.cos(ma) * dist;
-      const mz = tz + Math.sin(ma) * dist;
-      if (getWaterDistance(mx, mz) < 1.8) continue;
-      mushroomCoords.push([mx, mz, 0.78 + rand() * 0.42]);
-    }
-  });
-
-  const stalkPts = [
-    new THREE.Vector2(0.001, 0),
-    new THREE.Vector2(0.068, 0),
-    new THREE.Vector2(0.058, 0.08),
-    new THREE.Vector2(0.044, 0.18),
-    new THREE.Vector2(0.062, 0.2),
-    new THREE.Vector2(0.046, 0.24),
-    new THREE.Vector2(0.001, 0.24),
-  ];
-  const mushroomStalkGeo = new THREE.LatheGeometry(stalkPts, 10);
-
-  const capPts = [
-    new THREE.Vector2(0.001, 0.34),
-    new THREE.Vector2(0.09, 0.325),
-    new THREE.Vector2(0.15, 0.275),
-    new THREE.Vector2(0.165, 0.215),
-    new THREE.Vector2(0.135, 0.205),
-    new THREE.Vector2(0.001, 0.22),
-  ];
-  const mushroomCapGeo = new THREE.LatheGeometry(capPts, 14);
-
-  // Cute white spot cluster on mushroom cap
-  const spotParts: THREE.BufferGeometry[] = [];
-  const spotOffsets: [number, number, number, number][] = [
-    [0.06, 0.315, 0.04, 0.025],
-    [-0.08, 0.29, 0.06, 0.022],
-    [0.02, 0.285, -0.09, 0.024],
-    [-0.05, 0.31, -0.05, 0.018],
-    [0.1, 0.26, -0.02, 0.02],
-  ];
-  for (const [sx, sy, sz, sr] of spotOffsets) {
-    const s = new THREE.SphereGeometry(sr, 6, 5);
-    s.scale(1, 0.6, 1);
-    s.translate(sx, sy, sz);
-    spotParts.push(s);
-  }
-  const mushroomSpotsGeo = mergeClean(spotParts);
-
-  const mushStalkInst = new THREE.InstancedMesh(
-    mushroomStalkGeo,
-    createToonMaterial('#FBF2E1'),
-    mushroomCoords.length,
-  );
-  const mushCapInst = new THREE.InstancedMesh(
-    mushroomCapGeo,
-    createToonMaterial('#FFFFFF'),
-    mushroomCoords.length,
-  );
-  const mushSpotInst = new THREE.InstancedMesh(
-    mushroomSpotsGeo,
-    createToonMaterial('#FFFDF8'),
-    mushroomCoords.length,
-  );
-
-  const mushColors = [
-    new THREE.Color('#E85A48'),
-    new THREE.Color('#ECA044'),
-    new THREE.Color('#EC7E8B'),
-  ];
-
-  mushroomCoords.forEach(([mx, mz, ms], idx) => {
-    const gy = getTerrainHeight(mx, mz);
-    dummy.position.set(mx, gy - 0.015, mz);
-    dummy.rotation.set(
-      (rand() - 0.5) * 0.14,
-      rand() * Math.PI * 2,
-      (rand() - 0.5) * 0.14,
-    );
-    dummy.scale.setScalar(ms);
-    dummy.updateMatrix();
-    mushStalkInst.setMatrixAt(idx, dummy.matrix);
-    mushCapInst.setMatrixAt(idx, dummy.matrix);
-    mushSpotInst.setMatrixAt(idx, dummy.matrix);
-    mushCapInst.setColorAt(idx, mushColors[idx % mushColors.length]);
-  });
-  [mushStalkInst, mushCapInst, mushSpotInst].forEach((inst) => {
-    inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-    inst.computeBoundingSphere();
-    group.add(inst);
-  });
-
-  // ---------------------------------------------------------------------------
-  // 7. DETAILED BUSHES WITH BLOSSOMS & 6-PETAL FLOWERS & GRASS TUFTS
-  // ---------------------------------------------------------------------------
-  const bushCoords: [number, number, number][] = [
-    [-1.8, -4.2, 0.95],
-    [-6.6, -1.6, 1.05],
-    [-6.9, 1.5, 0.9],
-    [2.6, 2.2, 0.92],
-    [3.6, 0.1, 0.85],
+  const rawBushCoords: [number, number, number][] = [
+    [-1.8, -4.4, 0.92],
+    [2.8, 2.5, 0.9],
     [6.1, -2.5, 0.9],
-    [8.9, -5.8, 1.05],
-    [5.2, -7.8, 0.98],
-    [3.1, -7.2, 0.88],
-    [-8.2, -5.5, 1.05],
-    [-10.2, 0.2, 0.95],
+    [9.4, -5.2, 0.96],
+    [5.2, -8.2, 0.95],
+    [-8.6, -5.8, 0.98],
     [-11.8, 4.9, 0.9],
-    [-8.1, 10.1, 0.95],
+    [-8.2, 10.1, 0.94],
     [-0.6, 11.4, 0.92],
-    [4.9, 11.2, 0.98],
-    [8.2, 7.6, 1.0],
-    [11.2, 3.8, 0.95],
+    [5.2, 11.1, 0.95],
+    [8.6, 7.6, 0.96],
+    [11.4, 3.8, 0.92],
     [11.6, -1.8, 0.9],
-    [-4.8, -7.4, 0.92],
-    [-1.4, 4.1, 0.85],
-    [0.6, -5.8, 0.95],
-    [6.9, -8.5, 0.9],
+    [-4.8, -7.8, 0.9],
+    [0.6, -5.8, 0.92],
+    [-10.6, -8.6, 0.92],
+    [-10.8, 7.2, 0.92],
+    [12.4, -5.6, 0.92],
+    [7.4, -10.2, 0.92],
+    [-0.4, 8.2, 0.88],
   ];
 
-  // Sculpted 4-lobe lush bush base + top highlight cluster + blossoms
-  const bushBaseParts: THREE.BufferGeometry[] = [];
-  const bushLobes: [number, number, number, number][] = [
-    [0, 0.34, 0, 0.5],
-    [-0.36, 0.25, 0.16, 0.36],
-    [0.36, 0.26, -0.14, 0.36],
-    [0.08, 0.24, 0.34, 0.34],
-  ];
-  for (const [lx, ly, lz, lr] of bushLobes) {
-    const s = new THREE.SphereGeometry(lr, 10, 8);
-    s.scale(1.12, 0.86, 1.05);
-    s.translate(lx, ly, lz);
-    bushBaseParts.push(s);
+  const isLowerMeadowBlocked = (px: number, pz: number, pathClear = 1.15) => {
+    if (getWaterDistance(px, pz) < 2.15) return true;
+    if (getPathDistance(px, pz) < pathClear) return true;
+    if (Math.abs(px - BRIDGE_CENTER_X) < 3.0 && Math.abs(pz) < 1.6) return true;
+    if (Math.hypot(px - 6.6, pz + 5.6) < 2.35) return true; // Keep Hot Air Balloon pad clear
+    return false;
+  };
+
+  const isNearJacobPatrol = (px: number, pz: number, clearance = 1.85) => {
+    for (let i = 0; i < JACOB_PATH_WAYPOINTS.length; i++) {
+      const a = JACOB_PATH_WAYPOINTS[i];
+      const b = JACOB_PATH_WAYPOINTS[(i + 1) % JACOB_PATH_WAYPOINTS.length];
+      if (distToSegment(px, pz, a.x, a.z, b.x, b.z) < clearance) return true;
+    }
+    return false;
+  };
+
+  // Curate well-spaced bushes that never overlap each other, paths, trees, rocks, or Jacob's patrol route
+  const bushCoords: [number, number, number][] = [];
+  for (const [bx, bz, bs] of rawBushCoords) {
+    if (isLowerMeadowBlocked(bx, bz, 1.55)) continue;
+    if (isNearJacobPatrol(bx, bz, 1.85)) continue;
+    let crowded = false;
+    for (const [ex, ez] of bushCoords) {
+      if (Math.hypot(bx - ex, bz - ez) < 2.25) {
+        crowded = true;
+        break;
+      }
+    }
+    if (crowded) continue;
+    for (const [tx, tz, ts] of treeSpecs) {
+      if (Math.hypot(bx - tx, bz - tz) < 1.35 * ts) {
+        crowded = true;
+        break;
+      }
+    }
+    if (crowded) continue;
+    for (const [rx, rz, rs] of heroBoulders) {
+      if (Math.hypot(bx - rx, bz - rz) < 1.3 * rs) {
+        crowded = true;
+        break;
+      }
+    }
+    if (!crowded) bushCoords.push([bx, bz, bs]);
   }
-  const bushBaseGeo = mergeClean(bushBaseParts);
 
-  const bushTopParts: THREE.BufferGeometry[] = [];
-  const topA = new THREE.SphereGeometry(0.32, 9, 7);
-  topA.translate(-0.1, 0.56, 0.08);
-  const topB = new THREE.SphereGeometry(0.24, 8, 6);
-  topB.translate(0.26, 0.45, 0.22);
-  bushTopParts.push(topA, topB);
-  const bushTopGeo = mergeClean(bushTopParts);
-
-  // Small bush flowers (3 tiny 5-petal blooms per bush!)
-  const bushBlossomParts: THREE.BufferGeometry[] = [];
-  const bPositions: [number, number, number][] = [
-    [-0.34, 0.48, 0.34],
-    [0.36, 0.44, 0.24],
-    [0.05, 0.68, -0.2],
-  ];
-  for (const [bx, by, bz] of bPositions) {
-    const fl = new THREE.SphereGeometry(0.072, 7, 5);
-    fl.scale(1.2, 0.7, 1.2);
-    fl.translate(bx, by, bz);
-    bushBlossomParts.push(fl);
-  }
-  const bushBlossomGeo = mergeClean(bushBlossomParts);
-
-  const bushMainInst = new THREE.InstancedMesh(
-    bushBaseGeo,
-    createToonMaterial('#FFFFFF'),
-    bushCoords.length,
-  );
-  const bushTopInst = new THREE.InstancedMesh(
-    bushTopGeo,
-    createToonMaterial('#FFFFFF'),
-    bushCoords.length,
-  );
-  const bushFlowerInst = new THREE.InstancedMesh(
-    bushBlossomGeo,
-    createToonMaterial('#FFFFFF'),
-    bushCoords.length,
-  );
-
-  const bushBlossomColors = [
-    new THREE.Color('#FFF6D0'),
-    new THREE.Color('#FFB2C4'),
-    new THREE.Color('#FCD34D'),
-  ];
-
-  bushCoords.forEach(([bx, bz, bs], idx) => {
-    const gy = getTerrainHeight(bx, bz);
-    dummy.position.set(bx, gy - 0.02, bz);
-    dummy.rotation.set(0, idx * 1.4, 0);
-    dummy.scale.setScalar(bs);
-    dummy.updateMatrix();
-    bushMainInst.setMatrixAt(idx, dummy.matrix);
-    bushTopInst.setMatrixAt(idx, dummy.matrix);
-    bushFlowerInst.setMatrixAt(idx, dummy.matrix);
-
-    bushMainInst.setColorAt(idx, idx % 2 === 0 ? greenDark : greenMid);
-    bushTopInst.setColorAt(idx, greenLight);
-    bushFlowerInst.setColorAt(
-      idx,
-      bushBlossomColors[idx % bushBlossomColors.length],
-    );
-
-    circleColliders.push({ x: bx, z: bz, radius: 0.58 * bs, jumpTopY: gy + 0.64 * bs });
-  });
-  [bushMainInst, bushTopInst, bushFlowerInst].forEach((inst) => {
-    inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-    inst.computeBoundingSphere();
-    group.add(inst);
-  });
-
-  // Detailed 6-Petal Meadow Flowers ("Hoa 6 Cánh Chi Tiết")
   const flowerCoords: [number, number, number][] = [];
-  for (let i = 0; i < 84 && flowerCoords.length < 60; i++) {
+  for (let i = 0; i < 120 && flowerCoords.length < 68; i++) {
     const angle = rand() * Math.PI * 2;
-    const rad = 2.0 + rand() * (getIslandRadius(angle) - 3.4);
+    const rad = 1.9 + rand() * (getIslandRadius(angle) - 3.3);
     const fx = Math.cos(angle) * rad;
     const fz = Math.sin(angle) * rad;
-    if (getWaterDistance(fx, fz) < 2.15) continue;
-    if (getPathDistance(fx, fz) < 1.15) continue;
-    if (Math.abs(fx - BRIDGE_CENTER_X) < 2.9 && Math.abs(fz) < 1.6) continue;
+    if (isLowerMeadowBlocked(fx, fz, 1.15)) continue;
     flowerCoords.push([fx, fz, 0.85 + rand() * 0.4]);
   }
 
-  // Stem + 2 cute side leaves
-  const stemCyl = new THREE.CylinderGeometry(0.02, 0.026, 0.28, 6);
-  stemCyl.translate(0, 0.14, 0);
-  const leafA = new THREE.SphereGeometry(0.065, 6, 5);
-  leafA.scale(1.4, 0.35, 0.65);
-  leafA.rotateZ(0.42);
-  leafA.translate(0.065, 0.08, 0);
-  const leafB = new THREE.SphereGeometry(0.06, 6, 5);
-  leafB.scale(1.4, 0.35, 0.65);
-  leafB.rotateZ(-0.48);
-  leafB.rotateY(1.8);
-  leafB.translate(-0.055, 0.11, 0.03);
-  const fStemLeafGeo = mergeClean([stemCyl, leafA, leafB]);
-
-  // 6 sculpted petals around center
-  const petalParts: THREE.BufferGeometry[] = [];
-  for (let p = 0; p < 6; p++) {
-    const pa = (p / 6) * Math.PI * 2;
-    const petal = new THREE.SphereGeometry(0.068, 7, 5);
-    petal.scale(0.85, 0.34, 1.38);
-    petal.rotateX(-0.22);
-    petal.translate(0, 0, 0.092);
-    petal.rotateY(pa);
-    petal.translate(0, 0.29, 0);
-    petalParts.push(petal);
-  }
-  const fPetalsGeo = mergeClean(petalParts);
-
-  const fCenterGeo = new THREE.SphereGeometry(0.054, 8, 6);
-  fCenterGeo.scale(1, 0.65, 1);
-  fCenterGeo.translate(0, 0.305, 0);
-
-  const fStemInst = new THREE.InstancedMesh(
-    fStemLeafGeo,
-    createToonMaterial('#539B4D'),
-    flowerCoords.length,
-  );
-  const fPetalInst = new THREE.InstancedMesh(
-    fPetalsGeo,
-    createToonMaterial('#FFFFFF'),
-    flowerCoords.length,
-  );
-  const fCenterInst = new THREE.InstancedMesh(
-    fCenterGeo,
-    createToonMaterial('#F7B832'),
-    flowerCoords.length,
-  );
-
-  const flowerPalette = [
-    new THREE.Color('#FCE055'), // Sunny yellow
-    new THREE.Color('#FF93A8'), // Coral rose
-    new THREE.Color('#FFFBF2'), // Cream daisy
-    new THREE.Color('#C3A8F7'), // Lavender
-    new THREE.Color('#97D7FA'), // Sky blue
-  ];
-
-  flowerCoords.forEach(([fx, fz, fs], idx) => {
-    const gy = getTerrainHeight(fx, fz);
-    dummy.position.set(fx, gy, fz);
-    dummy.rotation.set(
-      (rand() - 0.5) * 0.12,
-      idx * 0.85,
-      (rand() - 0.5) * 0.12,
-    );
-    dummy.scale.setScalar(fs);
-    dummy.updateMatrix();
-    fStemInst.setMatrixAt(idx, dummy.matrix);
-    fPetalInst.setMatrixAt(idx, dummy.matrix);
-    fCenterInst.setMatrixAt(idx, dummy.matrix);
-    fPetalInst.setColorAt(idx, flowerPalette[idx % flowerPalette.length]);
-  });
-  [fStemInst, fPetalInst, fCenterInst].forEach((inst) => {
-    inst.instanceMatrix.needsUpdate = true;
-    if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-    inst.computeBoundingSphere();
-    group.add(inst);
-  });
-
-  // Instanced Multi-Blade Grass Tufts (80 clusters in 1 draw call)
   const grassTuftCoords: [number, number, number][] = [];
-  for (let i = 0; i < 115 && grassTuftCoords.length < 80; i++) {
+  for (let i = 0; i < 140 && grassTuftCoords.length < 88; i++) {
     const angle = rand() * Math.PI * 2;
     const rad = 1.6 + rand() * (getIslandRadius(angle) - 2.6);
     const gx = Math.cos(angle) * rad;
     const gz = Math.sin(angle) * rad;
-    if (getWaterDistance(gx, gz) < 1.85) continue;
-    if (getPathDistance(gx, gz) < 0.95) continue;
+    if (isLowerMeadowBlocked(gx, gz, 0.95)) continue;
     grassTuftCoords.push([gx, gz, 0.8 + rand() * 0.48]);
   }
-  const bladeParts: THREE.BufferGeometry[] = [];
-  for (let b = 0; b < 3; b++) {
-    const blade = new THREE.ConeGeometry(0.055, 0.25, 4);
-    blade.rotateZ((b - 1) * 0.34);
-    blade.rotateY(b * 1.1);
-    blade.translate((b - 1) * 0.04, 0.11, 0);
-    bladeParts.push(blade);
-  }
-  const tuftGeo = mergeClean(bladeParts);
-  const tuftInst = new THREE.InstancedMesh(
-    tuftGeo,
-    createToonMaterial('#FFFFFF'),
-    grassTuftCoords.length,
-  );
-  grassTuftCoords.forEach(([gx, gz, gs], idx) => {
-    const gy = getTerrainHeight(gx, gz);
-    dummy.position.set(gx, gy - 0.02, gz);
-    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-    dummy.scale.setScalar(gs);
-    dummy.updateMatrix();
-    tuftInst.setMatrixAt(idx, dummy.matrix);
-    tuftInst.setColorAt(idx, idx % 2 === 0 ? greenMid : greenLight);
+
+  populateCohesiveIslandFlora(group, getTerrainHeight, circleColliders, {
+    trees: treeSpecs,
+    heroBoulders,
+    medRocks: medRockPlacements,
+    bushes: bushCoords,
+    flowers: flowerCoords,
+    grassTufts: grassTuftCoords,
+    seededRandFn: rand,
+    harvestNodes,
+    fruitTrees: fruitTreeHandles,
+    plateau: 'lower',
+    idPrefix: 'lower',
+    skipMushroom: (mx, mz) => getWaterDistance(mx, mz) < 1.8,
   });
-  tuftInst.instanceMatrix.needsUpdate = true;
-  if (tuftInst.instanceColor) tuftInst.instanceColor.needsUpdate = true;
-  tuftInst.computeBoundingSphere();
-  group.add(tuftInst);
+
+  // Lower Island Landmarks: Hot Air Balloon on NE Hilltop, Wooden Undershot Waterwheel
+  const balloon = buildHotAirBalloon(
+    group,
+    6.6,
+    -5.6,
+    getTerrainHeight,
+    circleColliders,
+  );
+  const lowerWaterwheel = buildWaterwheel(
+    group,
+    -0.82,
+    -4.1,
+    WATER_Y,
+    -1,
+    getTerrainHeight,
+    circleColliders,
+  );
+
+  // Lower Island Natural Animal Crossing Scenery (Fallen logs, stream cairns, clovers & dandelions)
+  const lowerClovers: [number, number, number][] = [];
+  const lowerDandelions: [number, number, number][] = [];
+  for (let i = 0; i < 110 && lowerClovers.length < 44; i++) {
+    const angle = rand() * Math.PI * 2;
+    const rad = 1.8 + rand() * (getIslandRadius(angle) - 2.9);
+    const cx = Math.cos(angle) * rad;
+    const cz = Math.sin(angle) * rad;
+    if (isLowerMeadowBlocked(cx, cz, 1.0)) continue;
+    lowerClovers.push([cx, cz, 0.9 + rand() * 0.45]);
+  }
+  for (let i = 0; i < 90 && lowerDandelions.length < 28; i++) {
+    const angle = rand() * Math.PI * 2;
+    const rad = 2.0 + rand() * (getIslandRadius(angle) - 3.1);
+    const dx = Math.cos(angle) * rad;
+    const dz = Math.sin(angle) * rad;
+    if (isLowerMeadowBlocked(dx, dz, 1.1)) continue;
+    lowerDandelions.push([dx, dz, 0.85 + rand() * 0.4]);
+  }
+  buildNatureSceneryProps(group, getTerrainHeight, circleColliders, {
+    fallenLogs: [
+      [-9.2, -1.0, 0.42, 0.96],
+      [7.6, 8.2, -0.58, 0.98],
+      [-5.4, 9.6, 0.25, 0.94],
+    ],
+    cairns: [
+      [-1.05, -6.9, 0.92],
+      [-6.8, 3.6, 0.95],
+      [0.2, 4.9, 0.88],
+    ],
+    clovers: lowerClovers,
+    dandelions: lowerDandelions,
+  });
 
   // ---------------------------------------------------------------------------
   // 8. TIDY CONNECTED FENCES, SIGNPOSTS & SKY LANTERNS
@@ -2087,7 +1546,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   };
   buildLantern(1.75, 2.55);
   buildLantern(-6.2, -1.2);
-  buildLantern(6.9, -6.7);
+  buildLantern(4.95, -7.2);
 
   // ---------------------------------------------------------------------------
   // 9. SKY ISLAND FLUFFY CLOUDS & DISTANT FLOATING MINI-ISLETS ("Đảo Mây")
@@ -2226,7 +1685,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   buildMiniSkyIslet(31, 3.5, 9, 1.0);
 
   // ---------------------------------------------------------------------------
-  // 10. UPPER TOWN PLATEAU, CLIFF WATERFALL, GIANT VINE & SPATIAL PORTAL
+  // 10. UPPER TOWN PLATEAU, CLIFF WATERFALL & GIANT VINE
   // ---------------------------------------------------------------------------
   const upperTown = buildUpperTownAndLandmarks(
     group,
@@ -2236,10 +1695,15 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     waterTextures,
   );
   harvestNodes.push(...upperTown.upperHarvestNodes);
+  fruitTreeHandles.push(...upperTown.upperFruitTrees);
 
   const harvestNodeById = new Map<string, HarvestNodeHandle>();
   for (const hn of harvestNodes) {
     harvestNodeById.set(hn.id, hn);
+  }
+  const fruitTreeById = new Map<string, FruitTreeHandle>();
+  for (const ft of fruitTreeHandles) {
+    fruitTreeById.set(ft.id, ft);
   }
   const activeShakes: {
     node: HarvestNodeHandle;
@@ -2494,13 +1958,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
       exitZ: VINE_EXIT_Z,
       getCliffZAtY: (y: number) => getSouthCliffFaceZ(VINE_X, y),
     }),
-    getPortalAnchor: () => ({
-      x: PORTAL_X,
-      y: getTerrainHeight(PORTAL_X, PORTAL_Z) + 3.9,
-      z: PORTAL_Z,
-      groundX: PORTAL_X,
-      groundZ: PORTAL_Z,
-    }),
+    getBalloonAnchor: () => balloon.anchor,
     getPicnicSeats,
     getPicnicCenter: () => ({ x: PICNIC_X, z: PICNIC_Z }),
     getDiningSeats: () => upperTown.diningSeats,
@@ -2508,6 +1966,12 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     getQuestBoardAnchor: () => upperTown.questBoardAnchor,
     getQuestBoardRayTargets: () => upperTown.questBoardRayTargets,
     getHarvestNodes: () => harvestNodes,
+    getFruitTreeNodes: () => fruitTreeHandles,
+    harvestFruitTree: (nodeId: string) => {
+      const ft = fruitTreeById.get(nodeId);
+      if (!ft) return false;
+      return ft.harvest(performance.now());
+    },
     triggerHarvestHit: (nodeId: string, hitDirX: number, hitDirZ: number) => {
       const node = harvestNodeById.get(nodeId);
       if (!node) return;
@@ -2549,10 +2013,20 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
         }
 
         if (playerY < 8.5) {
+          balloon.update(elapsed);
+          lowerWaterwheel.update(elapsed);
           lowerRockWakes.update(elapsed);
           for (let i = 0; i < lowerCrestPuffs.length; i++) {
             const cs = 0.9 + Math.sin(elapsed * 4.0 + i * 1.2) * 0.14;
             lowerCrestPuffs[i].scale.set(1.2 * cs, 0.45 * cs, 0.9 * cs);
+          }
+        }
+
+        // Refresh picked fruit trees after their 25s regrow timer
+        if (lastCloudUpdate < 0 || elapsed - lastCloudUpdate >= 0.05) {
+          const nowMs = performance.now();
+          for (let i = 0; i < fruitTreeHandles.length; i++) {
+            fruitTreeHandles[i].updateRegrow(nowMs);
           }
         }
 
@@ -2594,6 +2068,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
         }
       });
       scene.remove(group);
+      scene.remove(ambLight);
       scene.remove(hemiLight);
       scene.remove(keyLight);
       scene.remove(rimLight);

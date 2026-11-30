@@ -7,6 +7,12 @@ import {
 import { createToonMaterial, getBlobShadowTexture } from '../engine/materials';
 import { ToolId } from '../types/townSystem';
 import { buildTool3DMesh } from '../utils/item3dPreview';
+import {
+  buildBugNetMesh,
+  buildDetailedFishingRodMesh,
+  buildFish3DMesh,
+  FishingRodRigResult,
+} from '../features/fishing/fishingAssets';
 
 function disposeGroupChildren(group: THREE.Group) {
   while (group.children.length > 0) {
@@ -58,14 +64,24 @@ export class CritterCharacterRig {
   private readonly hatAnchor = new THREE.Group();
   private readonly handAnchorRight = new THREE.Group();
   private readonly backAnchor = new THREE.Group();
+  private readonly caughtFishAnchor = new THREE.Group();
 
   // Dynamic umbrella upright pivot so umbrella never tilts into face
   private umbrellaStemGroup: THREE.Group | null = null;
   private activeToolGroup: THREE.Group | null = null;
+  private rodRig: FishingRodRigResult | null = null;
   private equippedToolId: ToolId | null = null;
-  private swingKind: 'chop' | 'mine' | null = null;
+  private swingKind: 'chop' | 'mine' | 'net-catch' | null = null;
   private swingElapsed = 0;
-  private readonly swingDuration = 0.62;
+  private swingDuration = 0.62;
+  private fishingPose: 'none' | 'cast' | 'wait' | 'pull' | 'caught' = 'none';
+  private fishingPoseElapsed = 0;
+  private rodBendTarget = 0;
+  private rodBendCurrent = 0;
+  private caughtFishId: string | null = null;
+  private readonly _rodTipWorldPos = new THREE.Vector3();
+  private readonly _rootWorldQuat = new THREE.Quaternion();
+  private readonly _tipWorldQuat = new THREE.Quaternion();
 
   // 3D facial expression parts
   private leftEye: Eye3DAssembly | null = null;
@@ -138,6 +154,10 @@ export class CritterCharacterRig {
 
     this.headPivot.position.set(0, 0.48, 0);
     this.torsoGroup.add(this.headPivot);
+
+    this.caughtFishAnchor.position.set(0, 0.31, 0.44);
+    this.caughtFishAnchor.visible = false;
+    this.torsoGroup.add(this.caughtFishAnchor);
 
     this.pelvisGroup.add(this.pelvisOutfitGroup);
     this.torsoGroup.add(this.torsoOutfitGroup);
@@ -647,6 +667,7 @@ export class CritterCharacterRig {
     disposeGroupChildren(this.backAnchor);
     this.umbrellaStemGroup = null;
     this.activeToolGroup = null;
+    this.rodRig = null;
 
     const topMat = createToonMaterial(outfit.topColor);
     const shirtUnderMat = createToonMaterial('#FAF5EB');
@@ -1120,7 +1141,21 @@ export class CritterCharacterRig {
     }
 
     // --- 4. PROPS & EQUIPPED TOOL (Held cleanly in Character's RIGHT Hand, -X side!) ---
-    if (this.equippedToolId) {
+    if (this.equippedToolId === 'tool_rod_wood') {
+      const rodResult = buildDetailedFishingRodMesh('wood');
+      rodResult.group.position.set(-0.015, -0.005, 0.025);
+      rodResult.group.rotation.set(Math.PI * 0.28, -0.14, 0.68);
+      rodResult.setIdleLineVisible(this.fishingPose === 'none');
+      this.rodRig = rodResult;
+      this.activeToolGroup = rodResult.group;
+      this.handAnchorRight.add(rodResult.group);
+    } else if (this.equippedToolId === 'tool_net_wood') {
+      const netGroup = buildBugNetMesh('wood');
+      netGroup.position.set(-0.026, -0.018, 0.022);
+      netGroup.rotation.set(-0.18, 0.06, 0.24);
+      this.activeToolGroup = netGroup;
+      this.handAnchorRight.add(netGroup);
+    } else if (this.equippedToolId) {
       const toolGroup = buildTool3DMesh(this.equippedToolId);
       toolGroup.position.set(-0.02, -0.01, 0.035);
       toolGroup.rotation.set(Math.PI * 0.42, 0.16, -0.1);
@@ -1163,10 +1198,7 @@ export class CritterCharacterRig {
       const sproutLeafMat = createToonMaterial('#7CD263', { side: THREE.DoubleSide });
       const blossomMat = createToonMaterial('#F7A4BA');
       const blossomCoreMat = createToonMaterial('#FAE06B');
-      const dewMat = new THREE.MeshStandardMaterial({
-        color: '#E6FBFF',
-        roughness: 0.08,
-        metalness: 0.12,
+      const dewMat = createToonMaterial('#E6FBFF', {
         transparent: true,
         opacity: 0.9,
       });
@@ -1200,18 +1232,18 @@ export class CritterCharacterRig {
       );
       umbGroup.add(hook);
 
-      // Curved natural bamboo stalk that rises from the right hand and arches cleanly ABOVE head center!
+      // Upright bamboo stalk beside head/ears/hat, curving gently only ABOVE head height to shade cleanly!
       const isCrownHat =
         outfit.hat === 'straw-hat' || outfit.hat === 'pot-hat';
       const stemHeight =
-        isRabbit && !isCrownHat ? 1.48 : isCrownHat ? 1.32 : 1.25;
-      const canopyOffsetX = 0.36;
-      const canopyOffsetZ = -0.16;
+        isRabbit && !isCrownHat ? 1.56 : isCrownHat ? 1.4 : 1.34;
+      const canopyOffsetX = 0.22;
+      const canopyOffsetZ = -0.06;
 
       const stemCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(0, 0.06, 0),
-        new THREE.Vector3(0.03, stemHeight * 0.34, -0.02),
-        new THREE.Vector3(0.16, stemHeight * 0.72, -0.09),
+        new THREE.Vector3(0.0, stemHeight * 0.48, 0.0),
+        new THREE.Vector3(0.03, stemHeight * 0.8, -0.02),
         new THREE.Vector3(canopyOffsetX, stemHeight, canopyOffsetZ),
       ]);
       const stemTube = new THREE.Mesh(
@@ -1278,7 +1310,7 @@ export class CritterCharacterRig {
       const lobes = 8;
       const radialSegs = 12;
       const angularSegs = 64;
-      const canopyRadius = 0.84;
+      const canopyRadius = 0.88;
 
       const positions: number[] = [];
       const indices: number[] = [];
@@ -1577,7 +1609,7 @@ export class CritterCharacterRig {
       grip.position.y = -0.015;
       paraGroup.add(grip);
 
-      const stemHeight = isRabbit ? 1.38 : 1.18;
+      const stemHeight = isRabbit ? 1.46 : 1.28;
       const stem = new THREE.Mesh(
         new THREE.CylinderGeometry(0.016, 0.019, stemHeight, 10),
         handleMat,
@@ -1586,17 +1618,17 @@ export class CritterCharacterRig {
       paraGroup.add(stem);
 
       const domeGroup = new THREE.Group();
-      domeGroup.position.set(0.03, stemHeight + 0.03, -0.02);
-      domeGroup.rotation.z = -0.06;
+      domeGroup.position.set(0.16, stemHeight + 0.03, -0.02);
+      domeGroup.rotation.z = -0.04;
 
       // 8-gore striped pastel canopy
       const sliceAngle = (Math.PI * 2) / 8;
       for (let i = 0; i < 8; i++) {
         const gorePts = [
           new THREE.Vector2(0.001, 0.18),
-          new THREE.Vector2(0.22, 0.14),
-          new THREE.Vector2(0.45, 0.04),
-          new THREE.Vector2(0.58, -0.06),
+          new THREE.Vector2(0.24, 0.14),
+          new THREE.Vector2(0.48, 0.04),
+          new THREE.Vector2(0.64, -0.06),
         ];
         const goreGeo = new THREE.LatheGeometry(
           gorePts,
@@ -1716,12 +1748,64 @@ export class CritterCharacterRig {
   public setEquippedTool(toolId: ToolId | null) {
     if (this.equippedToolId === toolId) return;
     this.equippedToolId = toolId;
+    if (toolId !== 'tool_rod_wood') {
+      this.fishingPose = 'none';
+      this.rodBendTarget = 0;
+      this.rodBendCurrent = 0;
+      this.setCaughtFish(null);
+    }
     this.applyOutfit(this.outfit);
   }
 
   public triggerSwing(kind: 'chop' | 'mine') {
     this.swingKind = kind;
+    this.swingDuration = 0.62;
     this.swingElapsed = 0;
+  }
+
+  public triggerNetCatch() {
+    this.swingKind = 'net-catch';
+    this.swingDuration = 0.68;
+    this.swingElapsed = 0;
+  }
+
+  public setFishingPose(
+    pose: 'none' | 'cast' | 'wait' | 'pull' | 'caught',
+    rodBend = 0,
+  ) {
+    if (this.fishingPose !== pose) {
+      this.fishingPose = pose;
+      this.fishingPoseElapsed = 0;
+    }
+    this.rodBendTarget = rodBend;
+    if (this.rodRig) {
+      this.rodRig.setIdleLineVisible(pose === 'none');
+    }
+  }
+
+  public setCaughtFish(fishId: string | null) {
+    if (this.caughtFishId === fishId) return;
+    this.caughtFishId = fishId;
+    disposeGroupChildren(this.caughtFishAnchor);
+    if (fishId) {
+      const fishMesh = buildFish3DMesh(fishId);
+      fishMesh.rotation.y = Math.PI * 0.5;
+      fishMesh.rotation.z = 0.14;
+      fishMesh.scale.setScalar(1.28);
+      this.caughtFishAnchor.add(fishMesh);
+      this.caughtFishAnchor.visible = true;
+    } else {
+      this.caughtFishAnchor.visible = false;
+    }
+  }
+
+  public getRodTipWorldPosition(out: THREE.Vector3): THREE.Vector3 {
+    if (this.rodRig) {
+      this.rodRig.tipAnchor.getWorldPosition(out);
+      return out;
+    }
+    this.handAnchorRight.getWorldPosition(out);
+    return out;
   }
 
   public setAction(action: ActionType) {
@@ -1746,8 +1830,10 @@ export class CritterCharacterRig {
     isClimbing = false,
     climbPhase = 0,
     forceSit = false,
+    isSneaking = false,
   ) {
     const dt = Math.min(delta, 0.05);
+    this.fishingPoseElapsed += dt;
 
     const effectiveAction: ActionType = isAirborne
       ? 'jump'
@@ -1755,7 +1841,7 @@ export class CritterCharacterRig {
         ? 'sit'
         : moveSpeedNormalized > 0.62
           ? 'run'
-          : moveSpeedNormalized > 0.08
+          : moveSpeedNormalized > 0.04
             ? 'walk'
             : this.currentAction;
 
@@ -1814,6 +1900,9 @@ export class CritterCharacterRig {
       }
     }
 
+    const holdingRod = this.equippedToolId === 'tool_rod_wood';
+    const holdingNet = this.equippedToolId === 'tool_net_wood';
+
     if (isClimbing) {
       const climbOsc = Math.sin(climbPhase * 12);
       pelvisY = 0.37 + Math.abs(climbOsc) * 0.035;
@@ -1828,6 +1917,25 @@ export class CritterCharacterRig {
       legRX = -0.62 - climbOsc * 0.56;
       legLX = -0.62 + climbOsc * 0.56;
       tailYaw = Math.sin(elapsed * 5.5) * 0.18;
+    } else if (isSneaking && effectiveAction === 'walk') {
+      // Super-slow careful bug-catching tiptoe creep!
+      const creepFreq = 4.6 + moveSpeedNormalized * 3.8;
+      const s = Math.sin(elapsed * creepFreq);
+      const bounce = Math.abs(Math.cos(elapsed * creepFreq));
+      pelvisY = 0.30 + bounce * 0.025;
+      pelvisPitch = 0.08;
+      torsoPitch = 0.18;
+      torsoRoll = s * 0.04;
+      headPitch = -0.1;
+      legRX = s * 0.42;
+      legLX = -s * 0.42;
+      armCharLeftX = -0.28 - s * 0.14;
+      armCharLeftZ = 0.42;
+      armCharRightX = -1.16;
+      armCharRightZ = -0.22;
+      tailYaw = Math.sin(elapsed * 4.5) * 0.12;
+      squashY = 0.94 + bounce * 0.02;
+      squashX = 1.03;
     } else if (effectiveAction === 'idle') {
       const breath = Math.sin(elapsed * 2.4);
       pelvisY = 0.36 + breath * 0.012;
@@ -1967,13 +2075,138 @@ export class CritterCharacterRig {
     }
 
     // Proper natural arm pose & swing animation when holding Tool, Umbrella or Stick
-    let toolTargetRotX = Math.PI * 0.42;
-    let toolTargetRotY = 0.16;
-    let toolTargetRotZ = -0.1;
+    let toolTargetRotX = holdingRod
+      ? Math.PI * 0.28
+      : holdingNet
+        ? -0.18
+        : Math.PI * 0.42;
+    let toolTargetRotY = holdingRod ? -0.14 : holdingNet ? 0.06 : 0.16;
+    let toolTargetRotZ = holdingRod ? 0.68 : holdingNet ? 0.24 : -0.1;
 
-    if (this.swingKind && !isClimbing) {
+    if (this.fishingPose !== 'none' && holdingRod && !isClimbing) {
+      if (this.fishingPose === 'cast') {
+        const p = THREE.MathUtils.clamp(this.fishingPoseElapsed / 0.48, 0, 1);
+        if (p < 0.38) {
+          const t = p / 0.38;
+          armCharRightX = THREE.MathUtils.lerp(-0.58, -1.95, t);
+          armCharRightZ = -0.34;
+          torsoPitch = -0.16 * t;
+          toolTargetRotX = THREE.MathUtils.lerp(Math.PI * 0.28, 0.05, t);
+          toolTargetRotY = THREE.MathUtils.lerp(-0.14, 0, t);
+          toolTargetRotZ = THREE.MathUtils.lerp(0.68, 0.32, t);
+        } else {
+          const t = (p - 0.38) / 0.62;
+          const snap = 1 - Math.pow(1 - t, 3);
+          armCharRightX = THREE.MathUtils.lerp(-1.95, -0.6, snap);
+          armCharRightZ = -0.32;
+          torsoPitch = THREE.MathUtils.lerp(-0.16, 0.14, snap);
+          toolTargetRotX = THREE.MathUtils.lerp(0.05, Math.PI * 0.32, snap);
+          toolTargetRotY = 0;
+          toolTargetRotZ = 0.36;
+        }
+      } else if (this.fishingPose === 'wait') {
+        const sway = Math.sin(elapsed * 2.1) * 0.025;
+        pelvisY = 0.36 + sway * 0.35;
+        armCharRightX = -0.62 + sway;
+        armCharRightZ = -0.32;
+        armCharLeftX = -0.22;
+        armCharLeftZ = 0.3;
+        torsoPitch = 0.05;
+        toolTargetRotX = Math.PI * 0.28;
+        toolTargetRotY = -0.06;
+        toolTargetRotZ = 0.36;
+      } else if (this.fishingPose === 'pull') {
+        // Dramatic lean-back pulling stance while fish fights on the line!
+        const tug = Math.sin(elapsed * 16) * 0.045;
+        pelvisY = 0.32;
+        pelvisPitch = -0.15;
+        torsoPitch = -0.30 + tug * 0.6;
+        torsoRoll = Math.sin(elapsed * 11) * 0.045;
+        headPitch = 0.14;
+        legRX = -0.28;
+        legLX = 0.24;
+        armCharRightX = -1.16 + tug;
+        armCharRightZ = -0.22;
+        armCharLeftX = -0.98 + tug * 0.8;
+        armCharLeftZ = 0.24;
+        toolTargetRotX = Math.PI * 0.14 + tug * 1.4;
+        toolTargetRotY = 0.0;
+        toolTargetRotZ = 0.28;
+        squashY = 0.96;
+        squashX = 1.03;
+        isSmiling = true;
+      } else if (this.fishingPose === 'caught') {
+        const bounce = Math.abs(Math.sin(elapsed * 5.2));
+        pelvisY = 0.36 + bounce * 0.05;
+        torsoPitch = -0.05;
+        headPitch = -0.06;
+        armCharRightX = -1.36;
+        armCharRightZ = -0.15;
+        armCharLeftX = -1.36;
+        armCharLeftZ = 0.15;
+        toolTargetRotX = 0.26;
+        toolTargetRotY = -0.12;
+        toolTargetRotZ = 0.85;
+        tailYaw = Math.sin(elapsed * 11) * 0.45;
+        isHappyEyes = true;
+        isSmiling = true;
+      }
+    } else if (this.swingKind && !isClimbing) {
       const p = THREE.MathUtils.clamp(this.swingElapsed / this.swingDuration, 0, 1);
-      if (this.swingKind === 'chop') {
+      if (this.swingKind === 'net-catch') {
+        // Wind-up -> cute butt-stick-out ground slam ("nhổng mông cute") -> smooth shoulder recovery
+        if (p < 0.26) {
+          const t = p / 0.26;
+          const ease = t * t;
+          pelvisY = THREE.MathUtils.lerp(0.36, 0.33, ease);
+          pelvisPitch = 0.12 * ease;
+          torsoPitch = -0.1 * ease;
+          armCharRightX = THREE.MathUtils.lerp(-1.16, -2.05, ease);
+          armCharRightZ = THREE.MathUtils.lerp(-0.22, -0.35, ease);
+          armCharLeftX = 0.2 * ease;
+          armCharLeftZ = 0.45;
+          toolTargetRotX = THREE.MathUtils.lerp(-0.18, -0.08, ease);
+          toolTargetRotY = 0.05;
+          toolTargetRotZ = THREE.MathUtils.lerp(0.24, 0.2, ease);
+        } else if (p < 0.68) {
+          const t = (p - 0.26) / 0.42;
+          const slam = Math.min(1, t * 2.1);
+          const settle = 1 - Math.pow(1 - slam, 3);
+          pelvisY = THREE.MathUtils.lerp(0.33, 0.27, settle);
+          pelvisPitch = THREE.MathUtils.lerp(0.12, 0.44, settle);
+          torsoPitch = THREE.MathUtils.lerp(-0.1, 0.52, settle);
+          headPitch = THREE.MathUtils.lerp(0, -0.4, settle);
+          tailPitch = THREE.MathUtils.lerp(0, -0.58, settle);
+          legRX = -0.36 * settle;
+          legLX = -0.36 * settle;
+          armCharRightX = THREE.MathUtils.lerp(-2.05, -1.24, settle);
+          armCharRightZ = THREE.MathUtils.lerp(-0.35, -0.26, settle);
+          armCharLeftX = THREE.MathUtils.lerp(0.2, 0.62, settle);
+          armCharLeftZ = 0.56;
+          toolTargetRotX = THREE.MathUtils.lerp(-0.08, Math.PI * 0.46, settle);
+          toolTargetRotY = 0.0;
+          toolTargetRotZ = THREE.MathUtils.lerp(0.2, 0.08, settle);
+          squashY = 0.92;
+          squashX = 1.05;
+          isSmiling = true;
+        } else {
+          const t = (p - 0.68) / 0.32;
+          pelvisY = THREE.MathUtils.lerp(0.27, 0.36, t);
+          pelvisPitch = THREE.MathUtils.lerp(0.44, 0, t);
+          torsoPitch = THREE.MathUtils.lerp(0.52, 0, t);
+          headPitch = THREE.MathUtils.lerp(-0.4, 0, t);
+          tailPitch = THREE.MathUtils.lerp(-0.58, 0, t);
+          legRX = THREE.MathUtils.lerp(-0.36, 0, t);
+          legLX = THREE.MathUtils.lerp(-0.36, 0, t);
+          armCharRightX = THREE.MathUtils.lerp(-1.24, -1.16, t);
+          armCharRightZ = THREE.MathUtils.lerp(-0.26, -0.22, t);
+          armCharLeftX = THREE.MathUtils.lerp(0.62, 0, t);
+          armCharLeftZ = THREE.MathUtils.lerp(0.56, 0.34, t);
+          toolTargetRotX = THREE.MathUtils.lerp(Math.PI * 0.46, -0.18, t);
+          toolTargetRotY = THREE.MathUtils.lerp(0, 0.06, t);
+          toolTargetRotZ = THREE.MathUtils.lerp(0.08, 0.24, t);
+        }
+      } else if (this.swingKind === 'chop') {
         // Horizontal wood-chopping arc ("bổ ngang"), sweeping cleanly in front below head height
         if (p < 0.34) {
           const t = p / 0.34;
@@ -2054,19 +2287,39 @@ export class CritterCharacterRig {
           toolTargetRotY = THREE.MathUtils.lerp(0.06, 0.16, t);
         }
       }
+    } else if (holdingRod && effectiveAction !== 'jump' && !isClimbing) {
+      // Hold fishing rod angled gently outward-left away from head & ears
+      const walkSwing =
+        effectiveAction === 'walk' || effectiveAction === 'run'
+          ? Math.sin(elapsed * (effectiveAction === 'run' ? 12 : 8.5)) * 0.12
+          : 0;
+      armCharRightX = -0.58 - walkSwing;
+      armCharRightZ = -0.36;
+    } else if (holdingNet && effectiveAction !== 'jump' && !isClimbing) {
+      // Hold bug net naturally at chest/shoulder height, shaft resting cleanly behind right shoulder
+      const walkBob =
+        effectiveAction === 'walk' || effectiveAction === 'run'
+          ? Math.sin(elapsed * 8.5) * 0.04
+          : 0;
+      armCharRightX = -1.16 + walkBob;
+      armCharRightZ = -0.22;
     } else if (holdingTool && effectiveAction === 'idle' && !isClimbing) {
       armCharRightX = -0.36;
       armCharRightZ = -0.38;
     } else if (holdingUmbrella && effectiveAction !== 'jump' && !isClimbing) {
-      // Hold right arm comfortably outward & forward so umbrella stands clear of body & face!
-      armCharRightX = -0.62;
-      armCharRightZ = -0.48;
+      // Hold right arm comfortably outward & forward so umbrella stands clear of head, ears & hats!
+      const gentleWalk =
+        effectiveAction === 'walk' || effectiveAction === 'run'
+          ? Math.sin(elapsed * 8) * 0.03
+          : 0;
+      armCharRightX = -0.58 + gentleWalk;
+      armCharRightZ = -0.68;
     } else if (holdingStick && effectiveAction === 'idle' && !isClimbing) {
       armCharRightX = -0.38;
       armCharRightZ = -0.4;
     }
 
-    const dampK = this.swingKind ? 28 : 14;
+    const dampK = this.swingKind || this.fishingPose !== 'none' ? 28 : 14;
     const damp = (curr: number, target: number) =>
       THREE.MathUtils.damp(curr, target, dampK, dt);
 
@@ -2118,6 +2371,31 @@ export class CritterCharacterRig {
         this.activeToolGroup.rotation.z,
         toolTargetRotZ,
       );
+    }
+
+    if (this.rodRig) {
+      this.rodBendCurrent = THREE.MathUtils.damp(
+        this.rodBendCurrent,
+        this.rodBendTarget,
+        16,
+        dt,
+      );
+      this.rodRig.setBend(this.rodBendCurrent);
+      if (this.fishingPose === 'none' && this.activeToolGroup) {
+        this.root.updateMatrixWorld(true);
+        this.root.getWorldQuaternion(this._rootWorldQuat);
+        this.rodRig.tipAnchor.getWorldQuaternion(this._tipWorldQuat);
+        this.rodRig.idleBobberGroup.quaternion
+          .copy(this._tipWorldQuat)
+          .invert()
+          .multiply(this._rootWorldQuat);
+        const lineSway = Math.sin(elapsed * 2.8) * 0.05 + moveSpeedNormalized * 0.14;
+        this.rodRig.idleBobberGroup.rotateX(lineSway);
+      }
+    }
+
+    if (this.caughtFishAnchor.visible) {
+      this.caughtFishAnchor.position.y = 0.31 + Math.sin(elapsed * 5.2) * 0.02;
     }
 
     // Keep Leaf Umbrella stem upright in world space regardless of arm/torso pitch!

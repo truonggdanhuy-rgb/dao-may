@@ -7,7 +7,6 @@ import {
   Gift,
   Hammer,
   Heart,
-  Lock,
   PawPrint,
   ScrollText,
   Shirt,
@@ -393,9 +392,8 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                     <Hammer className="h-3.5 w-3.5 text-[#A14635]" />
                     Rèn Công Cụ
                   </p>
-                  <span className="flex items-center gap-1 rounded-md bg-[#F3ECE0] px-2 py-0.5 text-[9.5px] font-bold text-[#8C7B6B]">
-                    <Lock className="h-2.5 w-2.5" />
-                    Câu cá & Vợt: Sau
+                  <span className="rounded-md bg-[#E8F6EE] px-2 py-0.5 text-[9.5px] font-bold text-[#2B6E4A]">
+                    Rìu • Cuốc • Cần câu • Vợt
                   </span>
                 </div>
 

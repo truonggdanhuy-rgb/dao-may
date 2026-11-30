@@ -1,4 +1,5 @@
 import { PropOption } from '../types/character';
+import { FISH_CATALOG, FishRarity } from '../features/fishing/fishingCatalog';
 
 export type TownBuildingId =
   | 'mayor'
@@ -180,7 +181,7 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
     apronColor: '#8B4F2E',
     hatKind: 'forge-bandana',
     greeting:
-      'Khà khà! Lò rèn luôn đỏ lửa! Mang gỗ và đá tới đây để chú Bruno rèn Rìu & Cuốc bền bỉ hơn nhé (cần câu và vợt sẽ mở ở bản cập nhật sau).',
+      'Khà khà! Lò rèn luôn đỏ lửa! Mang gỗ và đá tới đây để chú Bruno rèn Rìu, Cuốc, Cần Câu và Vợt bền bỉ cho hành trình khám phá Đảo Mây nhé!',
   },
   {
     id: 'restaurant',
@@ -277,13 +278,15 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
 // ---------------------------------------------------------------------------
 // TOOLS, DURABILITY & STACKING (Max 99 per tool stack)
 // ---------------------------------------------------------------------------
-export type ToolCategory = 'axe' | 'pickaxe';
+export type ToolCategory = 'axe' | 'pickaxe' | 'fishing_rod' | 'bug_net';
 
 export type ToolId =
   | 'tool_axe_wood'
   | 'tool_pick_wood'
   | 'tool_axe_stone'
-  | 'tool_pick_stone';
+  | 'tool_pick_stone'
+  | 'tool_rod_wood'
+  | 'tool_net_wood';
 
 export const MAX_TOOL_STACK = 99;
 
@@ -345,6 +348,29 @@ export const TOOL_CATALOG: ToolDef[] = [
     ],
     color: '#475569',
   },
+  {
+    id: 'tool_rod_wood',
+    name: 'Cần Câu Gỗ',
+    shortName: 'Cần câu gỗ',
+    category: 'fishing_rod',
+    tier: 'wood',
+    maxDurability: 20,
+    recipe: [{ itemId: 'mat_wood', qty: 3 }],
+    color: '#C68B56',
+  },
+  {
+    id: 'tool_net_wood',
+    name: 'Vợt Bắt Bọ',
+    shortName: 'Vợt bắt bọ',
+    category: 'bug_net',
+    tier: 'wood',
+    maxDurability: 20,
+    recipe: [
+      { itemId: 'mat_wood', qty: 2 },
+      { itemId: 'mat_cloth', qty: 1 },
+    ],
+    color: '#D99B62',
+  },
 ];
 
 export function getToolDef(toolId: ToolId): ToolDef {
@@ -369,6 +395,7 @@ export const GROCERY_CATALOG: GroceryItemDef[] = [
   { id: 'mat_cloth', name: 'Vải Lanh Mềm', category: 'material', desc: 'Dùng may lều, buồm & đồ trang trí', color: '#E88DA8' },
   { id: 'ing_flour', name: 'Bột Mì Thơm', category: 'ingredient', desc: 'Nguyên liệu làm bánh & nấu ăn', color: '#F5E7C6' },
   { id: 'ing_apple', name: 'Táo Đỏ Tươi', category: 'ingredient', desc: 'Giòn ngọt, dùng nấu ăn hoặc bán', color: '#E64840' },
+  { id: 'ing_berry', name: 'Quả Mọng Rừng', category: 'ingredient', desc: 'Quả mọng tím ngọt thanh hái trên đảo', color: '#6366F1' },
   { id: 'ing_honey', name: 'Mật Ong Rừng', category: 'ingredient', desc: 'Mật ngọt tự nhiên từ rừng hoa', color: '#F59E0B' },
   { id: 'seed_strawberry', name: 'Hạt Giống Dâu', category: 'seed', desc: 'Chuẩn bị trồng tại thung lũng trang trại', color: '#EC4899' },
   { id: 'seed_wheat', name: 'Hạt Lúa Mì', category: 'seed', desc: 'Giống cây lương thực dễ trồng', color: '#EAB308' },
@@ -572,6 +599,16 @@ export interface IncubatorSlot {
   progress: number; // 0..100
 }
 
+export interface CaughtFishEntry {
+  uid: string;
+  fishId: string;
+  name: string;
+  rarity: FishRarity;
+  weightKg: number;
+  xuValue: number;
+  caughtAt: number;
+}
+
 export interface TownPlayerState {
   xuMay: number;
   townName: string;
@@ -586,6 +623,8 @@ export interface TownPlayerState {
   adoptedPets: string[];
   activePetId: string | null;
   starterMouseGranted?: boolean;
+  starterFishingBugToolsGranted?: boolean;
+  fishBasket: CaughtFishEntry[];
   incubatorSlots: IncubatorSlot[];
   hatchedCreatures: Record<string, number>;
   unlockedHats: string[];
@@ -597,6 +636,8 @@ const TOWN_STATE_KEY = 'daomay_town_state_v1';
 export function getItemDisplayName(itemId: string): string {
   const tool = TOOL_CATALOG.find((t) => t.id === itemId);
   if (tool) return tool.name;
+  const fish = FISH_CATALOG.find((f) => f.id === itemId);
+  if (fish) return fish.name;
   const g = GROCERY_CATALOG.find((i) => i.id === itemId);
   if (g) return g.name;
   const b = BLACKSMITH_CATALOG.find((i) => i.id === itemId);
@@ -608,6 +649,8 @@ export function getDefaultToolStacks(): Partial<Record<ToolId, ToolStackEntry>> 
   return {
     tool_axe_wood: { count: 1, currentDurability: 15 },
     tool_pick_wood: { count: 1, currentDurability: 15 },
+    tool_rod_wood: { count: 1, currentDurability: 20 },
+    tool_net_wood: { count: 1, currentDurability: 20 },
   };
 }
 
@@ -629,6 +672,8 @@ export function getDefaultTownPlayerState(): TownPlayerState {
     adoptedPets: ['pet_mouse'],
     activePetId: 'pet_mouse',
     starterMouseGranted: true,
+    starterFishingBugToolsGranted: true,
+    fishBasket: [],
     incubatorSlots: [],
     hatchedCreatures: {},
     unlockedHats: ['none', 'pot-hat', 'straw-hat', 'beret'],
@@ -643,11 +688,20 @@ export function loadTownPlayerState(): TownPlayerState {
     if (!raw) return def;
     const parsed = JSON.parse(raw) as Partial<TownPlayerState>;
 
-    // Migrate pre-existing saves so they receive starter wood axe & wood pickaxe once
+    // Migrate pre-existing saves so they receive starter wood axe, pickaxe, fishing rod & bug net once
     const hasToolStacksField =
       parsed.toolStacks !== undefined && typeof parsed.toolStacks === 'object';
     const migratedToolStacks: Partial<Record<ToolId, ToolStackEntry>> =
       hasToolStacksField ? { ...parsed.toolStacks } : getDefaultToolStacks();
+
+    if (!parsed.starterFishingBugToolsGranted) {
+      if (!migratedToolStacks.tool_rod_wood) {
+        migratedToolStacks.tool_rod_wood = { count: 1, currentDurability: 20 };
+      }
+      if (!migratedToolStacks.tool_net_wood) {
+        migratedToolStacks.tool_net_wood = { count: 1, currentDurability: 20 };
+      }
+    }
 
     const validPetIds = new Set(PET_CATALOG.map((p) => p.id));
     const mapLegacyPetId = (id: string) =>
@@ -690,6 +744,8 @@ export function loadTownPlayerState(): TownPlayerState {
       adoptedPets,
       activePetId,
       starterMouseGranted: true,
+      starterFishingBugToolsGranted: true,
+      fishBasket: Array.isArray(parsed.fishBasket) ? parsed.fishBasket : [],
       incubatorSlots: Array.isArray(parsed.incubatorSlots) ? parsed.incubatorSlots : [],
       unlockedHats: Array.isArray(parsed.unlockedHats) ? parsed.unlockedHats : def.unlockedHats,
       unlockedProps: Array.isArray(parsed.unlockedProps)

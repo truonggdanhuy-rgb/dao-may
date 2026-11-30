@@ -1,12 +1,21 @@
 import * as THREE from 'three';
-import { createToonMaterial } from '../engine/materials';
+import {
+  createLambertMaterial,
+  createToonMaterial,
+} from '../engine/materials';
 import {
   buildWoodenFenceChain,
   CircleCollider,
+  FruitTreeHandle,
   HarvestNodeHandle,
   mergeClean,
   populateCohesiveIslandFlora,
+  TreeFruitKind,
 } from './islandFloraProps';
+import {
+  buildNatureSceneryProps,
+  buildWaterwheel,
+} from './islandLandmarks';
 import {
   buildRiverRocksAndWakes,
   populateStreamAquaticFlora,
@@ -67,10 +76,6 @@ export const PICNIC_Z = -49.5;
 // Giant Climbable Vine X & exit Z on upper plateau
 export const VINE_X = 1.6;
 export const VINE_EXIT_Z = -13.25;
-
-// Ancient Spatial Portal coordinates (Lower island East meadow)
-export const PORTAL_X = 7.4;
-export const PORTAL_Z = 1.0;
 
 // Walkable winding dirt path climbing smoothly up Sakura Hill
 const HILL_TRAIL: [number, number][] = [
@@ -339,6 +344,7 @@ export interface UpperTownResult {
   upperCircleColliders: CircleCollider[];
   upperBoxColliders: BoxCollider[];
   upperHarvestNodes: HarvestNodeHandle[];
+  upperFruitTrees: FruitTreeHandle[];
   diningSeats: PicnicSeatInfo[];
   tableCenters: { id: number; x: number; z: number; seatIds: number[] }[];
   questBoardAnchor: QuestBoardAnchorInfo;
@@ -355,6 +361,7 @@ export function buildUpperTownAndLandmarks(
   const rand = seededRand(20261130);
   const upperCircleColliders: CircleCollider[] = [];
   const upperHarvestNodes: HarvestNodeHandle[] = [];
+  const upperFruitTrees: FruitTreeHandle[] = [];
   const upperBoxColliders: BoxCollider[] = [
     {
       minX: UPPER_BRIDGE_X - UPPER_BRIDGE_HALF_LEN + 0.12,
@@ -579,30 +586,22 @@ export function buildUpperTownAndLandmarks(
   // ---------------------------------------------------------------------------
   // 2. MOSSY HILL SPRING GROTTO + STREAM + CUTE ARCHED BRIDGE + CLIFF WATERFALL
   // ---------------------------------------------------------------------------
-  const streamMat = new THREE.MeshLambertMaterial({
-    color: '#FFFFFF',
+  const streamMat = createLambertMaterial('#FFFFFF', {
     map: waterTextures.streamTex,
     vertexColors: true,
     transparent: true,
     opacity: 0.92,
     side: THREE.FrontSide,
-    depthWrite: true,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
+    depthWrite: false,
   });
 
-  const fallMat = new THREE.MeshLambertMaterial({
-    color: '#FFFFFF',
+  const fallMat = createLambertMaterial('#FFFFFF', {
     map: waterTextures.fallTex,
     vertexColors: true,
     transparent: true,
     opacity: 0.92,
     side: THREE.FrontSide,
-    depthWrite: true,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
+    depthWrite: false,
   });
 
   const cFoam = new THREE.Color('#CBEFFB');
@@ -627,21 +626,22 @@ export function buildUpperTownAndLandmarks(
     const lipCurve = smoothstep(uLipZ - 0.85, uLipZ, z);
     wy -= lipCurve * 0.14;
 
-    let halfW = z < -32.5 ? 1.12 : 1.38;
+    let halfW = z < -32.5 ? 1.24 : 1.54;
     if (z > -14.2) {
       const taper = smoothstep(-14.2, uLipZ, z);
-      halfW = THREE.MathUtils.lerp(1.38, 1.14, taper);
+      halfW = THREE.MathUtils.lerp(1.54, 1.22, taper);
     }
 
     for (let c = 0; c < uCols; c++) {
       const u = (c / (uCols - 1)) * 2 - 1;
       const absU = Math.abs(u);
-      uPos.push(cx + u * halfW, wy, z);
+      const edgeTuck = absU > 0.9 ? 0.045 : 0;
+      uPos.push(cx + u * halfW, wy - edgeTuck, z);
       uUvs.push(c / (uCols - 1), frac * 3.2);
       tmpColor.copy(cDeepWater);
-      tmpColor.lerp(cMidWater, smoothstep(0.28, 0.78, absU));
+      tmpColor.lerp(cMidWater, smoothstep(0.28, 0.72, absU));
       // Blend crest foam right into the waterfall spillway edge
-      const foamMix = Math.max(smoothstep(0.76, 1.0, absU), lipCurve * 0.68);
+      const foamMix = Math.max(smoothstep(0.62, 0.94, absU), lipCurve * 0.68);
       tmpColor.lerp(cFoam, foamMix);
       uColsArr.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
@@ -1143,258 +1143,17 @@ export function buildUpperTownAndLandmarks(
   parentGroup.add(vineGroup);
 
   // ---------------------------------------------------------------------------
-  // 4. SPATIAL PORTAL ("Cổng Không Gian") ON LOWER ISLAND — STRAIGHT & ORNATE
+  // 4. UPPER STREAM WOODEN WATERWHEEL ("Guồng Nước Thác Trên")
   // ---------------------------------------------------------------------------
-  const portalY = lowerTerrainHeight(PORTAL_X, PORTAL_Z);
-  const portalGroup = new THREE.Group();
-  portalGroup.position.set(PORTAL_X, portalY, PORTAL_Z);
-  // Face squarely South (+Z) toward the main camera & stone approach path
-  portalGroup.rotation.y = 0;
-
-  const pStoneLight = createToonMaterial('#B5BCC4');
-  const pStoneMid = createToonMaterial('#939CA6');
-  const pStoneDark = createToonMaterial('#6E7782');
-  const pGoldTrim = createToonMaterial('#E6C367');
-  const pRuneGlow = createToonMaterial('#67E8F9', {
-    emissive: '#22D3EE',
-    emissiveIntensity: 0.75,
-  });
-  const pCrystalMat = createToonMaterial('#C084FC', {
-    emissive: '#A855F7',
-    emissiveIntensity: 0.55,
-  });
-  const pMossMat = createToonMaterial('#64B554');
-  const pBlossomMat = createToonMaterial('#F9A8D4');
-
-  // Deeply seated octagonal stepped stone sanctuary dais + wide front stairs (+Z)
-  const daisSub = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.88, 2.04, 0.34, 8),
-    pStoneDark,
+  const upperWaterwheel = buildWaterwheel(
+    parentGroup,
+    -4.18,
+    -20.5,
+    getStreamSurfaceY(-20.5),
+    -1,
+    getUpperTerrainHeightRaw,
+    upperCircleColliders,
   );
-  daisSub.rotation.y = Math.PI / 8;
-  daisSub.position.y = 0.02;
-  const daisMid = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.56, 1.72, 0.16, 8),
-    pStoneMid,
-  );
-  daisMid.rotation.y = Math.PI / 8;
-  daisMid.position.y = 0.22;
-  const daisTop = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.28, 1.38, 0.12, 8),
-    pStoneLight,
-  );
-  daisTop.rotation.y = Math.PI / 8;
-  daisTop.position.y = 0.33;
-  const daisRuneRing = new THREE.Mesh(
-    new THREE.TorusGeometry(1.04, 0.038, 6, 32),
-    pRuneGlow,
-  );
-  daisRuneRing.rotation.x = Math.PI / 2;
-  daisRuneRing.position.y = 0.395;
-  portalGroup.add(daisSub, daisMid, daisTop, daisRuneRing);
-
-  // Two tidy wide stone steps on South (+Z) entrance
-  const stepLower = new THREE.Mesh(
-    new THREE.BoxGeometry(1.74, 0.14, 0.42),
-    pStoneDark,
-  );
-  stepLower.position.set(0, 0.07, 1.82);
-  const stepUpper = new THREE.Mesh(
-    new THREE.BoxGeometry(1.52, 0.14, 0.38),
-    pStoneMid,
-  );
-  stepUpper.position.set(0, 0.2, 1.56);
-  portalGroup.add(stepLower, stepUpper);
-
-  // Sculpted stone columns with stepped plinths, rune inlays, capitals & flanking lanterns
-  for (const side of [-1, 1]) {
-    const px = side * 1.04;
-    const plinth = new THREE.Mesh(
-      new THREE.BoxGeometry(0.6, 0.28, 0.58),
-      pStoneDark,
-    );
-    plinth.position.set(px, 0.5, 0);
-    const plinthTrim = new THREE.Mesh(
-      new THREE.BoxGeometry(0.52, 0.09, 0.5),
-      pStoneMid,
-    );
-    plinthTrim.position.set(px, 0.67, 0);
-
-    const pillar = new THREE.Mesh(
-      new THREE.BoxGeometry(0.38, 1.52, 0.38),
-      pStoneLight,
-    );
-    pillar.position.set(px, 1.44, 0);
-
-    const inlay = new THREE.Mesh(
-      new THREE.BoxGeometry(0.1, 1.06, 0.41),
-      pRuneGlow,
-    );
-    inlay.position.set(px, 1.44, 0);
-
-    const capital = new THREE.Mesh(
-      new THREE.BoxGeometry(0.54, 0.18, 0.52),
-      pStoneMid,
-    );
-    capital.position.set(px, 2.25, 0);
-
-    const goldCollar = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.06, 0.46),
-      pGoldTrim,
-    );
-    goldCollar.position.set(px, 2.13, 0);
-
-    // Flanking stone lantern posts sitting cleanly on the front terrace corners
-    const lanBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.19, 0.42, 6),
-      pStoneDark,
-    );
-    lanBase.position.set(side * 1.48, 0.46, 0.72);
-    const lanCrystal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.13, 0),
-      pRuneGlow,
-    );
-    lanCrystal.scale.set(0.85, 1.35, 0.85);
-    lanCrystal.position.set(side * 1.48, 0.82, 0.72);
-    const lanCap = new THREE.Mesh(
-      new THREE.ConeGeometry(0.19, 0.14, 6),
-      pStoneMid,
-    );
-    lanCap.position.set(side * 1.48, 1.02, 0.72);
-
-    // Subtle moss & sky-flower accents nestled on column shoulders
-    const moss = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.55),
-      pMossMat,
-    );
-    moss.scale.set(1.1, 0.52, 0.95);
-    moss.position.set(px + side * 0.08, 2.34, 0.06);
-    const bloom = new THREE.Mesh(
-      new THREE.SphereGeometry(0.065, 6, 5),
-      pBlossomMat,
-    );
-    bloom.position.set(px + side * 0.14, 2.41, 0.14);
-
-    portalGroup.add(
-      plinth,
-      plinthTrim,
-      pillar,
-      inlay,
-      capital,
-      goldCollar,
-      lanBase,
-      lanCrystal,
-      lanCap,
-      moss,
-      bloom,
-    );
-  }
-
-  // Ornate arch ring + carved stone voussoir blocks + glowing keystone crown
-  const arch = new THREE.Mesh(
-    new THREE.TorusGeometry(1.04, 0.2, 8, 28, Math.PI),
-    pStoneLight,
-  );
-  arch.position.set(0, 2.26, 0);
-  const archInnerRim = new THREE.Mesh(
-    new THREE.TorusGeometry(0.87, 0.04, 6, 24, Math.PI),
-    pGoldTrim,
-  );
-  archInnerRim.position.set(0, 2.26, 0);
-  portalGroup.add(arch, archInnerRim);
-
-  for (let v = 1; v <= 5; v++) {
-    const va = (v / 6) * Math.PI;
-    const vx = Math.cos(va) * 1.06;
-    const vy = 2.26 + Math.sin(va) * 1.06;
-    const voussoir = new THREE.Mesh(
-      new THREE.BoxGeometry(0.24, 0.28, 0.44),
-      v === 3 ? pStoneMid : pStoneDark,
-    );
-    voussoir.position.set(vx, vy, 0);
-    voussoir.rotation.z = va - Math.PI / 2;
-    portalGroup.add(voussoir);
-  }
-
-  // Crown crystal housing & levitating amethyst keystone
-  const crownHolder = new THREE.Mesh(
-    new THREE.ConeGeometry(0.22, 0.26, 6),
-    pGoldTrim,
-  );
-  crownHolder.rotation.x = Math.PI;
-  crownHolder.position.set(0, 3.36, 0);
-  const keystone = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.24, 0),
-    pCrystalMat,
-  );
-  keystone.scale.set(0.85, 1.42, 0.85);
-  keystone.position.set(0, 3.62, 0);
-  portalGroup.add(crownHolder, keystone);
-
-  // Layered magical starlight portal mirror & twin swirling rune rings
-  const portalCenterY = 1.9;
-  const vortexBack = new THREE.Mesh(
-    new THREE.CircleGeometry(0.86, 28),
-    new THREE.MeshBasicMaterial({
-      color: '#1E3A8A',
-      transparent: true,
-      opacity: 0.44,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    }),
-  );
-  vortexBack.position.set(0, portalCenterY, -0.02);
-  vortexBack.scale.set(0.96, 1.32, 1);
-
-  const vortexCore = new THREE.Mesh(
-    new THREE.CircleGeometry(0.82, 28),
-    new THREE.MeshBasicMaterial({
-      color: '#67E8F9',
-      transparent: true,
-      opacity: 0.42,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    }),
-  );
-  vortexCore.position.set(0, portalCenterY, 0.01);
-  vortexCore.scale.set(0.94, 1.28, 1);
-
-  const vortexRingOuter = new THREE.Mesh(
-    new THREE.TorusGeometry(0.76, 0.036, 6, 28),
-    new THREE.MeshBasicMaterial({
-      color: '#BAE6FD',
-      transparent: true,
-      opacity: 0.9,
-    }),
-  );
-  vortexRingOuter.position.set(0, portalCenterY, 0.02);
-  vortexRingOuter.scale.set(0.92, 1.24, 1);
-
-  const vortexRingInner = new THREE.Mesh(
-    new THREE.TorusGeometry(0.48, 0.03, 6, 24),
-    new THREE.MeshBasicMaterial({
-      color: '#F3E8FF',
-      transparent: true,
-      opacity: 0.92,
-    }),
-  );
-  vortexRingInner.position.set(0, portalCenterY, 0.04);
-  vortexRingInner.scale.set(0.92, 1.22, 1);
-
-  portalGroup.add(vortexBack, vortexCore, vortexRingOuter, vortexRingInner);
-
-  const portalShards: THREE.Mesh[] = [];
-  for (let i = 0; i < 6; i++) {
-    const shard = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.075, 0),
-      i % 2 === 0 ? pRuneGlow : pCrystalMat,
-    );
-    portalGroup.add(shard);
-    portalShards.push(shard);
-  }
-
-  parentGroup.add(portalGroup);
-  lowerCircleColliders.push({ x: PORTAL_X, z: PORTAL_Z, radius: 1.48 });
 
   // ---------------------------------------------------------------------------
   // 5. GRACEFUL SOFT SAKURA TREE + 4-SEAT PICNIC BLANKET & FOOD TABLE ON HILLTOP
@@ -1777,22 +1536,22 @@ export function buildUpperTownAndLandmarks(
     return false;
   };
 
-  const uTrees: [number, number, number, boolean][] = [
-    [-24.2, -19.5, 1.16, false],
-    [-26.5, -29.5, 1.22, true],
-    [-25.5, -40.5, 1.18, false],
-    [-21.2, -50.8, 1.2, true],
-    [-1.2, -57.2, 1.15, false],
-    [10.8, -55.8, 1.22, true],
-    [20.6, -49.2, 1.18, false],
-    [29.8, -39.2, 1.16, false],
-    [30.4, -28.0, 1.18, true],
-    [29.2, -17.5, 1.1, false],
-    [-16.2, -15.2, 1.12, true],
-    [3.5, -45.8, 1.08, false],
-    [-16.8, -27.5, 1.14, false],
-    [20.8, -42.8, 1.15, true],
-    [11.8, -45.5, 1.1, false],
+  const uTrees: [number, number, number, boolean, TreeFruitKind?][] = [
+    [-24.2, -19.5, 1.16, false, 'apple'],
+    [-26.5, -29.5, 1.22, true, 'none'],
+    [-25.5, -40.5, 1.18, false, 'berry'],
+    [-21.2, -50.8, 1.2, true, 'none'],
+    [-1.2, -57.2, 1.15, false, 'apple'],
+    [10.8, -55.8, 1.22, true, 'none'],
+    [20.6, -49.2, 1.18, false, 'berry'],
+    [29.8, -39.2, 1.16, false, 'apple'],
+    [30.4, -28.0, 1.18, true, 'none'],
+    [29.2, -17.5, 1.1, false, 'berry'],
+    [-16.2, -15.2, 1.12, true, 'none'],
+    [3.5, -45.8, 1.08, false, 'apple'],
+    [-16.8, -27.5, 1.14, false, 'berry'],
+    [20.8, -42.8, 1.15, true, 'none'],
+    [11.8, -45.5, 1.1, false, 'apple'],
   ];
 
   const uHeroBoulders: [number, number, number, number][] = [
@@ -1819,24 +1578,45 @@ export function buildUpperTownAndLandmarks(
     [-23.8, -24.5, 0.6],
   ];
 
-  const uBushes: [number, number, number][] = [
-    [-14.8, -16.5, 1.0],
-    [-19.5, -23.0, 1.05],
-    [-23.5, -34.0, 1.02],
-    [-21.8, -45.0, 1.08],
-    [-15.2, -56.5, 1.0],
-    [-2.5, -53.2, 0.96],
-    [8.2, -51.5, 1.05],
-    [15.8, -44.5, 1.02],
-    [24.2, -43.0, 0.98],
-    [29.6, -21.0, 1.04],
-    [27.4, -15.6, 0.96],
-    [-7.2, -14.2, 0.92],
-    [-12.5, -31.8, 0.94],
-    [-4.2, -37.5, 0.9],
-    [-7.8, -54.8, 0.95],
-    [2.8, -42.5, 0.94],
+  const rawUpperBushes: [number, number, number][] = [
+    [-14.8, -16.5, 0.96],
+    [-19.5, -23.0, 1.0],
+    [-23.5, -34.0, 0.98],
+    [-21.8, -45.0, 1.0],
+    [-15.2, -56.5, 0.96],
+    [-2.5, -53.2, 0.94],
+    [8.2, -51.5, 1.0],
+    [15.8, -44.5, 0.98],
+    [24.2, -43.0, 0.96],
+    [29.6, -21.0, 0.98],
+    [27.4, -15.6, 0.94],
+    [-12.5, -31.8, 0.92],
+    [-7.8, -54.8, 0.94],
+    [6.4, -56.2, 0.96],
+    [26.2, -46.8, 0.94],
+    [27.5, -33.0, 0.92],
+    [21.6, -15.8, 0.88],
   ];
+
+  const uBushes: [number, number, number][] = [];
+  for (const [bx, bz, bs] of rawUpperBushes) {
+    if (isBlockedForProp(bx, bz, 1.6)) continue;
+    let crowded = false;
+    for (const [ex, ez] of uBushes) {
+      if (Math.hypot(bx - ex, bz - ez) < 2.6) {
+        crowded = true;
+        break;
+      }
+    }
+    if (crowded) continue;
+    for (const [tx, tz, ts] of uTrees) {
+      if (Math.hypot(bx - tx, bz - tz) < 1.45 * ts) {
+        crowded = true;
+        break;
+      }
+    }
+    if (!crowded) uBushes.push([bx, bz, bs]);
+  }
 
   const uFlowers: [number, number, number][] = [];
   for (let i = 0; i < 240 && uFlowers.length < 95; i++) {
@@ -1863,11 +1643,43 @@ export function buildUpperTownAndLandmarks(
     grassTufts: uGrassTufts,
     seededRandFn: rand,
     harvestNodes: upperHarvestNodes,
+    fruitTrees: upperFruitTrees,
     plateau: 'upper',
     idPrefix: 'upper',
     skipMushroom: (mx, mz) =>
       getUpperStreamDistance(mx, mz) < 2.0 ||
       Math.hypot(mx - PICNIC_X, mz - PICNIC_Z) < 2.4,
+  });
+
+  // Upper Plateau Natural Animal Crossing Scenery (Fallen logs, stream cairns, clovers & dandelions)
+  const uClovers: [number, number, number][] = [];
+  const uDandelions: [number, number, number][] = [];
+  for (let i = 0; i < 160 && uClovers.length < 56; i++) {
+    const cx = (rand() - 0.5) * 56;
+    const cz = -13.5 - rand() * 45.0;
+    if (isBlockedForProp(cx, cz, 1.25)) continue;
+    uClovers.push([cx, cz, 0.9 + rand() * 0.45]);
+  }
+  for (let i = 0; i < 120 && uDandelions.length < 36; i++) {
+    const dx = (rand() - 0.5) * 56;
+    const dz = -13.5 - rand() * 45.0;
+    if (isBlockedForProp(dx, dz, 1.35)) continue;
+    uDandelions.push([dx, dz, 0.85 + rand() * 0.4]);
+  }
+  buildNatureSceneryProps(parentGroup, getUpperTerrainHeightRaw, upperCircleColliders, {
+    fallenLogs: [
+      [-18.4, -20.8, 0.48, 0.98],
+      [-14.2, -37.2, -0.62, 1.02],
+      [14.4, -49.2, 0.35, 1.0],
+      [25.8, -28.5, 1.15, 0.95],
+    ],
+    cairns: [
+      [-7.55, -27.2, 0.95],
+      [-2.35, -16.8, 0.9],
+      [-10.2, -36.2, 1.0],
+    ],
+    clovers: uClovers,
+    dandelions: uDandelions,
   });
 
   // Tall wildflower spikes
@@ -2094,38 +1906,21 @@ export function buildUpperTownAndLandmarks(
     upperCircleColliders,
     upperBoxColliders,
     upperHarvestNodes,
+    upperFruitTrees,
     diningSeats: townPlaza.diningSeats,
     tableCenters: townPlaza.tableCenters,
     questBoardAnchor: townPlaza.questBoardAnchor,
     questBoardRayTargets: townPlaza.questBoardRayTargets,
     update: (elapsed: number, playerY = 0) => {
       const onTown = playerY >= 5.5;
-      const onLower = playerY < 8.5;
       const nearHill = playerY >= 10.5;
       const nearWaterfall = playerY >= 2.0;
 
       townPlaza.update(elapsed, onTown && playerY < 16.5);
 
-      if (onLower) {
-        keystone.position.y = 3.62 + Math.sin(elapsed * 2.2) * 0.07;
-        keystone.rotation.y = elapsed * 0.9;
-        vortexRingOuter.rotation.z = elapsed * 0.55;
-        vortexRingInner.rotation.z = -elapsed * 0.85;
-        const coreScale = 1 + Math.sin(elapsed * 2.6) * 0.04;
-        vortexCore.scale.set(0.94 * coreScale, 1.28 * coreScale, 1);
-
-        for (let i = 0; i < portalShards.length; i++) {
-          const a = elapsed * 0.85 + (i / portalShards.length) * Math.PI * 2;
-          portalShards[i].position.set(
-            Math.cos(a) * 0.9,
-            portalCenterY + Math.sin(a) * 1.15,
-            Math.sin(elapsed * 1.6 + i) * 0.14,
-          );
-          portalShards[i].rotation.y = elapsed * 1.5 + i;
-        }
-      }
-
       if (nearWaterfall) {
+        upperWaterwheel.update(elapsed);
+
         for (let i = 0; i < crestPuffs.length; i++) {
           const cs = 0.9 + Math.sin(elapsed * 4.2 + i * 1.1) * 0.14;
           crestPuffs[i].scale.set(1.25 * cs, 0.48 * cs, 0.95 * cs);

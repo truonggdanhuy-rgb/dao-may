@@ -1,5 +1,8 @@
 import * as THREE from 'three';
-import { createToonMaterial } from '../engine/materials';
+import {
+  createLambertMaterial,
+  createToonMaterial,
+} from '../engine/materials';
 import { CircleCollider, HarvestNodeHandle, mergeClean } from './islandFloraProps';
 import type { PicnicSeatInfo } from './upperTownPlateau';
 import { TOWN_SHOP_PLACEMENTS } from '../types/townSystem';
@@ -181,7 +184,7 @@ class TownBatchBuilder {
       const merged = mergeClean(b.geos);
       let mat: THREE.Material;
       if (b.kind === 'lambert') {
-        mat = new THREE.MeshLambertMaterial({ color: b.color });
+        mat = createLambertMaterial(b.color);
       } else if (b.kind === 'emissive') {
         mat = createToonMaterial(b.color, {
           emissive: b.emissive,
@@ -2134,8 +2137,7 @@ export function buildGenshinUpperTown(
     batch.toon('#2C757A', new THREE.BoxGeometry(0.72, 0.05, 0.54), m, 1.55, 1.18, -0.68);
     const terrariumGlass = new THREE.Mesh(
       new THREE.BoxGeometry(0.64, 0.46, 0.46),
-      new THREE.MeshLambertMaterial({
-        color: '#DDF7FF',
+      createLambertMaterial('#DDF7FF', {
         transparent: true,
         opacity: 0.26,
         depthWrite: false,

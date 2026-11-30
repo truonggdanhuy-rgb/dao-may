@@ -19,7 +19,7 @@ export const JACOB_INITIAL_SPAWN = {
   rotY: 0.75,
 };
 
-const JACOB_PATH_WAYPOINTS: JacobPatrolWaypoint[] = [
+export const JACOB_PATH_WAYPOINTS: JacobPatrolWaypoint[] = [
   { x: -7.1, z: 0.0, pauseSec: 2.0 },
   { x: -8.6, z: 0.65 },
   { x: -10.0, z: 1.8, pauseSec: 2.0 },

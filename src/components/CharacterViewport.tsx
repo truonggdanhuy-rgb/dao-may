@@ -14,14 +14,46 @@ import { PetCompanion } from '../characters/petCompanion';
 import { TownNpcManager } from '../characters/townNpcs';
 import {
   createSkyIslandStage,
+  FruitTreeInfo,
   HarvestNodeInfo,
   PicnicSeatInfo,
   SurfaceType,
 } from '../worlds/skyIslandStage';
 import { disposeSharedMaterialResources, createToonMaterial } from '../engine/materials';
-import type { ToolId, TownBuildingId, TownNpcSpec } from '../types/townSystem';
+import type { CaughtFishEntry, ToolId, TownBuildingId, TownNpcSpec } from '../types/townSystem';
 import { buildItem3DMesh } from '../utils/item3dPreview';
-import { playPickupSound, playRockMineSound, playWoodChopSound } from '../utils/soundEffects';
+import {
+  playBobberSplashSound,
+  playCastWhooshSound,
+  playCatchFanfareSound,
+  playFishBiteSound,
+  playFishNibbleSound,
+  playNetSwingSound,
+  playPickupSound,
+  playReelSplashSound,
+  playRockMineSound,
+  playWoodChopSound,
+} from '../utils/soundEffects';
+import {
+  buildBobberMesh,
+  buildFishShadowMesh,
+} from '../features/fishing/fishingAssets';
+import { FishDef, rollFishCatch } from '../features/fishing/fishingCatalog';
+import {
+  findWaterFishingSpot,
+  isOpenWaterPoint,
+  WaterFishingSpot,
+} from '../features/fishing/waterSpotFinder';
+
+export type FishingPhase =
+  | 'idle'
+  | 'casting'
+  | 'waiting_spawn'
+  | 'approaching'
+  | 'nibbling'
+  | 'biting'
+  | 'pulling'
+  | 'caught';
 
 interface CharacterViewportProps {
   species: CharacterSpecies;
@@ -31,7 +63,7 @@ interface CharacterViewportProps {
   moveInputRef: React.MutableRefObject<{ x: number; y: number }>;
   resetPoseSignal: number;
   jumpSignal: number;
-  portalLabelRef: React.RefObject<HTMLDivElement | null>;
+  balloonLabelRef: React.RefObject<HTMLDivElement | null>;
   jacobLabelRef: React.RefObject<HTMLDivElement | null>;
   questBoardLabelRef: React.RefObject<HTMLDivElement | null>;
   townNpcLabelRef: React.RefObject<HTMLDivElement | null>;
@@ -44,7 +76,7 @@ interface CharacterViewportProps {
   townNpcWaveSignal?: { id: TownBuildingId; seq: number } | null;
   onActionCancel?: () => void;
   onSurfaceChange?: (surface: SurfaceType) => void;
-  onPortalProximityChange?: (near: boolean) => void;
+  onBalloonProximityChange?: (near: boolean) => void;
   onPicnicProximityChange?: (near: boolean, seats: PicnicSeatInfo[]) => void;
   onActivePicnicSeatChange?: (seatId: number | null) => void;
   onJacobProximityChange?: (near: boolean) => void;
@@ -57,6 +89,8 @@ interface CharacterViewportProps {
   harvestSignal?: number;
   onNearbyHarvestChange?: (target: HarvestNodeInfo | null) => void;
   onHarvestImpact?: (node: HarvestNodeInfo, yieldedItemId: string | null) => void;
+  pickFruitSignal?: number;
+  onNearbyFruitChange?: (target: FruitTreeInfo | null) => void;
   onCollectDropItem?: (itemId: string) => void;
   activePetId?: string | null;
   petJoySignal?: number;
@@ -65,12 +99,17 @@ interface CharacterViewportProps {
   petMenuAnchorRef?: React.RefObject<HTMLDivElement | null>;
   onInteractPet?: () => void;
   onClosePetMenu?: () => void;
+  fishingActionSignal?: number;
+  fishingDismissSignal?: number;
+  onCanFishChange?: (canFish: boolean) => void;
+  onFishingStateChange?: (phase: FishingPhase, caught: CaughtFishEntry | null) => void;
+  netCatchSignal?: number;
 }
 
 const _moveVec = new THREE.Vector3();
 const _targetCamPos = new THREE.Vector3();
 const _targetLookAt = new THREE.Vector3();
-const _portalProj = new THREE.Vector3();
+const _balloonProj = new THREE.Vector3();
 const _jacobProj = new THREE.Vector3();
 const _jacobHead = new THREE.Vector3();
 const _townNpcProj = new THREE.Vector3();
@@ -82,6 +121,8 @@ const _camOffset = new THREE.Vector3();
 const _spherical = new THREE.Spherical();
 const _raycaster = new THREE.Raycaster();
 const _pointerNdc = new THREE.Vector2();
+const _rodTipPos = new THREE.Vector3();
+const _bobberLinePos = new THREE.Vector3();
 
 export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   species,
@@ -91,7 +132,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   moveInputRef,
   resetPoseSignal,
   jumpSignal,
-  portalLabelRef,
+  balloonLabelRef,
   jacobLabelRef,
   questBoardLabelRef,
   townNpcLabelRef,
@@ -104,7 +145,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   townNpcWaveSignal = null,
   onActionCancel,
   onSurfaceChange,
-  onPortalProximityChange,
+  onBalloonProximityChange,
   onPicnicProximityChange,
   onActivePicnicSeatChange,
   onJacobProximityChange,
@@ -117,6 +158,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   harvestSignal = 0,
   onNearbyHarvestChange,
   onHarvestImpact,
+  pickFruitSignal = 0,
+  onNearbyFruitChange,
   onCollectDropItem,
   activePetId = 'pet_mouse',
   petJoySignal = 0,
@@ -125,6 +168,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   petMenuAnchorRef,
   onInteractPet,
   onClosePetMenu,
+  fishingActionSignal = 0,
+  fishingDismissSignal = 0,
+  onCanFishChange,
+  onFishingStateChange,
+  netCatchSignal = 0,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [fallbackError, setFallbackError] = useState<string | null>(null);
@@ -149,8 +197,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onActionCancelRef.current = onActionCancel;
   const onSurfaceChangeRef = useRef(onSurfaceChange);
   onSurfaceChangeRef.current = onSurfaceChange;
-  const onPortalProximityRef = useRef(onPortalProximityChange);
-  onPortalProximityRef.current = onPortalProximityChange;
+  const onBalloonProximityRef = useRef(onBalloonProximityChange);
+  onBalloonProximityRef.current = onBalloonProximityChange;
   const onPicnicProximityRef = useRef(onPicnicProximityChange);
   onPicnicProximityRef.current = onPicnicProximityChange;
   const onActivePicnicSeatRef = useRef(onActivePicnicSeatChange);
@@ -173,6 +221,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onNearbyHarvestRef.current = onNearbyHarvestChange;
   const onHarvestImpactRef = useRef(onHarvestImpact);
   onHarvestImpactRef.current = onHarvestImpact;
+  const onNearbyFruitRef = useRef(onNearbyFruitChange);
+  onNearbyFruitRef.current = onNearbyFruitChange;
   const onCollectDropItemRef = useRef(onCollectDropItem);
   onCollectDropItemRef.current = onCollectDropItem;
   const activePetIdRef = useRef<string | null>(activePetId);
@@ -183,14 +233,22 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onInteractPetRef.current = onInteractPet;
   const onClosePetMenuRef = useRef(onClosePetMenu);
   onClosePetMenuRef.current = onClosePetMenu;
+  const onCanFishChangeRef = useRef(onCanFishChange);
+  onCanFishChangeRef.current = onCanFishChange;
+  const onFishingStateChangeRef = useRef(onFishingStateChange);
+  onFishingStateChangeRef.current = onFishingStateChange;
 
   // Physics refs synced from React signals
   const pendingJumpRef = useRef<boolean>(false);
   const pendingResetRef = useRef<boolean>(false);
   const pendingPicnicSeatRef = useRef<boolean>(false);
   const pendingHarvestRef = useRef<boolean>(false);
+  const pendingPickFruitRef = useRef<boolean>(false);
   const pendingPetJoyRef = useRef<boolean>(false);
   const pendingPetWhistleRef = useRef<boolean>(false);
+  const pendingFishingActionRef = useRef<boolean>(false);
+  const pendingFishingDismissRef = useRef<boolean>(false);
+  const pendingNetCatchRef = useRef<boolean>(false);
 
   useEffect(() => {
     const rig = rigRef.current;
@@ -261,6 +319,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   }, [harvestSignal]);
 
   useEffect(() => {
+    if (pickFruitSignal > 0) {
+      pendingPickFruitRef.current = true;
+    }
+  }, [pickFruitSignal]);
+
+  useEffect(() => {
     petRef.current?.setPetType(activePetId ?? null);
   }, [activePetId]);
 
@@ -275,6 +339,24 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       pendingPetWhistleRef.current = true;
     }
   }, [petWhistleSignal]);
+
+  useEffect(() => {
+    if (fishingActionSignal > 0) {
+      pendingFishingActionRef.current = true;
+    }
+  }, [fishingActionSignal]);
+
+  useEffect(() => {
+    if (fishingDismissSignal > 0) {
+      pendingFishingDismissRef.current = true;
+    }
+  }, [fishingDismissSignal]);
+
+  useEffect(() => {
+    if (netCatchSignal > 0) {
+      pendingNetCatchRef.current = true;
+    }
+  }, [netCatchSignal]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -316,7 +398,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       stageRef.current = stage;
       const spawn = stage.getSpawnPoint();
       const vineZone = stage.getVineZone();
-      const portalAnchor = stage.getPortalAnchor();
+      const balloonAnchor = stage.getBalloonAnchor();
+      const fruitTreeNodes = stage.getFruitTreeNodes();
       const picnicSeats = stage.getPicnicSeats();
       const picnicCenter = stage.getPicnicCenter();
       const diningSeats = stage.getDiningSeats();
@@ -429,13 +512,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         }
       };
 
-      // Pooled 3D ground drops (pop out on hit, bounce, then swoosh into backpack)
+      // Pooled 3D ground drops (pop out on hit/pick, bounce, then swoosh into backpack)
       interface GroundDropSlot {
         group: THREE.Group;
         woodMesh: THREE.Group;
         stoneMesh: THREE.Group;
+        appleMesh: THREE.Group;
+        berryMesh: THREE.Group;
         active: boolean;
-        itemId: 'mat_wood' | 'mat_stone';
+        itemId: 'mat_wood' | 'mat_stone' | 'ing_apple' | 'ing_berry';
         phase: 'arc' | 'rest' | 'magnet';
         t: number;
         startX: number;
@@ -450,15 +535,21 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         const dg = new THREE.Group();
         const wm = buildItem3DMesh('mat_wood');
         const sm = buildItem3DMesh('mat_stone');
+        const am = buildItem3DMesh('ing_apple');
+        const bm = buildItem3DMesh('ing_berry');
         wm.scale.setScalar(0.85);
         sm.scale.setScalar(0.85);
-        dg.add(wm, sm);
+        am.scale.setScalar(0.95);
+        bm.scale.setScalar(0.95);
+        dg.add(wm, sm, am, bm);
         dg.visible = false;
         scene.add(dg);
         dropPool.push({
           group: dg,
           woodMesh: wm,
           stoneMesh: sm,
+          appleMesh: am,
+          berryMesh: bm,
           active: false,
           itemId: 'mat_wood',
           phase: 'arc',
@@ -473,7 +564,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       }
 
       const spawnGroundDrop = (
-        itemId: 'mat_wood' | 'mat_stone',
+        itemId: 'mat_wood' | 'mat_stone' | 'ing_apple' | 'ing_berry',
         sx: number,
         sy: number,
         sz: number,
@@ -499,10 +590,142 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         slot.landY = (stage ? stage.getGroundHeight(lx, lz, refY) : refY) + 0.06;
         slot.woodMesh.visible = itemId === 'mat_wood';
         slot.stoneMesh.visible = itemId === 'mat_stone';
+        slot.appleMesh.visible = itemId === 'ing_apple';
+        slot.berryMesh.visible = itemId === 'ing_berry';
         slot.group.position.set(sx, sy, sz);
         slot.group.scale.setScalar(0.95);
         slot.group.visible = true;
       };
+
+      // Pooled water droplets & expanding surface ripples for fishing + soft dust puff for net slam
+      const splashGeo = new THREE.SphereGeometry(0.052, 6, 5);
+      const splashMat = createToonMaterial('#E6F9FF');
+      const dustMat = createToonMaterial('#E7DFCE');
+      interface SplashDrop {
+        mesh: THREE.Mesh;
+        active: boolean;
+        age: number;
+        life: number;
+        vx: number;
+        vy: number;
+        vz: number;
+        gravity: number;
+      }
+      const splashPool: SplashDrop[] = [];
+      for (let i = 0; i < 24; i++) {
+        const m = new THREE.Mesh(splashGeo, splashMat);
+        m.visible = false;
+        scene.add(m);
+        splashPool.push({
+          mesh: m,
+          active: false,
+          age: 0,
+          life: 0.45,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          gravity: 11.5,
+        });
+      }
+
+      const spawnWaterSplashes = (
+        wx: number,
+        wy: number,
+        wz: number,
+        count: number,
+        power: number,
+        isDust = false,
+      ) => {
+        let spawned = 0;
+        for (let i = 0; i < splashPool.length && spawned < count; i++) {
+          const p = splashPool[i];
+          if (p.active) continue;
+          p.active = true;
+          p.age = 0;
+          p.life = isDust ? 0.36 + Math.random() * 0.14 : 0.38 + Math.random() * 0.2;
+          const a = Math.random() * Math.PI * 2;
+          const spd = (0.45 + Math.random() * 0.95) * power;
+          p.vx = Math.cos(a) * spd;
+          p.vz = Math.sin(a) * spd;
+          p.vy = isDust ? 0.8 + Math.random() * 0.9 : (1.55 + Math.random() * 1.45) * Math.min(1.4, power);
+          p.gravity = isDust ? 2.4 : 11.5;
+          p.mesh.material = isDust ? dustMat : splashMat;
+          p.mesh.position.set(
+            wx + (Math.random() - 0.5) * 0.12,
+            wy + 0.04,
+            wz + (Math.random() - 0.5) * 0.12,
+          );
+          p.mesh.scale.setScalar(isDust ? 1.15 : 0.75 + Math.random() * 0.55);
+          p.mesh.visible = true;
+          spawned++;
+        }
+      };
+
+      const ringGeo = new THREE.RingGeometry(0.11, 0.16, 18);
+      ringGeo.rotateX(-Math.PI / 2);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: '#FFFFFF',
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      interface WaterRing {
+        mesh: THREE.Mesh;
+        active: boolean;
+        age: number;
+        life: number;
+        maxScale: number;
+      }
+      const ringPool: WaterRing[] = [];
+      for (let i = 0; i < 6; i++) {
+        const rm = new THREE.Mesh(ringGeo, ringMat.clone());
+        rm.visible = false;
+        rm.renderOrder = 4;
+        scene.add(rm);
+        ringPool.push({ mesh: rm, active: false, age: 0, life: 0.7, maxScale: 3.0 });
+      }
+
+      const spawnWaterRing = (wx: number, wy: number, wz: number, maxScale = 3.0, life = 0.68) => {
+        for (let i = 0; i < ringPool.length; i++) {
+          const r = ringPool[i];
+          if (r.active) continue;
+          r.active = true;
+          r.age = 0;
+          r.life = life;
+          r.maxScale = maxScale;
+          r.mesh.position.set(wx, wy + 0.025, wz);
+          r.mesh.scale.setScalar(0.65);
+          (r.mesh.material as THREE.MeshBasicMaterial).opacity = 0.78;
+          r.mesh.visible = true;
+          return;
+        }
+      };
+
+      // World-space Fishing Bobber, Swimming Fish Shadow & Live Line
+      const bobberMesh = buildBobberMesh('wood_classic');
+      bobberMesh.visible = false;
+      scene.add(bobberMesh);
+
+      const fishShadow = buildFishShadowMesh();
+      fishShadow.group.visible = false;
+      fishShadow.group.renderOrder = 2;
+      scene.add(fishShadow.group);
+
+      const fishingLineGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(),
+        new THREE.Vector3(),
+        new THREE.Vector3(),
+      ]);
+      const fishingLineMat = new THREE.LineBasicMaterial({
+        color: '#F8FAFC',
+        transparent: true,
+        opacity: 0.9,
+      });
+      const fishingLine = new THREE.Line(fishingLineGeo, fishingLineMat);
+      fishingLine.visible = false;
+      fishingLine.frustumCulled = false;
+      scene.add(fishingLine);
 
       const jacobStartY = stage.getGroundHeight(
         JACOB_INITIAL_SPAWN.x,
@@ -543,7 +766,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let climbAnimPhase = 0;
       let vineCooldown = 0;
       let activeSeatId: number | null = null;
-      let lastNearPortal = false;
+      let lastNearBalloon = false;
       let lastSeatZoneKey = '';
       let activeZoneSeats: PicnicSeatInfo[] = [];
       let lastNearJacob = false;
@@ -551,8 +774,55 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let lastNearestTownNpcId: TownBuildingId | null = null;
       let lastNearbyHarvestId: string | null = null;
       let activeNearestHarvest: HarvestNodeInfo | null = null;
+      let lastNearbyFruitKey = '';
+      let activeNearestFruit: FruitTreeInfo | null = null;
       let swingLockTimer = 0;
       let swingTargetYaw = 0;
+      let pendingNetDust: { timer: number; x: number; y: number; z: number } | null = null;
+      let netCooldownTimer = 0;
+
+      // Fishing runtime state
+      let fishingPhase: FishingPhase = 'idle';
+      let lastCanFish = false;
+      let activeWaterSpot: WaterFishingSpot | null = null;
+      let castWaterSpot: WaterFishingSpot | null = null;
+      let fishPhaseTimer = 0;
+      let fishCastStartX = 0;
+      let fishCastStartY = 0;
+      let fishCastStartZ = 0;
+      let fishShadowX = 0;
+      let fishShadowZ = 0;
+      let fishShadowStartX = 0;
+      let fishShadowStartZ = 0;
+      let fishShadowYaw = 0;
+      let totalNibbles = 3;
+      let nibbleIndex = 0;
+      let nibbleSubState: 'pause' | 'dip' = 'pause';
+      let nibbleSubTimer = 0;
+      let pullElapsed = 0;
+      let pullSpeedBoost = 1;
+      let reelSplashAccum = 0;
+      let reelRingAccum = 0;
+      let reelSfxAccum = 0;
+      let pendingFishRoll: { def: FishDef; weightKg: number; xuValue: number } | null = null;
+
+      const cancelFishingSession = (resetCam = false) => {
+        if (fishingPhase === 'idle') return;
+        const wasCaught = fishingPhase === 'caught';
+        fishingPhase = 'idle';
+        castWaterSpot = null;
+        pendingFishRoll = null;
+        bobberMesh.visible = false;
+        fishShadow.group.visible = false;
+        fishingLine.visible = false;
+        rig?.setCaughtFish(null);
+        rig?.setFishingPose('none', 0);
+        if (wasCaught || resetCam) {
+          isTransitioningCamRef.current = true;
+        }
+        onFishingStateChangeRef.current?.('idle', null);
+      };
+
       let pendingImpact: {
         node: HarvestNodeInfo;
         timer: number;
@@ -726,6 +996,19 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         const elapsed = clock.getElapsedTime();
 
         vineCooldown = Math.max(0, vineCooldown - delta);
+        netCooldownTimer = Math.max(0, netCooldownTimer - delta);
+
+        // If player switched away from fishing rod mid-session, clean up smoothly
+        if (fishingPhase !== 'idle' && equippedToolIdRef.current !== 'tool_rod_wood') {
+          cancelFishingSession(true);
+        }
+
+        if (pendingFishingDismissRef.current) {
+          pendingFishingDismissRef.current = false;
+          if (fishingPhase === 'caught') {
+            cancelFishingSession(true);
+          }
+        }
 
         if (manualCamCooldown > 0 && !isUserDraggingCam) {
           manualCamCooldown = Math.max(0, manualCamCooldown - delta);
@@ -733,6 +1016,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         if (pendingResetRef.current) {
           pendingResetRef.current = false;
+          cancelFishingSession(true);
           const sp = stage.getSpawnPoint();
           rig.root.position.set(sp.x, sp.y, sp.z);
           rig.root.rotation.y = 0;
@@ -757,7 +1041,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               activeSeatId = null;
               onActivePicnicSeatRef.current?.(null);
             }
-          } else if (!isClimbing) {
+          } else if (!isClimbing && fishingPhase === 'idle') {
             const seat = allSeats.find((s) => s.id === targetId);
             if (seat) {
               activeSeatId = seat.id;
@@ -771,12 +1055,88 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         }
 
+        if (pendingFishingActionRef.current) {
+          pendingFishingActionRef.current = false;
+          if (
+            equippedToolIdRef.current === 'tool_rod_wood' &&
+            !isClimbing &&
+            !isAirborne &&
+            activeSeatId === null
+          ) {
+            if (fishingPhase === 'idle' && activeWaterSpot) {
+              clearActiveAction();
+              castWaterSpot = { ...activeWaterSpot };
+              swingTargetYaw = Math.atan2(
+                castWaterSpot.waterX - rig.root.position.x,
+                castWaterSpot.waterZ - rig.root.position.z,
+              );
+              rig.root.rotation.y = swingTargetYaw;
+              rig.getRodTipWorldPosition(_rodTipPos);
+              fishCastStartX = _rodTipPos.x;
+              fishCastStartY = _rodTipPos.y;
+              fishCastStartZ = _rodTipPos.z;
+              pendingFishRoll = rollFishCatch(['common']);
+              fishingPhase = 'casting';
+              fishPhaseTimer = 0;
+              rig.setCaughtFish(null);
+              rig.setFishingPose('cast', 0);
+              playCastWhooshSound();
+              onFishingStateChangeRef.current?.('casting', null);
+            } else if (
+              fishingPhase === 'waiting_spawn' ||
+              fishingPhase === 'approaching' ||
+              fishingPhase === 'nibbling'
+            ) {
+              cancelFishingSession(false);
+            } else if (fishingPhase === 'biting') {
+              fishingPhase = 'pulling';
+              pullElapsed = 0;
+              pullSpeedBoost = 1.25;
+              reelSplashAccum = 0;
+              reelRingAccum = 0;
+              reelSfxAccum = 0;
+              onFishingStateChangeRef.current?.('pulling', null);
+            } else if (fishingPhase === 'pulling') {
+              pullSpeedBoost = 1.35;
+            } else if (fishingPhase === 'caught') {
+              cancelFishingSession(true);
+            }
+          }
+        }
+
+        if (pendingNetCatchRef.current) {
+          pendingNetCatchRef.current = false;
+          if (
+            equippedToolIdRef.current === 'tool_net_wood' &&
+            netCooldownTimer <= 0 &&
+            swingLockTimer <= 0 &&
+            fishingPhase === 'idle' &&
+            !isClimbing &&
+            !isAirborne &&
+            activeSeatId === null
+          ) {
+            clearActiveAction();
+            netCooldownTimer = 5.0;
+            swingTargetYaw = rig.root.rotation.y;
+            swingLockTimer = 0.68;
+            rig.triggerNetCatch();
+            playNetSwingSound();
+            pendingNetDust = {
+              timer: 0.26,
+              x: rig.root.position.x + Math.sin(rig.root.rotation.y) * 1.05,
+              y: playerY,
+              z: rig.root.position.z + Math.cos(rig.root.rotation.y) * 1.05,
+            };
+          }
+        }
+
         if (pendingHarvestRef.current) {
           pendingHarvestRef.current = false;
           const toolId = equippedToolIdRef.current;
           if (
             toolId &&
             swingLockTimer <= 0 &&
+            fishingPhase === 'idle' &&
             !isClimbing &&
             !isAirborne &&
             activeSeatId === null &&
@@ -804,8 +1164,53 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         }
 
+        if (pendingPickFruitRef.current) {
+          pendingPickFruitRef.current = false;
+          if (
+            swingLockTimer <= 0 &&
+            fishingPhase === 'idle' &&
+            !isClimbing &&
+            !isAirborne &&
+            activeSeatId === null &&
+            activeNearestFruit &&
+            stage.harvestFruitTree(activeNearestFruit.id)
+          ) {
+            clearActiveAction();
+            const hitDirX = activeNearestFruit.x - rig.root.position.x;
+            const hitDirZ = activeNearestFruit.z - rig.root.position.z;
+            const len = Math.hypot(hitDirX, hitDirZ) || 1;
+            const normX = hitDirX / len;
+            const normZ = hitDirZ / len;
+            swingTargetYaw = Math.atan2(hitDirX, hitDirZ);
+            swingLockTimer = 0.34;
+            stage.triggerHarvestHit(activeNearestFruit.id, normX, normZ);
+            playWoodChopSound();
+
+            const dropItem: 'ing_apple' | 'ing_berry' =
+              activeNearestFruit.fruitKind === 'berry' ? 'ing_berry' : 'ing_apple';
+            const sideSign = Math.random() > 0.5 ? 1 : -1;
+            const landDist = activeNearestFruit.radius + 0.62;
+            const landX =
+              activeNearestFruit.x + (-normX * 0.55 - normZ * 0.6 * sideSign) * landDist;
+            const landZ =
+              activeNearestFruit.z + (-normZ * 0.55 + normX * 0.6 * sideSign) * landDist;
+            spawnGroundDrop(
+              dropItem,
+              activeNearestFruit.x - normX * 0.3,
+              activeNearestFruit.y + 1.95,
+              activeNearestFruit.z - normZ * 0.3,
+              landX,
+              landZ,
+              playerY,
+            );
+          }
+        }
+
         if (pendingJumpRef.current) {
           pendingJumpRef.current = false;
+          if (fishingPhase !== 'idle') {
+            cancelFishingSession(true);
+          }
           clearActiveAction();
           if (activeSeatId !== null) {
             activeSeatId = null;
@@ -839,6 +1244,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         let inputLen = 0;
         let lookYaw = 0;
         let groundY = playerY;
+        let isSneaking = false;
 
         if (isClimbing) {
           // Free climb control: up/down with W/S, ArrowUp/ArrowDown, or Joystick Y; pause when idle!
@@ -900,9 +1306,18 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             groundY = vineZone.bottomY;
           }
         } else {
-          // Normal walking / running / jumping on lower island or upper town plateau
+          // Normal walking / running / sneaking / jumping on lower island or upper town plateau
           let ix = moveInputRef.current.x;
           let iy = moveInputRef.current.y;
+          const hasKeyboardMove =
+            keysPressed['KeyA'] ||
+            keysPressed['ArrowLeft'] ||
+            keysPressed['KeyD'] ||
+            keysPressed['ArrowRight'] ||
+            keysPressed['KeyW'] ||
+            keysPressed['ArrowUp'] ||
+            keysPressed['KeyS'] ||
+            keysPressed['ArrowDown'];
           if (keysPressed['KeyA'] || keysPressed['ArrowLeft']) ix -= 1;
           if (keysPressed['KeyD'] || keysPressed['ArrowRight']) ix += 1;
           if (keysPressed['KeyW'] || keysPressed['ArrowUp']) iy -= 1;
@@ -910,6 +1325,28 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
           _moveVec.set(ix, 0, iy);
           inputLen = Math.min(_moveVec.length(), 1);
+
+          const holdingBugNet = equippedToolIdRef.current === 'tool_net_wood';
+          const shiftHeld = Boolean(keysPressed['ShiftLeft'] || keysPressed['ShiftRight']);
+          if (holdingBugNet && hasKeyboardMove && shiftHeld && inputLen > 0.04) {
+            inputLen = 0.25;
+          }
+
+          const moveDeadzone = holdingBugNet ? 0.04 : 0.08;
+
+          if (fishingPhase !== 'idle') {
+            // Lock movement during fishing phases; moving joystick while waiting cancels cleanly except when caught/pulling
+            if (
+              inputLen > 0.22 &&
+              (fishingPhase === 'waiting_spawn' ||
+                fishingPhase === 'approaching' ||
+                fishingPhase === 'nibbling')
+            ) {
+              cancelFishingSession(false);
+            } else {
+              inputLen = 0;
+            }
+          }
 
           if (activeSeatId !== null && inputLen > 0.14) {
             activeSeatId = null;
@@ -940,7 +1377,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             inputLen = 0;
           } else {
             let moveDirZ = 0;
-            if (inputLen > 0.08 && swingLockTimer <= 0) {
+            if (inputLen > moveDeadzone && swingLockTimer <= 0 && fishingPhase === 'idle') {
               _moveVec.normalize();
               const camYaw = Math.atan2(
                 camera.position.x - controls.target.x,
@@ -948,7 +1385,18 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               );
               const worldAngle = Math.atan2(_moveVec.x, _moveVec.z) + camYaw;
               moveDirZ = Math.cos(worldAngle);
-              const speed = inputLen > 0.62 ? 3.7 : 2.05;
+
+              let speed = inputLen > 0.62 ? 3.7 : 2.05;
+              if (holdingBugNet) {
+                if (inputLen < 0.58) {
+                  const t = THREE.MathUtils.clamp((inputLen - 0.04) / 0.54, 0, 1);
+                  speed = THREE.MathUtils.lerp(0.36, 1.88, t * 0.65 + t * t * 0.35);
+                  isSneaking = true;
+                } else {
+                  const t = (inputLen - 0.58) / 0.42;
+                  speed = THREE.MathUtils.lerp(1.95, 3.7, t);
+                }
+              }
 
               const nx =
                 rig.root.position.x + Math.sin(worldAngle) * speed * delta;
@@ -1000,7 +1448,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               let angleDiff = worldAngle - rig.root.rotation.y;
               while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
               while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
-              rig.root.rotation.y += angleDiff * Math.min(1, delta * 12);
+              rig.root.rotation.y += angleDiff * Math.min(1, delta * (isSneaking ? 8 : 12));
               lookYaw = THREE.MathUtils.clamp(angleDiff, -1, 1);
             }
 
@@ -1027,7 +1475,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             rig.root.position.y = playerY;
 
             // Buttonless automatic vine latch when approaching the bottom or top of the vine
-            if (vineCooldown <= 0 && !isAirborne && inputLen > 0.14) {
+            if (vineCooldown <= 0 && !isAirborne && inputLen > 0.14 && fishingPhase === 'idle') {
               if (playerY < 5.5) {
                 const dBottom = Math.hypot(
                   rig.root.position.x - vineZone.x,
@@ -1081,6 +1529,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           isClimbing,
           climbAnimPhase,
           activeSeatId !== null,
+          isSneaking,
         );
         if (pendingPetJoyRef.current) {
           pendingPetJoyRef.current = false;
@@ -1284,12 +1733,324 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         }
 
-        // Smooth camera tracking, auto-follow & climbing framing (zero midpoint snap!)
+        // Timed dust puff on Bug Net ground slam
+        if (pendingNetDust) {
+          pendingNetDust.timer -= delta;
+          if (pendingNetDust.timer <= 0) {
+            spawnWaterSplashes(pendingNetDust.x, pendingNetDust.y, pendingNetDust.z, 7, 0.85, true);
+            pendingNetDust = null;
+          }
+        }
+
+        // Fishing State Machine (cast -> 3s wait -> 3s fish swim -> 2-4 nibbles -> pull -> caught showcase)
+        if (fishingPhase !== 'idle' && castWaterSpot) {
+          fishPhaseTimer += delta;
+          const wx = castWaterSpot.waterX;
+          const wy = castWaterSpot.waterY;
+          const wz = castWaterSpot.waterZ;
+
+          if (fishingPhase === 'casting') {
+            rig.getRodTipWorldPosition(_rodTipPos);
+            if (fishPhaseTimer < 0.16) {
+              bobberMesh.visible = true;
+              bobberMesh.position.copy(_rodTipPos);
+              fishCastStartX = _rodTipPos.x;
+              fishCastStartY = _rodTipPos.y;
+              fishCastStartZ = _rodTipPos.z;
+            } else {
+              const p = THREE.MathUtils.clamp((fishPhaseTimer - 0.16) / 0.34, 0, 1);
+              bobberMesh.visible = true;
+              bobberMesh.position.x = THREE.MathUtils.lerp(fishCastStartX, wx, p);
+              bobberMesh.position.z = THREE.MathUtils.lerp(fishCastStartZ, wz, p);
+              bobberMesh.position.y =
+                THREE.MathUtils.lerp(fishCastStartY, wy + 0.03, p) +
+                Math.sin(p * Math.PI) * 0.72;
+            }
+            if (fishPhaseTimer >= 0.5) {
+              bobberMesh.position.set(wx, wy + 0.02, wz);
+              spawnWaterSplashes(wx, wy, wz, 8, 1.0, false);
+              spawnWaterRing(wx, wy, wz, 3.2, 0.72);
+              playBobberSplashSound();
+              fishingPhase = 'waiting_spawn';
+              fishPhaseTimer = 0;
+              rig.setFishingPose('wait', 0);
+              onFishingStateChangeRef.current?.('waiting_spawn', null);
+            }
+          } else if (fishingPhase === 'waiting_spawn') {
+            bobberMesh.visible = true;
+            bobberMesh.position.set(wx, wy + 0.02 + Math.sin(elapsed * 3.4) * 0.015, wz);
+            if (Math.floor((fishPhaseTimer - delta) / 1.4) !== Math.floor(fishPhaseTimer / 1.4)) {
+              spawnWaterRing(wx, wy, wz, 1.8, 0.75);
+            }
+            if (fishPhaseTimer >= 3.0) {
+              // Find a clear open-water spawn spot ~1.25m away from the bobber
+              let sx = wx;
+              let sz = wz;
+              let found = false;
+              const candAngles = [0, 0.6, -0.6, 1.2, -1.2, 2.0, -2.0, Math.PI];
+              for (const rDist of [1.28, 0.95, 0.72]) {
+                for (let ci = 0; ci < candAngles.length; ci++) {
+                  const ca = rig.root.rotation.y + candAngles[ci];
+                  const tx = wx + Math.sin(ca) * rDist;
+                  const tz = wz + Math.cos(ca) * rDist;
+                  if (isOpenWaterPoint(tx, tz, castWaterSpot.plateau)) {
+                    sx = tx;
+                    sz = tz;
+                    found = true;
+                    break;
+                  }
+                }
+                if (found) break;
+              }
+              fishShadowStartX = sx;
+              fishShadowStartZ = sz;
+              fishShadowX = sx;
+              fishShadowZ = sz;
+              fishShadowYaw = Math.atan2(wx - sx, wz - sz);
+              fishShadow.group.position.set(sx, wy - 0.06, sz);
+              fishShadow.group.rotation.y = fishShadowYaw;
+              const sScale = pendingFishRoll?.def.shadowScale ?? 1.0;
+              fishShadow.group.scale.setScalar(sScale);
+              fishShadow.group.visible = true;
+
+              fishingPhase = 'approaching';
+              fishPhaseTimer = 0;
+              onFishingStateChangeRef.current?.('approaching', null);
+            }
+          } else if (fishingPhase === 'approaching') {
+            const p = THREE.MathUtils.clamp(fishPhaseTimer / 3.0, 0, 1);
+            const ease = 1 - Math.pow(1 - p, 2);
+            const dirX = wx - fishShadowStartX;
+            const dirZ = wz - fishShadowStartZ;
+            const totalD = Math.hypot(dirX, dirZ) || 1;
+            const stopRatio = Math.max(0, (totalD - 0.28) / totalD);
+            fishShadowX = THREE.MathUtils.lerp(
+              fishShadowStartX,
+              fishShadowStartX + dirX * stopRatio,
+              ease,
+            );
+            fishShadowZ = THREE.MathUtils.lerp(
+              fishShadowStartZ,
+              fishShadowStartZ + dirZ * stopRatio,
+              ease,
+            );
+            fishShadow.group.position.set(fishShadowX, wy - 0.06, fishShadowZ);
+            fishShadowYaw = Math.atan2(wx - fishShadowX, wz - fishShadowZ);
+            fishShadow.group.rotation.y = fishShadowYaw + Math.sin(elapsed * 8) * 0.08;
+            fishShadow.tailPivot.rotation.y = Math.sin(elapsed * 12) * 0.44;
+            bobberMesh.position.set(wx, wy + 0.02 + Math.sin(elapsed * 3.6) * 0.014, wz);
+
+            if (fishPhaseTimer >= 3.0) {
+              totalNibbles = 2 + Math.floor(Math.random() * 3); // 2, 3, or 4 nibbles
+              nibbleIndex = 0;
+              nibbleSubState = 'pause';
+              nibbleSubTimer = 0.25;
+              fishingPhase = 'nibbling';
+              fishPhaseTimer = 0;
+              onFishingStateChangeRef.current?.('nibbling', null);
+            }
+          } else if (fishingPhase === 'nibbling') {
+            nibbleSubTimer -= delta;
+            fishShadow.tailPivot.rotation.y = Math.sin(elapsed * 13.5) * 0.48;
+            if (nibbleSubState === 'pause') {
+              bobberMesh.position.set(wx, wy + 0.02 + Math.sin(elapsed * 4) * 0.014, wz);
+              fishShadow.group.position.set(
+                fishShadowX - Math.sin(fishShadowYaw) * 0.06,
+                wy - 0.055,
+                fishShadowZ - Math.cos(fishShadowYaw) * 0.06,
+              );
+              if (nibbleSubTimer <= 0) {
+                if (nibbleIndex < totalNibbles) {
+                  nibbleSubState = 'dip';
+                  nibbleSubTimer = 0.24;
+                  nibbleIndex += 1;
+                  spawnWaterRing(wx, wy, wz, 2.3, 0.55);
+                  playFishNibbleSound();
+                } else {
+                  // Final nibble triggers bite & pull!
+                  fishingPhase = 'biting';
+                  fishPhaseTimer = 0;
+                  spawnWaterSplashes(wx, wy, wz, 9, 1.15, false);
+                  spawnWaterRing(wx, wy, wz, 3.6, 0.72);
+                  playFishBiteSound();
+                  rig.setFishingPose('pull', 0.4);
+                  onFishingStateChangeRef.current?.('biting', null);
+                }
+              }
+            } else {
+              // Quick nibble bump against the bobber
+              bobberMesh.position.set(wx, wy - 0.065, wz);
+              fishShadow.group.position.set(
+                wx - Math.sin(fishShadowYaw) * 0.14,
+                wy - 0.05,
+                wz - Math.cos(fishShadowYaw) * 0.14,
+              );
+              if (nibbleSubTimer <= 0) {
+                nibbleSubState = 'pause';
+                nibbleSubTimer = 0.65 + Math.random() * 0.38;
+              }
+            }
+          } else if (fishingPhase === 'biting') {
+            bobberMesh.position.set(
+              wx + Math.sin(elapsed * 22) * 0.05,
+              wy - 0.12,
+              wz + Math.cos(elapsed * 19) * 0.05,
+            );
+            fishShadow.group.position.set(wx, wy - 0.06, wz);
+            fishShadow.tailPivot.rotation.y = Math.sin(elapsed * 20) * 0.55;
+            if (fishPhaseTimer >= 0.45) {
+              fishingPhase = 'pulling';
+              pullElapsed = 0;
+              pullSpeedBoost = 1;
+              reelSplashAccum = 0;
+              reelRingAccum = 0;
+              reelSfxAccum = 0;
+              onFishingStateChangeRef.current?.('pulling', null);
+            }
+          } else if (fishingPhase === 'pulling') {
+            const targetDur = pendingFishRoll?.def.pullDurationSec ?? 1.8;
+            pullElapsed += delta * pullSpeedBoost;
+            const fightAngle = elapsed * 14.5;
+            const thrashX = wx + Math.sin(fightAngle) * 0.24;
+            const thrashZ = wz + Math.cos(fightAngle * 0.8) * 0.18;
+            bobberMesh.position.set(
+              thrashX,
+              wy - 0.04 + Math.sin(elapsed * 24) * 0.05,
+              thrashZ,
+            );
+            fishShadow.group.position.set(thrashX, wy - 0.055, thrashZ);
+            fishShadow.group.rotation.y = Math.atan2(
+              Math.cos(fightAngle),
+              -Math.sin(fightAngle * 0.8),
+            );
+            fishShadow.tailPivot.rotation.y = Math.sin(elapsed * 26) * 0.6;
+
+            rig.setFishingPose('pull', 0.48 + Math.sin(elapsed * 18) * 0.16);
+
+            reelSplashAccum += delta;
+            if (reelSplashAccum >= 0.085) {
+              reelSplashAccum = 0;
+              spawnWaterSplashes(thrashX, wy, thrashZ, 4, 1.15, false);
+            }
+            reelRingAccum += delta;
+            if (reelRingAccum >= 0.22) {
+              reelRingAccum = 0;
+              spawnWaterRing(thrashX, wy, thrashZ, 3.3, 0.55);
+            }
+            reelSfxAccum += delta;
+            if (reelSfxAccum >= 0.34) {
+              reelSfxAccum = 0;
+              playReelSplashSound();
+            }
+
+            if (pullElapsed >= targetDur && pendingFishRoll) {
+              const caughtEntry: CaughtFishEntry = {
+                uid: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                fishId: pendingFishRoll.def.id,
+                name: pendingFishRoll.def.name,
+                rarity: pendingFishRoll.def.rarity,
+                weightKg: pendingFishRoll.weightKg,
+                xuValue: pendingFishRoll.xuValue,
+                caughtAt: Date.now(),
+              };
+              fishingPhase = 'caught';
+              bobberMesh.visible = false;
+              fishShadow.group.visible = false;
+              fishingLine.visible = false;
+              rig.setCaughtFish(caughtEntry.fishId);
+              rig.setFishingPose('caught', 0);
+              playCatchFanfareSound();
+              onFishingStateChangeRef.current?.('caught', caughtEntry);
+            }
+          }
+
+          // Update live 3D fishing line between rod tip and bobber (zero allocations!)
+          if (bobberMesh.visible && fishingPhase !== 'caught') {
+            rig.getRodTipWorldPosition(_rodTipPos);
+            _bobberLinePos.set(
+              bobberMesh.position.x,
+              bobberMesh.position.y + 0.25,
+              bobberMesh.position.z,
+            );
+            const sag =
+              fishingPhase === 'pulling' || fishingPhase === 'biting'
+                ? 0.01
+                : fishingPhase === 'casting'
+                  ? 0.08
+                  : 0.1;
+            const posAttr = fishingLineGeo.getAttribute('position') as THREE.BufferAttribute;
+            posAttr.setXYZ(0, _rodTipPos.x, _rodTipPos.y, _rodTipPos.z);
+            posAttr.setXYZ(
+              1,
+              (_rodTipPos.x + _bobberLinePos.x) * 0.5,
+              (_rodTipPos.y + _bobberLinePos.y) * 0.5 - sag,
+              (_rodTipPos.z + _bobberLinePos.z) * 0.5,
+            );
+            posAttr.setXYZ(2, _bobberLinePos.x, _bobberLinePos.y, _bobberLinePos.z);
+            posAttr.needsUpdate = true;
+            fishingLine.visible = true;
+          } else {
+            fishingLine.visible = false;
+          }
+        }
+
+        // Update pooled water splash & dust particles
+        for (let i = 0; i < splashPool.length; i++) {
+          const p = splashPool[i];
+          if (!p.active) continue;
+          p.age += delta;
+          if (p.age >= p.life) {
+            p.active = false;
+            p.mesh.visible = false;
+            continue;
+          }
+          p.vy -= p.gravity * delta;
+          p.mesh.position.x += p.vx * delta;
+          p.mesh.position.y += p.vy * delta;
+          p.mesh.position.z += p.vz * delta;
+          const fade = 1 - p.age / p.life;
+          p.mesh.scale.setScalar(Math.max(0.1, fade));
+        }
+
+        // Update pooled expanding water ripple rings
+        for (let i = 0; i < ringPool.length; i++) {
+          const r = ringPool[i];
+          if (!r.active) continue;
+          r.age += delta;
+          if (r.age >= r.life) {
+            r.active = false;
+            r.mesh.visible = false;
+            continue;
+          }
+          const t = r.age / r.life;
+          r.mesh.scale.setScalar(0.65 + t * r.maxScale);
+          (r.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.72;
+        }
+
+        // Smooth camera tracking, auto-follow, climbing & caught-fish close-up framing!
         const charPos = rig.root.position;
         const preset = cameraPresetRef.current;
         const focusY = isClimbing ? charPos.y : groundY;
 
-        if (isTransitioningCamRef.current) {
+        if (fishingPhase === 'caught') {
+          const yaw = rig.root.rotation.y;
+          const sinY = Math.sin(yaw);
+          const cosY = Math.cos(yaw);
+          _targetLookAt.set(charPos.x, focusY + 0.56, charPos.z);
+          _targetCamPos.set(
+            charPos.x + sinY * 2.45 + cosY * 0.38,
+            focusY + 1.15,
+            charPos.z + cosY * 2.45 - sinY * 0.38,
+          );
+          const k = 6.2;
+          camera.position.x = THREE.MathUtils.damp(camera.position.x, _targetCamPos.x, k, delta);
+          camera.position.y = THREE.MathUtils.damp(camera.position.y, _targetCamPos.y, k, delta);
+          camera.position.z = THREE.MathUtils.damp(camera.position.z, _targetCamPos.z, k, delta);
+          controls.target.x = THREE.MathUtils.damp(controls.target.x, _targetLookAt.x, k, delta);
+          controls.target.y = THREE.MathUtils.damp(controls.target.y, _targetLookAt.y, k, delta);
+          controls.target.z = THREE.MathUtils.damp(controls.target.z, _targetLookAt.z, k, delta);
+          controls.update();
+        } else if (isTransitioningCamRef.current) {
           if (preset === 'overview') {
             _targetLookAt.set(-2.5, 7.0, -24.0);
             _targetCamPos.set(22.0, 29.5, 27.0);
@@ -1420,32 +2181,32 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         renderer.render(scene, camera);
 
-        // Zero-GC 3D-to-2D projection for "Cổng không gian" proximity floating label
-        const portalDist =
+        // Zero-GC 3D-to-2D projection for Hot Air Balloon ("Sang Thung lũng") when standing very close
+        const balloonDist =
           playerY < 5.5
             ? Math.hypot(
-                charPos.x - portalAnchor.groundX,
-                charPos.z - portalAnchor.groundZ,
+                charPos.x - balloonAnchor.groundX,
+                charPos.z - balloonAnchor.groundZ,
               )
             : 99;
-        let isNearPortal = portalDist < 4.0;
-        if (isNearPortal) {
-          _portalProj
-            .set(portalAnchor.x, portalAnchor.y, portalAnchor.z)
+        let isNearBalloon = balloonDist < 2.75;
+        if (isNearBalloon) {
+          _balloonProj
+            .set(balloonAnchor.x, balloonAnchor.y, balloonAnchor.z)
             .project(camera);
-          if (_portalProj.z > 1) {
-            isNearPortal = false;
-          } else if (portalLabelRef.current) {
+          if (_balloonProj.z > 1) {
+            isNearBalloon = false;
+          } else if (balloonLabelRef.current) {
             const w = container.clientWidth || window.innerWidth;
             const h = container.clientHeight || window.innerHeight;
-            const sx = (_portalProj.x * 0.5 + 0.5) * w;
-            const sy = (-_portalProj.y * 0.5 + 0.5) * h;
-            portalLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+            const sx = (_balloonProj.x * 0.5 + 0.5) * w;
+            const sy = (-_balloonProj.y * 0.5 + 0.5) * h;
+            balloonLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
           }
         }
-        if (isNearPortal !== lastNearPortal) {
-          lastNearPortal = isNearPortal;
-          onPortalProximityRef.current?.(isNearPortal);
+        if (isNearBalloon !== lastNearBalloon) {
+          lastNearBalloon = isNearBalloon;
+          onBalloonProximityRef.current?.(isNearBalloon);
         }
 
         // Zero-GC 3D-to-2D projection for "Jacob" brown bear NPC (visible only when close on lower island)
@@ -1483,16 +2244,16 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             charPos.z - questBoardAnchor.groundZ,
           );
           if (qbDist < 3.8) {
-            _portalProj
+            _balloonProj
               .set(questBoardAnchor.x, questBoardAnchor.y, questBoardAnchor.z)
               .project(camera);
-            if (_portalProj.z <= 1) {
+            if (_balloonProj.z <= 1) {
               isNearQuestBoard = true;
               if (questBoardLabelRef.current) {
                 const w = container.clientWidth || window.innerWidth;
                 const h = container.clientHeight || window.innerHeight;
-                const sx = (_portalProj.x * 0.5 + 0.5) * w;
-                const sy = (-_portalProj.y * 0.5 + 0.5) * h;
+                const sx = (_balloonProj.x * 0.5 + 0.5) * w;
+                const sy = (-_balloonProj.y * 0.5 + 0.5) * h;
                 questBoardLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
               }
             }
@@ -1591,6 +2352,65 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onNearbyHarvestRef.current?.(candidateHarvest);
         }
 
+        // Proximity detection for Pickable Fruit Trees ("Hái táo" / "Hái quả mọng")
+        let candidateFruit: FruitTreeInfo | null = null;
+        if (
+          !isClimbing &&
+          !isAirborne &&
+          activeSeatId === null &&
+          fishingPhase === 'idle' &&
+          !jacobOpenRef.current &&
+          activeTownNpcIdRef.current === null
+        ) {
+          const activePlateau: 'lower' | 'upper' | null =
+            playerY < 6.0 ? 'lower' : playerY >= 9.5 ? 'upper' : null;
+          if (activePlateau) {
+            let bestFruitDist = 1.38;
+            for (let i = 0; i < fruitTreeNodes.length; i++) {
+              const ft = fruitTreeNodes[i];
+              if (!ft.hasFruit || ft.plateau !== activePlateau) continue;
+              const d = Math.hypot(charPos.x - ft.x, charPos.z - ft.z) - ft.radius;
+              if (d < bestFruitDist) {
+                bestFruitDist = d;
+                candidateFruit = ft;
+              }
+            }
+          }
+        }
+        activeNearestFruit = candidateFruit;
+        const nextFruitKey = candidateFruit
+          ? `${candidateFruit.id}:${candidateFruit.fruitKind}`
+          : '';
+        if (nextFruitKey !== lastNearbyFruitKey) {
+          lastNearbyFruitKey = nextFruitKey;
+          onNearbyFruitRef.current?.(candidateFruit ? { ...candidateFruit } : null);
+        }
+
+        // Proximity detection for Open-Water Fishing Spot when holding Fishing Rod
+        let nextWaterSpot: WaterFishingSpot | null = null;
+        if (
+          activeToolId === 'tool_rod_wood' &&
+          fishingPhase === 'idle' &&
+          !isClimbing &&
+          !isAirborne &&
+          activeSeatId === null &&
+          !jacobOpenRef.current &&
+          activeTownNpcIdRef.current === null
+        ) {
+          nextWaterSpot = findWaterFishingSpot(
+            charPos.x,
+            playerY,
+            charPos.z,
+            rig.root.rotation.y,
+          );
+        }
+        activeWaterSpot = nextWaterSpot;
+        const canFishNow = nextWaterSpot !== null;
+        if (canFishNow !== lastCanFish) {
+          lastCanFish = canFishNow;
+          onCanFishChangeRef.current?.(canFishNow);
+        }
+
         // Hilltop picnic blanket (4 cushions) + Restaurant 2 tables (8 chairs) proximity & projection
         let nextZoneKey = '';
         if (!isClimbing && playerY >= 15.8) {
@@ -1682,6 +2502,28 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         woodChipMat.dispose();
         stoneChipGeo.dispose();
         stoneChipMat.dispose();
+        splashGeo.dispose();
+        splashMat.dispose();
+        dustMat.dispose();
+        ringGeo.dispose();
+        for (const r of ringPool) {
+          (r.mesh.material as THREE.Material).dispose();
+        }
+        fishingLineGeo.dispose();
+        fishingLineMat.dispose();
+        for (const obj of [bobberMesh, fishShadow.group]) {
+          obj.traverse((node) => {
+            if ((node as THREE.Mesh).isMesh) {
+              const m = node as THREE.Mesh;
+              m.geometry?.dispose();
+              if (Array.isArray(m.material)) {
+                m.material.forEach((mt) => mt.dispose());
+              } else {
+                m.material?.dispose();
+              }
+            }
+          });
+        }
         for (const d of dropPool) {
           d.group.traverse((obj) => {
             if ((obj as THREE.Mesh).isMesh) {

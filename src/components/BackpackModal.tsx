@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Axe,
   Backpack,
+  Bug,
+  Fish,
   Hammer,
-  Lock,
   Package,
   Pickaxe,
-  Axe,
   X,
 } from 'lucide-react';
 import {
@@ -39,6 +40,7 @@ const GATHER_IDS = new Set(['mat_wood', 'mat_stone']);
 const FARM_MAT_IDS = new Set([
   'ing_flour',
   'ing_apple',
+  'ing_berry',
   'ing_honey',
   'seed_strawberry',
   'seed_wheat',
@@ -189,15 +191,53 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                 ))}
               </div>
 
-              {bagItems.length === 0 ? (
+              {bagFilter === 'fish' ? (
+                townState.fishBasket.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#DFD2BD] bg-[#FAF4E8] py-10 text-center">
+                    <Fish className="mb-1.5 h-7 w-7 text-[#7FB3C8]" />
+                    <p className="text-xs font-bold text-[#7A6350]">
+                      Giỏ cá đang trống
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {[...townState.fishBasket].reverse().map((fish) => (
+                      <div
+                        key={fish.uid}
+                        className="flex items-center gap-2 rounded-2xl border border-[#CBE4EE] bg-[#F2FAFD] p-2 shadow-xs"
+                      >
+                        <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#FFFDF7]">
+                          <Item3DIcon itemId={fish.fishId} className="h-10 w-10" />
+                          <span
+                            className={`absolute -bottom-1 -right-1 rounded px-1 py-0.5 text-[8.5px] font-extrabold text-white ${
+                              fish.rarity === 'rare' ? 'bg-[#D97706]' : 'bg-[#2B82A6]'
+                            }`}
+                          >
+                            {fish.rarity === 'rare' ? 'Hiếm' : 'Thường'}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1 text-left">
+                          <p className="truncate text-[11px] font-extrabold text-[#2D2620]">
+                            {fish.name}
+                          </p>
+                          <p className="text-[10px] font-bold tabular-nums text-[#5A4E43]">
+                            {fish.weightKg.toFixed(2)} kg
+                          </p>
+                          <p className="text-[10px] font-extrabold tabular-nums text-[#92400E]">
+                            {fish.xuValue} Xu
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              ) : bagItems.length === 0 ? (
                 <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#DFD2BD] bg-[#FAF4E8] py-10 text-center">
                   <Package className="mb-1.5 h-7 w-7 text-[#C0AF98]" />
                   <p className="text-xs font-bold text-[#7A6350]">
-                    {bagFilter === 'fish'
-                      ? 'Giỏ cá đang trống'
-                      : bagFilter === 'bug'
-                        ? 'Chưa bắt được côn trùng'
-                        : 'Chưa có vật phẩm'}
+                    {bagFilter === 'bug'
+                      ? 'Chưa bắt được côn trùng'
+                      : 'Chưa có vật phẩm'}
                   </p>
                 </div>
               ) : (
@@ -309,10 +349,30 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                   <Pickaxe className="h-3 w-3" />
                   <span>Cuốc</span>
                 </button>
-                <span className="flex items-center gap-1 rounded-lg bg-[#F3ECE0] px-2 py-1 text-[10.5px] font-semibold text-[#9E8F7C]">
-                  <Lock className="h-2.5 w-2.5" />
-                  Cần câu • Vợt
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setEquipFilter('fishing_rod')}
+                  className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                    equipFilter === 'fishing_rod'
+                      ? 'bg-[#2B82A6] text-white'
+                      : 'bg-[#F3E9D8] text-[#5A4E43]'
+                  }`}
+                >
+                  <Fish className="h-3 w-3" />
+                  <span>Cần câu</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEquipFilter('bug_net')}
+                  className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                    equipFilter === 'bug_net'
+                      ? 'bg-[#2B7A57] text-white'
+                      : 'bg-[#F3E9D8] text-[#5A4E43]'
+                  }`}
+                >
+                  <Bug className="h-3 w-3" />
+                  <span>Vợt</span>
+                </button>
               </div>
 
               {/* Visual Tool Grid (Max stack 99, static 3D previews, minimal text) */}

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createToonMaterial } from '../engine/materials';
 
+export type TreeFruitKind = 'none' | 'apple' | 'berry';
+
 export interface CircleCollider {
   x: number;
   z: number;
@@ -22,6 +24,23 @@ export interface HarvestNodeInfo {
 
 export interface HarvestNodeHandle extends HarvestNodeInfo {
   applyShake: (wobbleX: number, wobbleZ: number) => void;
+}
+
+export interface FruitTreeInfo {
+  id: string;
+  fruitKind: 'apple' | 'berry';
+  x: number;
+  y: number;
+  z: number;
+  radius: number;
+  plateau: 'lower' | 'upper';
+  hasFruit: boolean;
+}
+
+export interface FruitTreeHandle extends FruitTreeInfo {
+  regrowAt: number;
+  harvest: (nowMs: number) => boolean;
+  updateRegrow: (nowMs: number) => void;
 }
 
 export function prepForMerge(geo: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -139,7 +158,6 @@ export function buildWoodenFenceChain(
       dummy.updateMatrix();
       railInst.setMatrixAt(i * 2 + 1, dummy.matrix);
 
-      // Extra mid-span collider coverage so player never squeezes through wider rails
       colliders.push({ x: mx, z: mz, radius: 0.42, jumpTopY: my + 0.72 });
       if (horizLen > 1.7) {
         const y28 = THREE.MathUtils.lerp(py, ny, 0.28);
@@ -173,12 +191,8 @@ export function buildWoodenFenceChain(
   }
 }
 
-/**
- * Shared detailed trees, mushrooms, mossy boulders, bushes, 6-petal flowers & grass tufts
- * matching the cohesive Animal Crossing / Lil Gator Island style.
- */
 export interface IslandFloraOptions {
-  trees: [number, number, number, boolean][]; // [x, z, scale, isAutumnGold]
+  trees: [number, number, number, boolean, TreeFruitKind?][]; // [x, z, scale, isGold, fruitKind]
   heroBoulders: [number, number, number, number][]; // [x, z, scale, rotY]
   medRocks: [number, number, number][]; // [x, z, scale]
   bushes: [number, number, number][]; // [x, z, scale]
@@ -187,9 +201,12 @@ export interface IslandFloraOptions {
   seededRandFn: () => number;
   skipMushroom?: (x: number, z: number) => boolean;
   harvestNodes?: HarvestNodeHandle[];
+  fruitTrees?: FruitTreeHandle[];
   plateau?: 'lower' | 'upper';
   idPrefix?: string;
 }
+
+const FRUIT_REGROW_MS = 25000;
 
 export function populateCohesiveIslandFlora(
   group: THREE.Group,
@@ -389,7 +406,7 @@ export function populateCohesiveIslandFlora(
     group.add(medRockInst, medMossInst);
   }
 
-  // 3. Detailed Instanced Trees (Sculpted Root Trunk + Forked Branches + 3-Tier Canopy + Fruit)
+  // 3. Detailed Instanced Trees (Sculpted Root Trunk + Forked Branches + 3-Tier Canopy + Pickable Apples & Berries)
   if (opts.trees.length > 0) {
     const trunkPts = [
       new THREE.Vector2(0.56, 0.0),
@@ -468,24 +485,74 @@ export function populateCohesiveIslandFlora(
       treeCount,
     );
 
-    const fruitOrb = new THREE.SphereGeometry(0.16, 10, 8);
-    const fruitLeaf = new THREE.ConeGeometry(0.065, 0.14, 5);
-    fruitLeaf.rotateZ(-0.55);
-    fruitLeaf.translate(0.06, 0.16, 0);
-    const fruitInst = new THREE.InstancedMesh(
-      fruitOrb,
-      createToonMaterial('#F48332'),
-      treeCount * 3,
-    );
-    const fruitLeafInst = new THREE.InstancedMesh(
-      fruitLeaf,
-      createToonMaterial('#4B9E4D'),
-      treeCount * 3,
-    );
+    // Count exact apple vs berry fruit slots (3 clusters per fruit-bearing green tree)
+    let appleTreeSlots = 0;
+    let berryTreeSlots = 0;
+    const treeFruitKinds: TreeFruitKind[] = opts.trees.map((spec) => {
+      const isGold = spec[3];
+      if (isGold) return 'none';
+      return spec[4] ?? 'none';
+    });
+    const treeSlotIndex: number[] = [];
+    for (let i = 0; i < treeCount; i++) {
+      const fk = treeFruitKinds[i];
+      if (fk === 'apple') {
+        treeSlotIndex.push(appleTreeSlots);
+        appleTreeSlots += 3;
+      } else if (fk === 'berry') {
+        treeSlotIndex.push(berryTreeSlots);
+        berryTreeSlots += 3;
+      } else {
+        treeSlotIndex.push(-1);
+      }
+    }
+
+    // Apple geometry (bright glossy red apple orb + leaf clearly visible outside canopy)
+    const appleOrbGeo = new THREE.SphereGeometry(0.185, 10, 8);
+    appleOrbGeo.scale(1.04, 0.94, 1.04);
+    const appleLeafGeo = new THREE.ConeGeometry(0.068, 0.15, 5);
+    appleLeafGeo.rotateZ(-0.55);
+    appleLeafGeo.translate(0.06, 0.175, 0);
+
+    const appleInst =
+      appleTreeSlots > 0
+        ? new THREE.InstancedMesh(appleOrbGeo, createToonMaterial('#F04438'), appleTreeSlots)
+        : null;
+    const appleLeafInst =
+      appleTreeSlots > 0
+        ? new THREE.InstancedMesh(appleLeafGeo, createToonMaterial('#4B9E4D'), appleTreeSlots)
+        : null;
+
+    // Berry cluster geometry (3 plump indigo berries nestled together + leaf)
+    const berryParts: THREE.BufferGeometry[] = [];
+    for (const [bx, by, bz] of [
+      [-0.075, -0.025, 0.05],
+      [0.075, -0.03, 0.04],
+      [0.0, 0.065, -0.045],
+    ]) {
+      const bOrb = new THREE.SphereGeometry(0.112, 8, 6);
+      bOrb.translate(bx, by, bz);
+      berryParts.push(bOrb);
+    }
+    const berryClusterGeo = mergeClean(berryParts);
+    const berryLeafGeo = new THREE.ConeGeometry(0.065, 0.14, 5);
+    berryLeafGeo.rotateZ(-0.48);
+    berryLeafGeo.translate(0.055, 0.16, 0);
+
+    const berryInst =
+      berryTreeSlots > 0
+        ? new THREE.InstancedMesh(berryClusterGeo, createToonMaterial('#5A5CE8'), berryTreeSlots)
+        : null;
+    const berryLeafInst =
+      berryTreeSlots > 0
+        ? new THREE.InstancedMesh(berryLeafGeo, createToonMaterial('#4B9E4D'), berryTreeSlots)
+        : null;
 
     opts.trees.forEach(([tx, tz, ts, isGold], idx) => {
       const gy = getHeight(tx, tz);
       const rot = idx * 1.15;
+      const fruitKind = treeFruitKinds[idx];
+      const baseSlot = treeSlotIndex[idx];
 
       dummy.position.set(tx, gy - 0.04, tz);
       dummy.rotation.set(0, rot, 0);
@@ -500,23 +567,74 @@ export function populateCohesiveIslandFlora(
       canopyMidInst.setColorAt(idx, isGold ? goldMid : greenMid);
       canopyTopInst.setColorAt(idx, isGold ? goldLight : greenLight);
 
-      for (let f = 0; f < 3; f++) {
-        const fa = rot + f * 2.1 + 0.4;
-        dummy.position.set(
-          tx + Math.cos(fa) * 0.96 * ts,
-          gy + (2.05 + (f % 2) * 0.42) * ts,
-          tz + Math.sin(fa) * 0.96 * ts,
-        );
-        dummy.rotation.set(0, fa, 0);
-        dummy.scale.setScalar(ts);
-        dummy.updateMatrix();
-        fruitInst.setMatrixAt(idx * 3 + f, dummy.matrix);
-        fruitLeafInst.setMatrixAt(idx * 3 + f, dummy.matrix);
+      let fruitHandle: FruitTreeHandle | null = null;
+
+      const syncFruitInstances = (wx: number, wz: number) => {
+        if (fruitKind === 'none' || baseSlot < 0) return;
+        const targetInst = fruitKind === 'apple' ? appleInst : berryInst;
+        const targetLeaf = fruitKind === 'apple' ? appleLeafInst : berryLeafInst;
+        if (!targetInst || !targetLeaf) return;
+        const visibleScale = fruitHandle && !fruitHandle.hasFruit ? 0 : ts;
+
+        shakeDummy.rotation.set(wx, rot, wz);
+        for (let f = 0; f < 3; f++) {
+          // Place fruit outside the 1.44m canopy outer radius so every apple & berry pops clearly!
+          const fa = rot + f * ((Math.PI * 2) / 3) + 0.35;
+          const outR = f === 1 ? 1.44 : 1.38;
+          const fy = f === 1 ? 2.12 : 1.72 + (f % 2) * 0.14;
+          fruitLocalVec
+            .set(Math.cos(fa) * outR, fy, Math.sin(fa) * outR)
+            .multiplyScalar(ts)
+            .applyEuler(shakeDummy.rotation);
+          fruitShakeDummy.position.set(
+            tx + fruitLocalVec.x,
+            gy - 0.04 + fruitLocalVec.y,
+            tz + fruitLocalVec.z,
+          );
+          fruitShakeDummy.rotation.set(wx, fa, wz);
+          fruitShakeDummy.scale.setScalar(visibleScale);
+          fruitShakeDummy.updateMatrix();
+          targetInst.setMatrixAt(baseSlot + f, fruitShakeDummy.matrix);
+          targetLeaf.setMatrixAt(baseSlot + f, fruitShakeDummy.matrix);
+        }
+        targetInst.instanceMatrix.needsUpdate = true;
+        targetLeaf.instanceMatrix.needsUpdate = true;
+      };
+
+      const nodeId = `${idPrefix}_tr_${idx}`;
+      if (fruitKind === 'apple' || fruitKind === 'berry') {
+        fruitHandle = {
+          id: nodeId,
+          fruitKind,
+          x: tx,
+          y: gy,
+          z: tz,
+          radius: 0.56 * ts,
+          plateau,
+          hasFruit: true,
+          regrowAt: 0,
+          harvest: (nowMs: number) => {
+            if (!fruitHandle || !fruitHandle.hasFruit) return false;
+            fruitHandle.hasFruit = false;
+            fruitHandle.regrowAt = nowMs + FRUIT_REGROW_MS;
+            syncFruitInstances(0, 0);
+            return true;
+          },
+          updateRegrow: (nowMs: number) => {
+            if (!fruitHandle || fruitHandle.hasFruit) return;
+            if (nowMs >= fruitHandle.regrowAt) {
+              fruitHandle.hasFruit = true;
+              syncFruitInstances(0, 0);
+            }
+          },
+        };
+        opts.fruitTrees?.push(fruitHandle);
+        syncFruitInstances(0, 0);
       }
 
       colliders.push({ x: tx, z: tz, radius: 0.56 * ts });
       opts.harvestNodes?.push({
-        id: `${idPrefix}_tr_${idx}`,
+        id: nodeId,
         kind: 'tree',
         x: tx,
         y: gy,
@@ -533,42 +651,25 @@ export function populateCohesiveIslandFlora(
           canopyMidInst.setMatrixAt(idx, shakeDummy.matrix);
           canopyTopInst.setMatrixAt(idx, shakeDummy.matrix);
 
-          for (let f = 0; f < 3; f++) {
-            const fa = rot + f * 2.1 + 0.4;
-            fruitLocalVec
-              .set(Math.cos(fa) * 0.96, 2.09 + (f % 2) * 0.42, Math.sin(fa) * 0.96)
-              .multiplyScalar(ts)
-              .applyEuler(shakeDummy.rotation);
-            fruitShakeDummy.position.set(
-              tx + fruitLocalVec.x,
-              gy - 0.04 + fruitLocalVec.y,
-              tz + fruitLocalVec.z,
-            );
-            fruitShakeDummy.rotation.set(wx, fa, wz);
-            fruitShakeDummy.scale.setScalar(ts);
-            fruitShakeDummy.updateMatrix();
-            fruitInst.setMatrixAt(idx * 3 + f, fruitShakeDummy.matrix);
-            fruitLeafInst.setMatrixAt(idx * 3 + f, fruitShakeDummy.matrix);
-          }
-
           trunkInst.instanceMatrix.needsUpdate = true;
           canopyBaseInst.instanceMatrix.needsUpdate = true;
           canopyMidInst.instanceMatrix.needsUpdate = true;
           canopyTopInst.instanceMatrix.needsUpdate = true;
-          fruitInst.instanceMatrix.needsUpdate = true;
-          fruitLeafInst.instanceMatrix.needsUpdate = true;
+
+          syncFruitInstances(wx, wz);
         },
       });
     });
 
-    [
+    const treeMeshes: THREE.InstancedMesh[] = [
       trunkInst,
       canopyBaseInst,
       canopyMidInst,
       canopyTopInst,
-      fruitInst,
-      fruitLeafInst,
-    ].forEach((inst) => {
+    ];
+    if (appleInst && appleLeafInst) treeMeshes.push(appleInst, appleLeafInst);
+    if (berryInst && berryLeafInst) treeMeshes.push(berryInst, berryLeafInst);
+    treeMeshes.forEach((inst) => {
       inst.instanceMatrix.needsUpdate = true;
       if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
       inst.computeBoundingSphere();
@@ -672,41 +773,70 @@ export function populateCohesiveIslandFlora(
     }
   }
 
-  // 5. Lush Blossoming Bushes (4-Lobe Base + Highlight Crown + Blossoms)
+  // 5. Neat Animal-Crossing Flowering Shrubs (Cohesive Dome + Surface-Flush 5-Petal Flowers)
   if (opts.bushes.length > 0) {
     const bushBaseParts: THREE.BufferGeometry[] = [];
-    const bushLobes: [number, number, number, number][] = [
-      [0, 0.34, 0, 0.5],
-      [-0.36, 0.25, 0.16, 0.36],
-      [0.36, 0.26, -0.14, 0.36],
-      [0.08, 0.24, 0.34, 0.34],
-    ];
-    for (const [lx, ly, lz, lr] of bushLobes) {
-      const s = new THREE.SphereGeometry(lr, 10, 8);
-      s.scale(1.12, 0.86, 1.05);
-      s.translate(lx, ly, lz);
-      bushBaseParts.push(s);
+    const mainDome = new THREE.SphereGeometry(0.42, 12, 9);
+    mainDome.scale(1.12, 0.78, 1.08);
+    mainDome.translate(0, 0.28, 0);
+    bushBaseParts.push(mainDome);
+
+    for (let c = 0; c < 3; c++) {
+      const ca = (c / 3) * Math.PI * 2 + 0.3;
+      const cushion = new THREE.SphereGeometry(0.27, 10, 7);
+      cushion.scale(1.06, 0.8, 1.06);
+      cushion.translate(Math.cos(ca) * 0.24, 0.2, Math.sin(ca) * 0.24);
+      bushBaseParts.push(cushion);
     }
     const bushBaseGeo = mergeClean(bushBaseParts);
 
-    const topA = new THREE.SphereGeometry(0.32, 9, 7);
-    topA.translate(-0.1, 0.56, 0.08);
-    const topB = new THREE.SphereGeometry(0.24, 8, 6);
-    topB.translate(0.26, 0.45, 0.22);
-    const bushTopGeo = mergeClean([topA, topB]);
+    const topCrown = new THREE.SphereGeometry(0.25, 10, 8);
+    topCrown.scale(1.1, 0.74, 1.05);
+    topCrown.translate(0.03, 0.49, 0.03);
+    const bushTopGeo = topCrown;
 
-    const bushBlossomParts: THREE.BufferGeometry[] = [];
-    for (const [bx, by, bz] of [
-      [-0.34, 0.48, 0.34],
-      [0.36, 0.44, 0.24],
-      [0.05, 0.68, -0.2],
-    ]) {
-      const fl = new THREE.SphereGeometry(0.072, 7, 5);
-      fl.scale(1.2, 0.7, 1.2);
-      fl.translate(bx, by, bz);
-      bushBlossomParts.push(fl);
+    // 4 surface-aligned 5-petal blossoms oriented cleanly outward along dome normals
+    const upVec = new THREE.Vector3(0, 1, 0);
+    const dirVec = new THREE.Vector3();
+    const orientQuat = new THREE.Quaternion();
+    const bushPetalParts: THREE.BufferGeometry[] = [];
+    const bushCenterParts: THREE.BufferGeometry[] = [];
+
+    const flowerDirs: [number, number, number, number][] = [
+      [-0.62, 0.62, 0.48, 0.44],
+      [0.64, 0.58, 0.46, 0.43],
+      [0.06, 0.56, -0.78, 0.44],
+      [0.14, 0.94, 0.26, 0.42],
+    ];
+
+    for (const [dx, dy, dz, surfR] of flowerDirs) {
+      dirVec.set(dx, dy, dz).normalize();
+      orientQuat.setFromUnitVectors(upVec, dirVec);
+      const px = dirVec.x * surfR;
+      const py = 0.26 + dirVec.y * (surfR * 0.78);
+      const pz = dirVec.z * surfR;
+
+      for (let p = 0; p < 5; p++) {
+        const pa = (p / 5) * Math.PI * 2;
+        const petal = new THREE.SphereGeometry(0.04, 6, 4);
+        petal.scale(0.84, 0.34, 1.32);
+        petal.translate(0, 0, 0.048);
+        petal.rotateY(pa);
+        petal.applyQuaternion(orientQuat);
+        petal.translate(px, py, pz);
+        bushPetalParts.push(petal);
+      }
+
+      const center = new THREE.SphereGeometry(0.032, 7, 5);
+      center.scale(1, 0.72, 1);
+      center.translate(0, 0.012, 0);
+      center.applyQuaternion(orientQuat);
+      center.translate(px, py, pz);
+      bushCenterParts.push(center);
     }
-    const bushBlossomGeo = mergeClean(bushBlossomParts);
+
+    const bushPetalsGeo = mergeClean(bushPetalParts);
+    const bushCentersGeo = mergeClean(bushCenterParts);
 
     const bushMainInst = new THREE.InstancedMesh(
       bushBaseGeo,
@@ -718,15 +848,22 @@ export function populateCohesiveIslandFlora(
       createToonMaterial('#FFFFFF'),
       opts.bushes.length,
     );
-    const bushFlowerInst = new THREE.InstancedMesh(
-      bushBlossomGeo,
+    const bushPetalInst = new THREE.InstancedMesh(
+      bushPetalsGeo,
       createToonMaterial('#FFFFFF'),
       opts.bushes.length,
     );
+    const bushCenterInst = new THREE.InstancedMesh(
+      bushCentersGeo,
+      createToonMaterial('#F5B82E'),
+      opts.bushes.length,
+    );
+
     const bushBlossomColors = [
-      new THREE.Color('#FFF6D0'),
-      new THREE.Color('#FFB2C4'),
-      new THREE.Color('#FCD34D'),
+      new THREE.Color('#FFFDF5'), // Crisp ivory daisy
+      new THREE.Color('#FF9EBA'), // Cherry pink
+      new THREE.Color('#9AD8FF'), // Sky hydrangea
+      new THREE.Color('#FFD28A'), // Apricot peach
     ];
 
     opts.bushes.forEach(([bx, bz, bs], idx) => {
@@ -737,11 +874,12 @@ export function populateCohesiveIslandFlora(
       dummy.updateMatrix();
       bushMainInst.setMatrixAt(idx, dummy.matrix);
       bushTopInst.setMatrixAt(idx, dummy.matrix);
-      bushFlowerInst.setMatrixAt(idx, dummy.matrix);
+      bushPetalInst.setMatrixAt(idx, dummy.matrix);
+      bushCenterInst.setMatrixAt(idx, dummy.matrix);
 
       bushMainInst.setColorAt(idx, idx % 2 === 0 ? greenDark : greenMid);
       bushTopInst.setColorAt(idx, greenLight);
-      bushFlowerInst.setColorAt(
+      bushPetalInst.setColorAt(
         idx,
         bushBlossomColors[idx % bushBlossomColors.length],
       );
@@ -749,11 +887,12 @@ export function populateCohesiveIslandFlora(
       colliders.push({
         x: bx,
         z: bz,
-        radius: 0.56 * bs,
-        jumpTopY: gy + 0.64 * bs,
+        radius: 0.44 * bs,
+        jumpTopY: gy + 0.56 * bs,
       });
     });
-    [bushMainInst, bushTopInst, bushFlowerInst].forEach((inst) => {
+
+    [bushMainInst, bushTopInst, bushPetalInst, bushCenterInst].forEach((inst) => {
       inst.instanceMatrix.needsUpdate = true;
       if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
       inst.computeBoundingSphere();

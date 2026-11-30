@@ -1,13 +1,30 @@
 import * as THREE from 'three';
 import { createToonMaterial } from '../engine/materials';
+import {
+  configureRendererToneMapping,
+  ensureRendererMaterialMode,
+  isConstrainedLegacyDevice,
+} from '../engine/rendererSetup';
 import { ToolId } from '../types/townSystem';
+import {
+  buildBugNetMesh,
+  buildDetailedFishingRodMesh,
+  buildFish3DMesh,
+} from '../features/fishing/fishingAssets';
 
 /**
  * Builds a clean, bold low-poly 3D Tool Group anchored at the hand grip (0,0,0),
  * handle extending along +Y and blade/pick head facing +Z (forward).
- * Kept super clean & iconic (1 smooth handle + 1 single-piece head) with zero small clutter.
  */
 export function buildTool3DMesh(toolId: ToolId): THREE.Group {
+  if (toolId === 'tool_rod_wood') {
+    const rodRig = buildDetailedFishingRodMesh('wood');
+    return rodRig.group;
+  }
+  if (toolId === 'tool_net_wood') {
+    return buildBugNetMesh('wood');
+  }
+
   const g = new THREE.Group();
   const isStone = toolId === 'tool_axe_stone' || toolId === 'tool_pick_stone';
   const isAxe = toolId === 'tool_axe_wood' || toolId === 'tool_axe_stone';
@@ -91,6 +108,24 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
     tool.position.set(0, -0.22, -0.02);
     tool.rotation.set(0.28, -0.55, -0.25);
     return tool;
+  }
+
+  if (itemId === 'tool_rod_wood') {
+    const rod = buildDetailedFishingRodMesh('wood').group;
+    rod.rotation.set(0.22, -0.45, -0.42);
+    return rod;
+  }
+
+  if (itemId === 'tool_net_wood') {
+    const net = buildBugNetMesh('wood');
+    net.rotation.set(0.24, -0.5, -0.34);
+    return net;
+  }
+
+  if (itemId.startsWith('fish_')) {
+    const fish = buildFish3DMesh(itemId);
+    fish.rotation.set(0.18, -Math.PI * 0.35, 0.12);
+    return fish;
   }
 
   const g = new THREE.Group();
@@ -254,6 +289,34 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
       break;
     }
 
+    case 'ing_berry': {
+      const berryMatA = createToonMaterial('#5B5CE2');
+      const berryMatB = createToonMaterial('#4338CA');
+      const leafMat = createToonMaterial('#58B458');
+      const bOffsets: [number, number, number, number][] = [
+        [-0.075, 0.13, 0.04, 0.105],
+        [0.08, 0.12, 0.03, 0.10],
+        [0.0, 0.21, -0.05, 0.11],
+      ];
+      bOffsets.forEach(([bx, by, bz, br], idx) => {
+        const orb = new THREE.Mesh(
+          new THREE.SphereGeometry(br, 10, 8),
+          idx === 1 ? berryMatB : berryMatA,
+        );
+        orb.position.set(bx, by, bz);
+        g.add(orb);
+      });
+      const leaf = new THREE.Mesh(
+        new THREE.SphereGeometry(0.068, 8, 6),
+        leafMat,
+      );
+      leaf.scale.set(1.35, 0.35, 0.72);
+      leaf.position.set(0.04, 0.31, 0.02);
+      leaf.rotation.z = 0.32;
+      g.add(leaf);
+      break;
+    }
+
     case 'ing_honey': {
       const jar = new THREE.Mesh(
         new THREE.CylinderGeometry(0.13, 0.15, 0.25, 12),
@@ -339,7 +402,7 @@ function scheduleRendererCleanup() {
       offscreenRenderer = null;
     }
     disposeTimer = null;
-  }, 450);
+  }, 120);
 }
 
 export function getItemThumbnailUrl(itemId: string): string | null {
@@ -350,21 +413,29 @@ export function getItemThumbnailUrl(itemId: string): string | null {
 
   try {
     if (!offscreenRenderer) {
+      const constrained = isConstrainedLegacyDevice();
       offscreenRenderer = new THREE.WebGLRenderer({
         alpha: true,
-        antialias: true,
-        powerPreference: 'low-power',
+        antialias: !constrained,
+        powerPreference: 'default',
+        failIfMajorPerformanceCaveat: false,
       });
       offscreenRenderer.setSize(128, 128);
       offscreenRenderer.setPixelRatio(1);
-      offscreenRenderer.outputColorSpace = THREE.SRGBColorSpace;
+      const isWebGL2 =
+        typeof WebGL2RenderingContext !== 'undefined' &&
+        offscreenRenderer.getContext() instanceof WebGL2RenderingContext;
+      configureRendererToneMapping(offscreenRenderer, isWebGL2, false, 'WebGL');
     }
 
+    ensureRendererMaterialMode(offscreenRenderer);
+
     const scene = new THREE.Scene();
-    const hemi = new THREE.HemisphereLight('#FFFDF7', '#B8D4E8', 1.35);
-    const dir = new THREE.DirectionalLight('#FFF6E3', 1.25);
+    const amb = new THREE.AmbientLight('#FFFDF7', 0.55);
+    const hemi = new THREE.HemisphereLight('#FFFDF7', '#B8D4E8', 0.95);
+    const dir = new THREE.DirectionalLight('#FFF6E3', 1.15);
     dir.position.set(2.5, 4.0, 3.2);
-    scene.add(hemi, dir);
+    scene.add(amb, hemi, dir);
 
     const meshGroup = buildItem3DMesh(itemId);
     scene.add(meshGroup);

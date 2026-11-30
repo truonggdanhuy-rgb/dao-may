@@ -207,3 +207,193 @@ export function playCraftSound() {
   chime.start(now + 0.27);
   chime.stop(now + 0.46);
 }
+
+/** Soft line cast whoosh when throwing the fishing bobber */
+export function playCastWhooshSound() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  const noise = ctx.createBufferSource();
+  noise.buffer = createNoiseBuffer(ctx, 0.18);
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(520, now);
+  filter.frequency.exponentialRampToValueAtTime(1650, now + 0.15);
+  filter.Q.value = 1.4;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.linearRampToValueAtTime(0.11, now + 0.04);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+  noise.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  noise.start(now);
+  noise.stop(now + 0.18);
+}
+
+/** Plump water plop when the bobber lands on the river */
+export function playBobberSplashSound() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(340, now);
+  osc.frequency.exponentialRampToValueAtTime(760, now + 0.09);
+  gain.gain.setValueAtTime(0.14, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.12);
+
+  const splash = ctx.createBufferSource();
+  splash.buffer = createNoiseBuffer(ctx, 0.14);
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'bandpass';
+  lp.frequency.setValueAtTime(1400, now);
+  lp.Q.value = 1.1;
+  const sGain = ctx.createGain();
+  sGain.gain.setValueAtTime(0.09, now);
+  sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+  splash.connect(lp);
+  lp.connect(sGain);
+  sGain.connect(ctx.destination);
+  splash.start(now);
+  splash.stop(now + 0.14);
+}
+
+/** Gentle water bloop on each fish nibble */
+export function playFishNibbleSound() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(420, now);
+  osc.frequency.exponentialRampToValueAtTime(640, now + 0.065);
+  gain.gain.setValueAtTime(0.09, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.09);
+}
+
+/** Alert bite splash chime when a fish pulls the bobber under */
+export function playFishBiteSound() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(520, now);
+  osc.frequency.exponentialRampToValueAtTime(980, now + 0.12);
+  gain.gain.setValueAtTime(0.15, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + 0.19);
+
+  const splash = ctx.createBufferSource();
+  splash.buffer = createNoiseBuffer(ctx, 0.16);
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1700, now);
+  const sGain = ctx.createGain();
+  sGain.gain.setValueAtTime(0.12, now);
+  sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+  splash.connect(bp);
+  bp.connect(sGain);
+  sGain.connect(ctx.destination);
+  splash.start(now);
+  splash.stop(now + 0.16);
+}
+
+/** Rhythmic splash pulse while reeling in a struggling fish */
+export function playReelSplashSound() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  const noise = ctx.createBufferSource();
+  noise.buffer = createNoiseBuffer(ctx, 0.11);
+  const bp = ctx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.setValueAtTime(1500 + Math.random() * 500, now);
+  bp.Q.value = 1.2;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.075, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+  noise.connect(bp);
+  bp.connect(gain);
+  gain.connect(ctx.destination);
+  noise.start(now);
+  noise.stop(now + 0.11);
+}
+
+/** Happy Animal Crossing-style arpeggio when landing a fish */
+export function playCatchFanfareSound() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  const notes = [523.25, 659.25, 783.99, 1046.5];
+  notes.forEach((freq, idx) => {
+    const start = now + idx * 0.07;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(0.001, start);
+    gain.gain.linearRampToValueAtTime(0.12, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.22);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + 0.24);
+  });
+}
+
+/** Soft airy swish + light ground tap when slamming the bug net */
+export function playNetSwingSound() {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+
+  const noise = ctx.createBufferSource();
+  noise.buffer = createNoiseBuffer(ctx, 0.16);
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(1350, now);
+  filter.frequency.exponentialRampToValueAtTime(650, now + 0.14);
+  filter.Q.value = 1.3;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.13, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+  noise.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  noise.start(now);
+  noise.stop(now + 0.16);
+
+  const thump = ctx.createOscillator();
+  const tGain = ctx.createGain();
+  thump.type = 'sine';
+  thump.frequency.setValueAtTime(160, now + 0.11);
+  thump.frequency.exponentialRampToValueAtTime(75, now + 0.18);
+  tGain.gain.setValueAtTime(0.11, now + 0.11);
+  tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+  thump.connect(tGain);
+  tGain.connect(ctx.destination);
+  thump.start(now + 0.11);
+  thump.stop(now + 0.2);
+}
