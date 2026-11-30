@@ -102,6 +102,7 @@ interface CharacterViewportProps {
   valleySheepLabelRef?: React.RefObject<HTMLDivElement | null>;
   valleyHiveLabelRef?: React.RefObject<HTMLDivElement | null>;
   valleyArtisanLabelRef?: React.RefObject<HTMLDivElement | null>;
+  valleyWellCanLabelRef?: React.RefObject<HTMLDivElement | null>;
   seatButtonRefs: React.MutableRefObject<(HTMLButtonElement | null)[]>;
   selectedPicnicSeat?: number | null;
   picnicSeatSignal?: number;
@@ -121,6 +122,7 @@ interface CharacterViewportProps {
   onNearestTownNpcChange?: (spec: TownNpcSpec | null) => void;
   onInteractTownNpc?: (id: TownBuildingId) => void;
   equippedToolId?: ToolId | null;
+  holdingWateringCan?: boolean;
   harvestSignal?: number;
   onNearbyHarvestChange?: (target: HarvestNodeInfo | null) => void;
   onHarvestImpact?: (node: HarvestNodeInfo, yieldedItemId: string | null) => void;
@@ -150,6 +152,15 @@ interface CharacterViewportProps {
   } | null;
   farmPlots?: Record<string, FarmPlotState>;
   farmActionSignal?: FarmActionSignal | null;
+  farmTileFxSignal?: {
+    plotId: string;
+    kind: 'hoe' | 'water' | 'plant' | 'harvest' | 'fertilize';
+    seq: number;
+  } | null;
+  isFarmSweepActiveRef?: React.MutableRefObject<boolean>;
+  pickFarmPlotAtClientPosRef?: React.MutableRefObject<
+    ((clientX: number, clientY: number) => string | null) | null
+  >;
   cowMilkReady?: boolean;
   coopEggCount?: number;
   sheepWoolReady?: boolean;
@@ -157,11 +168,14 @@ interface CharacterViewportProps {
   artisanActive?: boolean;
   animalCare?: Record<AnimalGroupKey, AnimalCareEntry>;
   onNearbyFarmPlotChange?: (plot: FarmPlotState | null) => void;
+  onTapFarmPlot?: (plotId: string) => void;
   onFarmPlotAction?: (
     plotId: string,
     kind: 'hoe' | 'hoe_all' | 'water' | 'plant' | 'harvest' | 'fertilize',
     seedId?: string,
   ) => void;
+  onNearWellCanChange?: (near: boolean) => void;
+  onInteractWellCan?: () => void;
   onValleyProximityChange?: (state: {
     nearKitchen: boolean;
     nearFarmer: boolean;
@@ -218,6 +232,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   valleySheepLabelRef,
   valleyHiveLabelRef,
   valleyArtisanLabelRef,
+  valleyWellCanLabelRef,
   seatButtonRefs,
   selectedPicnicSeat = null,
   picnicSeatSignal = 0,
@@ -237,6 +252,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onNearestTownNpcChange,
   onInteractTownNpc,
   equippedToolId = null,
+  holdingWateringCan = false,
   harvestSignal = 0,
   onNearbyHarvestChange,
   onHarvestImpact,
@@ -261,6 +277,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   heldShowcaseCritter = null,
   farmPlots,
   farmActionSignal = null,
+  farmTileFxSignal = null,
+  isFarmSweepActiveRef,
+  pickFarmPlotAtClientPosRef,
   cowMilkReady = false,
   coopEggCount = 0,
   sheepWoolReady = false,
@@ -268,7 +287,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   artisanActive = false,
   animalCare,
   onNearbyFarmPlotChange,
+  onTapFarmPlot,
   onFarmPlotAction,
+  onNearWellCanChange,
+  onInteractWellCan,
   onValleyProximityChange,
   onInteractKitchen,
   onInteractFarmer,
@@ -363,8 +385,16 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   animalCareRef.current = animalCare;
   const onNearbyFarmPlotRef = useRef(onNearbyFarmPlotChange);
   onNearbyFarmPlotRef.current = onNearbyFarmPlotChange;
+  const onTapFarmPlotRef = useRef(onTapFarmPlot);
+  onTapFarmPlotRef.current = onTapFarmPlot;
   const onFarmPlotActionRef = useRef(onFarmPlotAction);
   onFarmPlotActionRef.current = onFarmPlotAction;
+  const holdingWateringCanRef = useRef(holdingWateringCan);
+  holdingWateringCanRef.current = holdingWateringCan;
+  const onNearWellCanChangeRef = useRef(onNearWellCanChange);
+  onNearWellCanChangeRef.current = onNearWellCanChange;
+  const onInteractWellCanRef = useRef(onInteractWellCan);
+  onInteractWellCanRef.current = onInteractWellCan;
   const onValleyProximityRef = useRef(onValleyProximityChange);
   onValleyProximityRef.current = onValleyProximityChange;
   const onInteractKitchenRef = useRef(onInteractKitchen);
@@ -395,6 +425,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   const pendingNetCatchRef = useRef<boolean>(false);
   const pendingBugDismissRef = useRef<boolean>(false);
   const pendingFarmActionRef = useRef<FarmActionSignal | null>(null);
+  const pendingFarmTileFxQueueRef = useRef<
+    Array<{
+      plotId: string;
+      kind: 'hoe' | 'water' | 'plant' | 'harvest' | 'fertilize';
+    }>
+  >([]);
 
   useEffect(() => {
     const rig = rigRef.current;
@@ -459,6 +495,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   }, [equippedToolId]);
 
   useEffect(() => {
+    rigRef.current?.setHoldingWorldWateringCan(Boolean(holdingWateringCan));
+  }, [holdingWateringCan]);
+
+  useEffect(() => {
     if (harvestSignal > 0) {
       pendingHarvestRef.current = true;
     }
@@ -515,6 +555,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       pendingFarmActionRef.current = farmActionSignal;
     }
   }, [farmActionSignal]);
+
+  useEffect(() => {
+    if (farmTileFxSignal) {
+      pendingFarmTileFxQueueRef.current.push({
+        plotId: farmTileFxSignal.plotId,
+        kind: farmTileFxSignal.kind,
+      });
+    }
+  }, [farmTileFxSignal]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -638,8 +687,36 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       const valleyArtisanRayTargets = valleyStage
         ? valleyStage.getArtisanRayTargets()
         : [];
+      const valleyWellCanAnchor: ValleyInteractAnchor | null = valleyStage
+        ? valleyStage.getWellCanAnchor()
+        : null;
+      const valleyWellCanRayTargets = valleyStage
+        ? valleyStage.getWellCanRayTargets()
+        : [];
+      const valleyFarmPlotRayTargets = valleyStage
+        ? valleyStage.getFarmPlotRayTargets()
+        : [];
+
+      if (pickFarmPlotAtClientPosRef) {
+        pickFarmPlotAtClientPosRef.current = valleyStage
+          ? (clientX: number, clientY: number): string | null => {
+              const rect = canvas.getBoundingClientRect();
+              if (rect.width <= 0 || rect.height <= 0) return null;
+              _pointerNdc.set(
+                ((clientX - rect.left) / rect.width) * 2 - 1,
+                -((clientY - rect.top) / rect.height) * 2 + 1,
+              );
+              _raycaster.setFromCamera(_pointerNdc, camera);
+              const hits = _raycaster.intersectObjects(valleyFarmPlotRayTargets, false);
+              if (hits.length === 0) return null;
+              const pid = hits[0].object.userData.farmPlotId as string | undefined;
+              return pid ?? null;
+            }
+          : null;
+      }
 
       onPicnicProximityRef.current?.(false, picnicSeats);
+      onNearWellCanChangeRef.current?.(false);
       onValleyProximityRef.current?.({
         nearKitchen: false,
         nearFarmer: false,
@@ -680,6 +757,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       rig = new CritterCharacterRig(speciesRef.current, outfitRef.current);
       rig.setAction(actionRef.current);
       rig.setEquippedTool(equippedToolIdRef.current ?? null);
+      rig.setHoldingWorldWateringCan(Boolean(holdingWateringCanRef.current));
       rig.root.position.set(spawn.x, spawn.y, spawn.z);
       rigRef.current = rig;
       scene.add(rig.root);
@@ -1035,6 +1113,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let lastNearbyFruitKey = '';
       let activeNearestFruit: FruitTreeInfo | null = null;
       let lastNearbyPlotKey = '';
+      let lastNearWellCan = false;
+      let lastWellCanHeld: boolean | null = null;
       let lastValleyProx = {
         nearKitchen: false,
         nearFarmer: false,
@@ -1233,6 +1313,28 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               onClosePetMenuRef.current?.();
               onInteractArtisanRef.current?.();
               return;
+            }
+          }
+          if (valleyWellCanAnchor) {
+            const wd = Math.hypot(
+              rig.root.position.x - valleyWellCanAnchor.groundX,
+              rig.root.position.z - valleyWellCanAnchor.groundZ,
+            );
+            if (wd <= 4.0 && _raycaster.intersectObjects(valleyWellCanRayTargets, false).length > 0) {
+              onClosePetMenuRef.current?.();
+              onInteractWellCanRef.current?.();
+              return;
+            }
+          }
+          if (valleyFarmPlotRayTargets.length > 0) {
+            const plotHits = _raycaster.intersectObjects(valleyFarmPlotRayTargets, false);
+            if (plotHits.length > 0) {
+              const pid = plotHits[0].object.userData.farmPlotId as string | undefined;
+              if (pid) {
+                onClosePetMenuRef.current?.();
+                onTapFarmPlotRef.current?.(pid);
+                return;
+              }
             }
           }
         } else {
@@ -1679,6 +1781,31 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         }
 
+        if (valleyStage && pendingFarmTileFxQueueRef.current.length > 0) {
+          const batch = pendingFarmTileFxQueueRef.current.splice(0);
+          for (let i = 0; i < batch.length; i++) {
+            const fx = batch[i];
+            const center = valleyStage.getPlotWorldCenter(fx.plotId);
+            if (!center) continue;
+            if (fx.kind === 'hoe') {
+              playHoeDigSound();
+              spawnWaterSplashes(center.x, center.y, center.z, 7, 0.95, 'dirt');
+            } else if (fx.kind === 'water') {
+              playWaterPourSound();
+              spawnWaterSplashes(center.x, center.y + 0.16, center.z, 8, 0.85, false);
+            } else if (fx.kind === 'plant') {
+              playPlantSeedSound();
+              spawnWaterSplashes(center.x, center.y + 0.08, center.z, 5, 0.65, true);
+            } else if (fx.kind === 'harvest') {
+              playPickupSound();
+              spawnWaterSplashes(center.x, center.y + 0.24, center.z, 7, 0.82, true);
+            } else if (fx.kind === 'fertilize') {
+              playPlantSeedSound();
+              spawnWaterSplashes(center.x, center.y + 0.14, center.z, 6, 0.78, true);
+            }
+          }
+        }
+
         if (pendingJumpRef.current) {
           pendingJumpRef.current = false;
           if (fishingPhase !== 'idle') {
@@ -2080,6 +2207,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         let valleyTargetPlotId: string | null = null;
         if (valleyStage) {
+          const heldCan = Boolean(holdingWateringCanRef.current);
+          if (heldCan !== lastWellCanHeld) {
+            lastWellCanHeld = heldCan;
+            valleyStage.setWellWateringCanVisible(!heldCan);
+            rig.setHoldingWorldWateringCan(heldCan);
+          }
           valleyTargetPlotId = valleyStage.getTargetPlotAtPlayer(
             rig.root.position.x,
             rig.root.position.z,
@@ -2563,6 +2696,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           (r.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.72;
         }
 
+        // Lock OrbitControls while dragging a seed bag or harvest sickle across 3D farm plots
+        controls.enabled = !(isFarmSweepActiveRef?.current);
+
         // Smooth camera tracking, auto-follow, climbing & caught-fish close-up framing!
         const charPos = rig.root.position;
         const preset = cameraPresetRef.current;
@@ -2810,6 +2946,16 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             valleyArtisanLabelRef,
             3.5,
           );
+          const nearWellCan = projectValleyAnchor(
+            valleyWellCanAnchor,
+            valleyWellCanLabelRef,
+            3.15,
+          );
+
+          if (nearWellCan !== lastNearWellCan) {
+            lastNearWellCan = nearWellCan;
+            onNearWellCanChangeRef.current?.(nearWellCan);
+          }
 
           if (
             nearKitchen !== lastValleyProx.nearKitchen ||
@@ -3022,10 +3168,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onNearbyFruitRef.current?.(candidateFruit ? { ...candidateFruit } : null);
         }
 
-        // Proximity detection for Open-Water Fishing Spot when holding Fishing Rod (Sky Island river & lake)
+        // Proximity detection for Open-Water Fishing Spot when holding Fishing Rod (Sky Island & Valley brook)
         let nextWaterSpot: WaterFishingSpot | null = null;
         if (
-          !isValleyMap &&
           activeToolId === 'tool_rod_wood' &&
           fishingPhase === 'idle' &&
           !isClimbing &&
@@ -3039,6 +3184,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             playerY,
             charPos.z,
             rig.root.rotation.y,
+            isValleyMap ? 'valley' : 'island',
           );
         }
         activeWaterSpot = nextWaterSpot;
@@ -3119,6 +3265,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
       return () => {
         disposed = true;
+        if (pickFarmPlotAtClientPosRef) {
+          pickFarmPlotAtClientPosRef.current = null;
+        }
         cancelAnimationFrame(frameId);
         clearTimeout(frameId);
         window.removeEventListener('resize', handleResize);

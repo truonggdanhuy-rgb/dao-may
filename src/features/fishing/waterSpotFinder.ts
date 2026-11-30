@@ -8,12 +8,18 @@ import {
   UPPER_WATER_Y,
   upperStreamCenterX,
 } from '../../worlds/upperTownPlateau';
+import {
+  VALLEY_BRIDGE_HALF_WIDTH,
+  VALLEY_BRIDGE_Z,
+  VALLEY_WATER_Y,
+  valleyBrookCenterX,
+} from '../../worlds/valleyStage';
 
 export interface WaterFishingSpot {
   waterX: number;
   waterY: number;
   waterZ: number;
-  plateau: 'lower' | 'upper';
+  plateau: 'lower' | 'upper' | 'valley';
 }
 
 const LOWER_WATER_Y = -0.34;
@@ -87,6 +93,13 @@ function isUpperOpenWater(wx: number, wz: number): boolean {
   return true;
 }
 
+function isValleyOpenWater(wx: number, wz: number): boolean {
+  if (wz < -8.6 || wz > 8.2) return false;
+  if (Math.abs(wz - VALLEY_BRIDGE_Z) <= VALLEY_BRIDGE_HALF_WIDTH + 1.05) return false;
+  const cx = valleyBrookCenterX(wz);
+  return Math.abs(wx - cx) <= 0.78;
+}
+
 /**
  * Finds a clear open-water fishing spot near the player (preferring forward gaze direction)
  * that has enough unobstructed water area to display a swimming fish shadow.
@@ -97,7 +110,29 @@ export function findWaterFishingSpot(
   py: number,
   pz: number,
   playerYaw: number,
+  mapKind: 'island' | 'valley' = 'island',
 ): WaterFishingSpot | null {
+  if (mapKind === 'valley') {
+    const roughDist = Math.abs(px - valleyBrookCenterX(THREE.MathUtils.clamp(pz, -9.2, 9.0)));
+    if (roughDist > 4.2 || pz < -9.5 || pz > 9.2) return null;
+    const angleOffsets = [0, 0.35, -0.35, 0.72, -0.72, 1.1, -1.1, 1.55, -1.55];
+    const distSteps = [2.05, 2.45, 1.75, 2.85];
+    for (let a = 0; a < angleOffsets.length; a++) {
+      const dir = playerYaw + angleOffsets[a];
+      const sinD = Math.sin(dir);
+      const cosD = Math.cos(dir);
+      for (let d = 0; d < distSteps.length; d++) {
+        const dist = distSteps[d];
+        const wx = px + sinD * dist;
+        const wz = pz + cosD * dist;
+        if (isValleyOpenWater(wx, wz)) {
+          return { waterX: wx, waterY: VALLEY_WATER_Y, waterZ: wz, plateau: 'valley' };
+        }
+      }
+    }
+    return null;
+  }
+
   const isLower = py < 5.5;
   const isUpper = py >= 10.2 && py < 15.8;
   if (!isLower && !isUpper) return null;
@@ -146,8 +181,9 @@ export function findWaterFishingSpot(
 export function isOpenWaterPoint(
   wx: number,
   wz: number,
-  plateau: 'lower' | 'upper',
+  plateau: 'lower' | 'upper' | 'valley',
 ): boolean {
+  if (plateau === 'valley') return isValleyOpenWater(wx, wz);
   return plateau === 'lower'
     ? isLowerOpenWater(wx, wz)
     : isUpperOpenWater(wx, wz);

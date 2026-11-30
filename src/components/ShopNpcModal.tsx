@@ -439,7 +439,7 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                     Rèn Công Cụ
                   </p>
                   <span className="rounded-md bg-[#E8F6EE] px-2 py-0.5 text-[9.5px] font-bold text-[#2B6E4A]">
-                    Rìu • Cuốc
+                    Rìu • Cuốc vườn
                   </span>
                 </div>
 

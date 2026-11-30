@@ -296,8 +296,7 @@ export type ToolCategory =
   | 'pickaxe'
   | 'fishing_rod'
   | 'bug_net'
-  | 'hoe'
-  | 'watering_can';
+  | 'hoe';
 
 export type ToolId =
   | 'tool_axe_wood'
@@ -307,7 +306,7 @@ export type ToolId =
   | 'tool_rod_wood'
   | 'tool_net_wood'
   | 'tool_hoe_wood'
-  | 'tool_watering_can';
+  | 'tool_hoe_stone';
 
 export const MAX_TOOL_STACK = 99;
 
@@ -394,26 +393,26 @@ export const TOOL_CATALOG: ToolDef[] = [
   },
   {
     id: 'tool_hoe_wood',
-    name: 'Cuốc Xới Đất',
-    shortName: 'Cuốc đất',
+    name: 'Cuốc Làm Vườn (Gỗ)',
+    shortName: 'Cuốc vườn gỗ',
     category: 'hoe',
     tier: 'wood',
-    maxDurability: 30,
-    recipe: [
-      { itemId: 'mat_wood', qty: 2 },
-      { itemId: 'mat_iron', qty: 1 },
-    ],
+    maxDurability: 48,
+    recipe: [{ itemId: 'mat_wood', qty: 3 }],
     color: '#B87B49',
   },
   {
-    id: 'tool_watering_can',
-    name: 'Bình Tưới Nước',
-    shortName: 'Bình tưới',
-    category: 'watering_can',
-    tier: 'wood',
-    maxDurability: 30,
-    recipe: [{ itemId: 'mat_iron', qty: 2 }],
-    color: '#5BC0BE',
+    id: 'tool_hoe_stone',
+    name: 'Cuốc Làm Vườn (Đá)',
+    shortName: 'Cuốc vườn đá',
+    category: 'hoe',
+    tier: 'stone',
+    maxDurability: 144,
+    recipe: [
+      { itemId: 'mat_stone', qty: 3 },
+      { itemId: 'mat_wood', qty: 2 },
+    ],
+    color: '#64748B',
   },
 ];
 
@@ -422,12 +421,7 @@ export function getToolDef(toolId: ToolId): ToolDef {
 }
 
 export function isRepairableTool(toolId: ToolId): boolean {
-  return (
-    toolId === 'tool_rod_wood' ||
-    toolId === 'tool_net_wood' ||
-    toolId === 'tool_hoe_wood' ||
-    toolId === 'tool_watering_can'
-  );
+  return toolId === 'tool_rod_wood' || toolId === 'tool_net_wood';
 }
 
 export interface ToolStackEntry {
@@ -740,8 +734,7 @@ export function getDefaultToolStacks(): Partial<Record<ToolId, ToolStackEntry>> 
     tool_pick_wood: { count: 1, currentDurability: 15 },
     tool_rod_wood: { count: 1, currentDurability: 20 },
     tool_net_wood: { count: 1, currentDurability: 20 },
-    tool_hoe_wood: { count: 1, currentDurability: 30 },
-    tool_watering_can: { count: 1, currentDurability: 30 },
+    tool_hoe_wood: { count: 1, currentDurability: 48 },
   };
 }
 
@@ -851,17 +844,22 @@ export function loadTownPlayerState(): TownPlayerState {
     const migratedToolStacks: Partial<Record<ToolId, ToolStackEntry>> =
       hasToolStacksField ? { ...parsed.toolStacks } : getDefaultToolStacks();
 
+    // Remove retired backpack watering can from legacy saves
+    delete (migratedToolStacks as Record<string, unknown>).tool_watering_can;
+
     if (!migratedToolStacks.tool_rod_wood || migratedToolStacks.tool_rod_wood.count <= 0) {
       migratedToolStacks.tool_rod_wood = { count: 1, currentDurability: 20 };
     }
     if (!migratedToolStacks.tool_net_wood || migratedToolStacks.tool_net_wood.count <= 0) {
       migratedToolStacks.tool_net_wood = { count: 1, currentDurability: 20 };
     }
-    if (!migratedToolStacks.tool_hoe_wood || migratedToolStacks.tool_hoe_wood.count <= 0) {
-      migratedToolStacks.tool_hoe_wood = { count: 1, currentDurability: 30 };
-    }
-    if (!migratedToolStacks.tool_watering_can || migratedToolStacks.tool_watering_can.count <= 0) {
-      migratedToolStacks.tool_watering_can = { count: 1, currentDurability: 30 };
+    if (!parsed.valleyEconomyRebalanceGranted && (!migratedToolStacks.tool_hoe_wood || migratedToolStacks.tool_hoe_wood.count <= 0)) {
+      migratedToolStacks.tool_hoe_wood = { count: 1, currentDurability: 48 };
+    } else if (migratedToolStacks.tool_hoe_wood && migratedToolStacks.tool_hoe_wood.currentDurability > 48) {
+      migratedToolStacks.tool_hoe_wood = {
+        ...migratedToolStacks.tool_hoe_wood,
+        currentDurability: 48,
+      };
     }
 
     const validPetIds = new Set(PET_CATALOG.map((p) => p.id));
@@ -973,7 +971,10 @@ export function loadTownPlayerState(): TownPlayerState {
       ownedBlueprints: Array.isArray(parsed.ownedBlueprints) ? parsed.ownedBlueprints : [],
       ownedTools: Array.isArray(parsed.ownedTools) ? parsed.ownedTools : [],
       toolStacks: migratedToolStacks,
-      equippedToolId: parsed.equippedToolId ?? null,
+      equippedToolId:
+        (parsed.equippedToolId as string) === 'tool_watering_can'
+          ? null
+          : parsed.equippedToolId ?? null,
       gatherGuideDismissed: Boolean(parsed.gatherGuideDismissed),
       adoptedPets,
       activePetId,

@@ -3,13 +3,14 @@ import { createToonMaterial } from '../../engine/materials';
 import { CropMutationVariant, getCropById } from './farmingCatalog';
 
 /**
- * Wooden-handled Garden Hoe anchored at grip (0,0,0), shaft extending +Y, blade +Z.
+ * Garden Hoe (wood or stone tier) anchored at grip (0,0,0), shaft extending +Y, blade +Z.
  */
-export function buildHoeMesh(): THREE.Group {
+export function buildHoeMesh(tier: 'wood' | 'stone' = 'wood'): THREE.Group {
   const g = new THREE.Group();
-  const handleMat = createToonMaterial('#B87B49');
-  const ironMat = createToonMaterial('#64748B');
-  const brassMat = createToonMaterial('#EAB308');
+  const isStone = tier === 'stone';
+  const handleMat = createToonMaterial(isStone ? '#7B4E2D' : '#C68B56');
+  const headMat = createToonMaterial(isStone ? '#7B8794' : '#8C522B');
+  const collarMat = createToonMaterial(isStone ? '#CBD5E1' : '#D9A441');
 
   const shaft = new THREE.Mesh(
     new THREE.CylinderGeometry(0.026, 0.03, 0.78, 10),
@@ -19,32 +20,32 @@ export function buildHoeMesh(): THREE.Group {
   g.add(shaft);
 
   const collar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.036, 0.036, 0.055, 10),
-    brassMat,
+    new THREE.CylinderGeometry(0.038, 0.038, 0.06, 10),
+    collarMat,
   );
   collar.position.y = 0.62;
   g.add(collar);
 
-  // Curved iron hoe blade extending forward (+Z) and angling slightly downward
+  // Curved garden hoe blade extending forward (+Z) and angling slightly downward
   const bladeShape = new THREE.Shape();
-  bladeShape.moveTo(-0.025, 0.02);
-  bladeShape.lineTo(0.18, 0.01);
-  bladeShape.quadraticCurveTo(0.22, -0.02, 0.20, -0.14);
-  bladeShape.lineTo(0.125, -0.12);
-  bladeShape.quadraticCurveTo(0.135, -0.04, -0.025, -0.025);
+  bladeShape.moveTo(-0.025, 0.022);
+  bladeShape.lineTo(0.185, 0.012);
+  bladeShape.quadraticCurveTo(0.225, -0.02, 0.205, -0.145);
+  bladeShape.lineTo(0.125, -0.125);
+  bladeShape.quadraticCurveTo(0.138, -0.04, -0.025, -0.025);
   bladeShape.closePath();
 
   const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
-    depth: 0.12,
+    depth: isStone ? 0.135 : 0.118,
     bevelEnabled: true,
     bevelThickness: 0.008,
     bevelSize: 0.006,
     bevelSegments: 2,
   });
-  bladeGeo.translate(0, 0, -0.06);
+  bladeGeo.translate(0, 0, -(isStone ? 0.0675 : 0.059));
   bladeGeo.rotateY(-Math.PI / 2);
 
-  const blade = new THREE.Mesh(bladeGeo, ironMat);
+  const blade = new THREE.Mesh(bladeGeo, headMat);
   blade.position.set(0, 0.635, 0.015);
   g.add(blade);
 
@@ -1564,7 +1565,7 @@ export function buildFluffySheepRig(variant: 'cream' | 'cotton'): FarmAnimalRig 
 }
 
 /**
- * Flowering Apiary Tree with hanging Golden Beehive, Wooden Bee Box & buzzing 3D bees!
+ * Flowering Apiary Tree with hanging Golden Beehive, Wooden Bee Box, Honey Jars, Wildflowers & buzzing 3D bees!
  */
 export function buildBeehiveTreeProp(): {
   root: THREE.Group;
@@ -1575,92 +1576,191 @@ export function buildBeehiveTreeProp(): {
   const rayTargets: THREE.Object3D[] = [];
 
   const trunkMat = createToonMaterial('#8B5A3C');
+  const darkBarkMat = createToonMaterial('#6B4128');
   const canopyMat = createToonMaterial('#7AC75E');
   const canopyAltMat = createToonMaterial('#8FD86E');
   const hiveMat = createToonMaterial('#F59E0B');
   const stripeMat = createToonMaterial('#D97706');
+  const dripMat = createToonMaterial('#FBBF24', { emissive: '#D97706', emissiveIntensity: 0.2 });
   const boxMat = createToonMaterial('#FDE68A');
+  const boxAltMat = createToonMaterial('#FEF3C7');
   const woodTrimMat = createToonMaterial('#B4753E');
+  const roofMat = createToonMaterial('#C26D3B');
   const blossomMat = createToonMaterial('#F9A8D4');
+  const flowerGoldMat = createToonMaterial('#FACC15');
+  const flowerWhiteMat = createToonMaterial('#FFFDF7');
 
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.25, 1.75, 10), trunkMat);
-  trunk.position.y = 0.88;
+  // Stone & grass base collar mound so tree roots sit cleanly
+  const mound = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.68, 0.10, 12),
+    createToonMaterial('#6FB856'),
+  );
+  mound.position.y = 0.05;
+  root.add(mound);
+
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.27, 1.85, 10), trunkMat);
+  trunk.position.y = 0.92;
   root.add(trunk);
   rayTargets.push(trunk);
 
   // Flared roots around base
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + 0.4;
-    const rt = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.14, 0.34), trunkMat);
-    rt.position.set(Math.sin(a) * 0.22, 0.07, Math.cos(a) * 0.22);
+    const rt = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.14, 0.36), darkBarkMat);
+    rt.position.set(Math.sin(a) * 0.24, 0.09, Math.cos(a) * 0.24);
     rt.rotation.y = a;
     root.add(rt);
   }
 
-  const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.09, 0.85, 8), trunkMat);
-  branch.position.set(0.38, 1.48, 0);
+  // Main horizontal branch holding hanging golden hive (facing +Z/right cleanly)
+  const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.095, 0.96, 8), trunkMat);
+  branch.position.set(0.42, 1.56, 0.06);
   branch.rotation.z = -0.95;
-  root.add(branch);
+  const secondaryBranch = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.075, 0.68, 8), trunkMat);
+  secondaryBranch.position.set(-0.34, 1.62, -0.08);
+  secondaryBranch.rotation.z = 0.85;
+  root.add(branch, secondaryBranch);
 
   const canopies: [number, number, number, number, boolean][] = [
-    [0, 2.1, 0, 0.86, false],
-    [-0.45, 1.9, 0.25, 0.6, true],
-    [0.48, 1.95, -0.15, 0.64, false],
-    [-0.1, 2.55, -0.12, 0.56, true],
+    [0, 2.22, 0, 0.92, false],
+    [-0.48, 1.98, 0.24, 0.64, true],
+    [0.52, 2.04, -0.14, 0.68, false],
+    [-0.12, 2.68, -0.12, 0.6, true],
+    [0.14, 2.38, 0.38, 0.52, false],
   ];
   for (const [cx, cy, cz, cr, alt] of canopies) {
     const puff = new THREE.Mesh(
       new THREE.DodecahedronGeometry(cr, 1),
       alt ? canopyAltMat : canopyMat,
     );
-    root.add(puff);
     puff.position.set(cx, cy, cz);
+    root.add(puff);
     rayTargets.push(puff);
   }
 
+  // Abundant pink & cream cherry-blossoms across canopy
   for (const [fx, fy, fz] of [
-    [-0.55, 2.05, 0.6],
-    [0.35, 2.32, 0.52],
-    [0.62, 1.98, 0.3],
-    [-0.25, 2.55, 0.28],
+    [-0.58, 2.12, 0.62],
+    [0.36, 2.42, 0.56],
+    [0.68, 2.05, 0.32],
+    [-0.24, 2.66, 0.34],
+    [0.06, 2.14, 0.82],
+    [-0.45, 2.38, -0.32],
   ]) {
-    const bl = new THREE.Mesh(new THREE.SphereGeometry(0.085, 7, 6), blossomMat);
+    const bl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 7, 6), blossomMat);
     bl.position.set(fx, fy, fz);
     root.add(bl);
   }
 
-  // Hanging Golden Honeycomb Skep Hive
+  // Hanging Golden Honeycomb Skep Hive + Wax Drip + Vine Cord
   const hiveGroup = new THREE.Group();
-  hiveGroup.position.set(0.68, 1.26, 0.1);
-  for (let i = 0; i < 4; i++) {
-    const r = i === 0 ? 0.13 : i === 3 ? 0.11 : 0.18;
+  hiveGroup.position.set(0.76, 1.38, 0.16);
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.24, 6), darkBarkMat);
+  cord.position.y = 0.12;
+  hiveGroup.add(cord);
+
+  const tierRadii = [0.13, 0.19, 0.21, 0.17, 0.11];
+  for (let i = 0; i < tierRadii.length; i++) {
     const tier = new THREE.Mesh(
-      new THREE.TorusGeometry(r, 0.052, 8, 14),
+      new THREE.TorusGeometry(tierRadii[i], 0.056, 8, 16),
       i % 2 === 0 ? hiveMat : stripeMat,
     );
     tier.rotation.x = Math.PI / 2;
-    tier.position.y = -i * 0.08;
+    tier.position.y = -i * 0.075;
     hiveGroup.add(tier);
     rayTargets.push(tier);
   }
-  const hole = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 6), createToonMaterial('#451A03'));
-  hole.position.set(0, -0.14, 0.19);
-  hiveGroup.add(hole);
+  // Recessed dark entrance notch + golden rim
+  const holeRim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.068, 0.016, 6, 12),
+    dripMat,
+  );
+  holeRim.position.set(0, -0.15, 0.22);
+  const hole = new THREE.Mesh(
+    new THREE.SphereGeometry(0.054, 8, 6),
+    createToonMaterial('#451A03'),
+  );
+  hole.position.set(0, -0.15, 0.21);
+  // Golden honey drop hanging at bottom tip
+  const drip = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), dripMat);
+  drip.scale.set(0.85, 1.35, 0.85);
+  drip.position.set(0.04, -0.36, 0.06);
+  hiveGroup.add(holeRim, hole, drip);
   root.add(hiveGroup);
 
-  // Detailed Two-Tier Langstroth Bee Box on Timber Stand
-  const boxStand = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.16, 0.44), woodTrimMat);
-  boxStand.position.set(-0.56, 0.08, 0.24);
-  const apiaryLower = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.28, 0.42), boxMat);
-  apiaryLower.position.set(-0.56, 0.30, 0.24);
-  const apiaryUpper = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.24, 0.42), createToonMaterial('#FEF3C7'));
-  apiaryUpper.position.set(-0.56, 0.56, 0.24);
-  const landingLedge = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 0.12), woodTrimMat);
-  landingLedge.position.set(-0.56, 0.20, 0.48);
-  const apiaryRoof = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.09, 0.54), stripeMat);
-  apiaryRoof.position.set(-0.56, 0.725, 0.24);
-  root.add(boxStand, apiaryLower, apiaryUpper, landingLedge, apiaryRoof);
-  rayTargets.push(apiaryLower, apiaryUpper, apiaryRoof);
+  // Detailed Two-Tier Langstroth Bee Box on Timber Stand + Pitched Gable Roof + Honey Jar
+  const boxGroup = new THREE.Group();
+  boxGroup.position.set(-0.62, 0, 0.34);
+
+  const legOffsets: [number, number][] = [
+    [-0.24, -0.16],
+    [0.24, -0.16],
+    [-0.24, 0.16],
+    [0.24, 0.16],
+  ];
+  for (const [lx, lz] of legOffsets) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.18, 0.07), darkBarkMat);
+    leg.position.set(lx, 0.09, lz);
+    boxGroup.add(leg);
+  }
+  const boxPlatform = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.06, 0.46), woodTrimMat);
+  boxPlatform.position.y = 0.19;
+  const apiaryLower = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.26, 0.42), boxMat);
+  apiaryLower.position.y = 0.35;
+  const dividerBand = new THREE.Mesh(new THREE.BoxGeometry(0.59, 0.04, 0.45), woodTrimMat);
+  dividerBand.position.y = 0.49;
+  const apiaryUpper = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.42), boxAltMat);
+  apiaryUpper.position.y = 0.63;
+  // Slanted landing ramp + dark hive slot on front (+Z)
+  const slot = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.045, 0.04), createToonMaterial('#451A03'));
+  slot.position.set(0, 0.26, 0.21);
+  const landingLedge = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.04, 0.14), woodTrimMat);
+  landingLedge.position.set(0, 0.22, 0.27);
+  landingLedge.rotation.x = 0.22;
+  // Pitched roof overhang
+  const roofBase = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.06, 0.54), roofMat);
+  roofBase.position.y = 0.78;
+  const roofCap = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.38, 0.16, 4), roofMat);
+  roofCap.rotation.y = Math.PI / 4;
+  roofCap.scale.set(1.25, 1, 0.95);
+  roofCap.position.y = 0.87;
+  // Tiny golden honey jar sitting on top of stand edge
+  const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.072, 0.13, 10), dripMat);
+  jar.position.set(0.44, 0.065, 0.16);
+  const jarLid = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.03, 10), flowerWhiteMat);
+  jarLid.position.set(0.44, 0.14, 0.16);
+
+  boxGroup.add(
+    boxPlatform,
+    apiaryLower,
+    dividerBand,
+    apiaryUpper,
+    slot,
+    landingLedge,
+    roofBase,
+    roofCap,
+    jar,
+    jarLid,
+  );
+  root.add(boxGroup);
+  rayTargets.push(apiaryLower, apiaryUpper, roofBase);
+
+  // Wildflower cluster around tree base
+  const flSpots: [number, number, boolean][] = [
+    [0.52, 0.42, true],
+    [0.68, 0.28, false],
+    [-0.18, 0.62, true],
+    [0.24, 0.58, false],
+  ];
+  for (const [fx, fz, gold] of flSpots) {
+    const fl = new THREE.Mesh(
+      new THREE.SphereGeometry(0.07, 7, 6),
+      gold ? flowerGoldMat : flowerWhiteMat,
+    );
+    fl.scale.set(1.15, 0.5, 1.15);
+    fl.position.set(fx, 0.06, fz);
+    root.add(fl);
+  }
 
   // 3 Tiny buzzing 3D bees
   const bees: THREE.Group[] = [];
@@ -1686,9 +1786,9 @@ export function buildBeehiveTreeProp(): {
       bees.forEach((bee, idx) => {
         const a = elapsed * speed + idx * 2.1;
         bee.position.set(
-          0.68 + Math.cos(a) * 0.42,
-          1.15 + Math.sin(a * 1.7) * 0.16,
-          0.1 + Math.sin(a) * 0.42,
+          0.76 + Math.cos(a) * 0.42,
+          1.22 + Math.sin(a * 1.7) * 0.16,
+          0.16 + Math.sin(a) * 0.42,
         );
         bee.rotation.y = -a;
       });

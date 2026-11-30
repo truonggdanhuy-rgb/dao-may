@@ -32,10 +32,10 @@ export function buildTool3DMesh(toolId: ToolId): THREE.Group {
     return buildBugNetMesh('wood');
   }
   if (toolId === 'tool_hoe_wood') {
-    return buildHoeMesh();
+    return buildHoeMesh('wood');
   }
-  if (toolId === 'tool_watering_can') {
-    return buildWateringCanMesh();
+  if (toolId === 'tool_hoe_stone') {
+    return buildHoeMesh('stone');
   }
 
   const g = new THREE.Group();
@@ -116,7 +116,8 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
     itemId === 'tool_pick_wood' ||
     itemId === 'tool_axe_stone' ||
     itemId === 'tool_pick_stone' ||
-    itemId === 'tool_hoe_wood'
+    itemId === 'tool_hoe_wood' ||
+    itemId === 'tool_hoe_stone'
   ) {
     const tool = buildTool3DMesh(itemId);
     tool.position.set(0, -0.22, -0.02);
@@ -124,7 +125,7 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
     return tool;
   }
 
-  if (itemId === 'tool_watering_can') {
+  if (itemId === 'world_watering_can' || itemId === 'tool_watering_can') {
     const can = buildWateringCanMesh();
     can.rotation.set(0.15, -0.58, 0.05);
     return can;

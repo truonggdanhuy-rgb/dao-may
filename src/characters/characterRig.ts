@@ -15,7 +15,7 @@ import {
 } from '../features/fishing/fishingAssets';
 import { CatchCarryMode } from '../features/fishing/fishingCatalog';
 import { buildBugStaticMesh } from '../features/bugs/bugAssets';
-import { buildDish3DMesh, buildCropHold3DMesh } from '../features/farming/farmingAssets';
+import { buildDish3DMesh, buildCropHold3DMesh, buildWateringCanMesh } from '../features/farming/farmingAssets';
 import type { CropMutationVariant } from '../features/farming/farmingCatalog';
 
 function disposeGroupChildren(group: THREE.Group) {
@@ -75,6 +75,7 @@ export class CritterCharacterRig {
   private activeToolGroup: THREE.Group | null = null;
   private rodRig: FishingRodRigResult | null = null;
   private equippedToolId: ToolId | null = null;
+  private holdingWorldWateringCan = false;
   private swingKind: 'chop' | 'mine' | 'net-catch' | 'hoe' | 'water' | null = null;
   private swingElapsed = 0;
   private swingDuration = 0.62;
@@ -1149,7 +1150,13 @@ export class CritterCharacterRig {
     }
 
     // --- 4. PROPS & EQUIPPED TOOL (Held cleanly in Character's RIGHT Hand, -X side!) ---
-    if (this.equippedToolId === 'tool_rod_wood') {
+    if (this.holdingWorldWateringCan) {
+      const canGroup = buildWateringCanMesh();
+      canGroup.position.set(-0.02, -0.01, 0.03);
+      canGroup.rotation.set(0.08, 0.06, 0.08);
+      this.activeToolGroup = canGroup;
+      this.handAnchorRight.add(canGroup);
+    } else if (this.equippedToolId === 'tool_rod_wood') {
       const rodResult = buildDetailedFishingRodMesh('wood');
       rodResult.group.position.set(-0.015, -0.005, 0.025);
       rodResult.group.rotation.set(Math.PI * 0.28, -0.14, 0.68);
@@ -1163,12 +1170,6 @@ export class CritterCharacterRig {
       netGroup.rotation.set(-0.18, 0.06, 0.24);
       this.activeToolGroup = netGroup;
       this.handAnchorRight.add(netGroup);
-    } else if (this.equippedToolId === 'tool_watering_can') {
-      const canGroup = buildTool3DMesh('tool_watering_can');
-      canGroup.position.set(-0.02, -0.01, 0.03);
-      canGroup.rotation.set(0.08, 0.06, 0.08);
-      this.activeToolGroup = canGroup;
-      this.handAnchorRight.add(canGroup);
     } else if (this.equippedToolId) {
       const toolGroup = buildTool3DMesh(this.equippedToolId);
       toolGroup.position.set(-0.02, -0.01, 0.035);
@@ -1176,7 +1177,7 @@ export class CritterCharacterRig {
       this.activeToolGroup = toolGroup;
       this.handAnchorRight.add(toolGroup);
     }
-    if (outfit.prop === 'wooden-stick' && !this.equippedToolId) {
+    if (outfit.prop === 'wooden-stick' && !this.equippedToolId && !this.holdingWorldWateringCan) {
       const woodMat = createToonMaterial('#8B5E3B');
       const stickGroup = new THREE.Group();
       stickGroup.rotation.x = Math.PI * 0.35;
@@ -1201,7 +1202,7 @@ export class CritterCharacterRig {
       stickGroup.add(forkL, forkR);
 
       this.handAnchorRight.add(stickGroup);
-    } else if (outfit.prop === 'leaf-umbrella' && !this.equippedToolId) {
+    } else if (outfit.prop === 'leaf-umbrella' && !this.equippedToolId && !this.holdingWorldWateringCan) {
       const stemMat = createToonMaterial('#6CA655');
       const stemNodeMat = createToonMaterial('#4E7E3D');
       const handleMat = createToonMaterial('#8B5B38');
@@ -1759,9 +1760,23 @@ export class CritterCharacterRig {
     this.earLeftPivot.rotation.set(this.earBaseLeftX, 0, this.earBaseLeftZ);
   }
 
+  public setHoldingWorldWateringCan(holding: boolean) {
+    if (this.holdingWorldWateringCan === holding) return;
+    this.holdingWorldWateringCan = holding;
+    if (holding) {
+      this.fishingPose = 'none';
+      this.rodBendTarget = 0;
+      this.rodBendCurrent = 0;
+    }
+    this.applyOutfit(this.outfit);
+  }
+
   public setEquippedTool(toolId: ToolId | null) {
     if (this.equippedToolId === toolId) return;
     this.equippedToolId = toolId;
+    if (toolId !== null) {
+      this.holdingWorldWateringCan = false;
+    }
     if (toolId !== 'tool_rod_wood') {
       this.fishingPose = 'none';
       this.rodBendTarget = 0;
@@ -1964,7 +1979,7 @@ export class CritterCharacterRig {
       }
     }
 
-    const holdingTool = this.equippedToolId !== null;
+    const holdingTool = this.equippedToolId !== null || this.holdingWorldWateringCan;
     const holdingUmbrella =
       !holdingTool &&
       (this.outfit.prop === 'leaf-umbrella' ||
@@ -2008,9 +2023,9 @@ export class CritterCharacterRig {
       }
     }
 
-    const holdingRod = this.equippedToolId === 'tool_rod_wood';
-    const holdingNet = this.equippedToolId === 'tool_net_wood';
-    const holdingWaterCan = this.equippedToolId === 'tool_watering_can';
+    const holdingRod = !this.holdingWorldWateringCan && this.equippedToolId === 'tool_rod_wood';
+    const holdingNet = !this.holdingWorldWateringCan && this.equippedToolId === 'tool_net_wood';
+    const holdingWaterCan = this.holdingWorldWateringCan;
 
     if (isClimbing) {
       const climbOsc = Math.sin(climbPhase * 12);

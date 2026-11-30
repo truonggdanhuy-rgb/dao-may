@@ -3,7 +3,6 @@ import {
   Axe,
   Backpack,
   Bug,
-  Droplets,
   Fish,
   Hammer,
   Hand,
@@ -670,19 +669,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                   }`}
                 >
                   <Sprout className="h-3 w-3" />
-                  <span>Cuốc đất</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEquipFilter('watering_can')}
-                  className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-bold ${
-                    equipFilter === 'watering_can'
-                      ? 'bg-[#0284C7] text-white'
-                      : 'bg-[#F3E9D8] text-[#5A4E43]'
-                  }`}
-                >
-                  <Droplets className="h-3 w-3" />
-                  <span>Bình tưới</span>
+                  <span>Cuốc vườn</span>
                 </button>
                 <button
                   type="button"

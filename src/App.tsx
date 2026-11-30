@@ -45,9 +45,15 @@ import { Item3DIcon } from './components/Item3DIcon';
 import { PhoneHUD } from './components/PhoneHUD';
 import { ShopNpcModal } from './components/ShopNpcModal';
 import { TouchJoystick } from './components/TouchJoystick';
-import { ValleyArtisanModal } from './components/ValleyArtisanModal';
+import {
+  ValleyAnimalKind,
+  ValleyAnimalModal,
+} from './components/ValleyAnimalModal';
 import { ValleyFarmerModal } from './components/ValleyFarmerModal';
-import { ValleyKitchenModal } from './components/ValleyKitchenModal';
+import {
+  KitchenHubTab,
+  ValleyKitchenModal,
+} from './components/ValleyKitchenModal';
 import { FishingCatchBanner } from './features/fishing/FishingCatchBanner';
 import type {
   FruitTreeInfo,
@@ -229,8 +235,28 @@ export default function App() {
   const [travelMsg, setTravelMsg] = useState<string | null>(null);
   const [valleyModalOpen, setValleyModalOpen] = useState(false);
   const [kitchenModalOpen, setKitchenModalOpen] = useState(false);
+  const [kitchenInitialTab, setKitchenInitialTab] =
+    useState<KitchenHubTab>('cook');
   const [farmerModalOpen, setFarmerModalOpen] = useState(false);
-  const [artisanModalOpen, setArtisanModalOpen] = useState(false);
+  const [activeAnimalModal, setActiveAnimalModal] =
+    useState<ValleyAnimalKind | null>(null);
+  const [holdingWateringCan, setHoldingWateringCan] = useState(false);
+  const [nearWellCan, setNearWellCan] = useState(false);
+  const [farmTrayMode, setFarmTrayMode] = useState<null | 'seed' | 'harvest'>(
+    null,
+  );
+  const [sweepDragItem, setSweepDragItem] = useState<{
+    kind: 'seed' | 'fertilizer' | 'harvest';
+    seedId?: string;
+    label: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [farmTileFxSignal, setFarmTileFxSignal] = useState<{
+    plotId: string;
+    kind: 'hoe' | 'water' | 'plant' | 'harvest' | 'fertilize';
+    seq: number;
+  } | null>(null);
   const [valleyProx, setValleyProx] = useState({
     nearKitchen: false,
     nearFarmer: false,
@@ -321,8 +347,14 @@ export default function App() {
   const valleySheepLabelRef = useRef<HTMLDivElement | null>(null);
   const valleyHiveLabelRef = useRef<HTMLDivElement | null>(null);
   const valleyArtisanLabelRef = useRef<HTMLDivElement | null>(null);
+  const valleyWellCanLabelRef = useRef<HTMLDivElement | null>(null);
   const petMenuAnchorRef = useRef<HTMLDivElement | null>(null);
   const seatButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const isFarmSweepActiveRef = useRef(false);
+  const pickFarmPlotAtClientPosRef = useRef<
+    ((clientX: number, clientY: number) => string | null) | null
+  >(null);
+  const sweptPlotsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (!townState.activePetId) {
@@ -369,7 +401,7 @@ export default function App() {
     worldMap === 'valley' ||
     farmerModalOpen ||
     kitchenModalOpen ||
-    artisanModalOpen ||
+    Boolean(activeAnimalModal) ||
     townState.coopEggCount < COOP_MAX_EGGS ||
     townState.cowMilkReadyAt > valleyTimeNow ||
     townState.sheepWoolReadyAt > valleyTimeNow ||
@@ -593,7 +625,7 @@ export default function App() {
   );
 
   const consumeActiveToolDurability = useCallback(
-    (targetToolId: ToolId) => {
+    (targetToolId: ToolId, amount = 1) => {
       const snap = townStateRef.current;
       const activeId = snap.equippedToolId;
       if (activeId !== targetToolId) return;
@@ -601,7 +633,7 @@ export default function App() {
       if (!curStack || curStack.count <= 0) return;
       const def = getToolDef(activeId);
 
-      const willBreak = curStack.currentDurability <= 1;
+      const willBreak = curStack.currentDurability <= amount;
       const willExhaustSingle = willBreak && curStack.count === 1;
       const repairable = isRepairableTool(activeId);
 
@@ -612,14 +644,14 @@ export default function App() {
         if (!pStack || pStack.count <= 0) return prev;
         const pDef = getToolDef(pActive);
 
-        if (pStack.currentDurability > 1) {
+        if (pStack.currentDurability > amount) {
           return {
             ...prev,
             toolStacks: {
               ...prev.toolStacks,
               [pActive]: {
                 count: pStack.count,
-                currentDurability: pStack.currentDurability - 1,
+                currentDurability: pStack.currentDurability - amount,
               },
             },
           };
@@ -798,6 +830,7 @@ export default function App() {
   const handleEquipTool = (toolId: ToolId | null) => {
     if (toolId !== null) {
       setHeldShowcaseCritter(null);
+      setHoldingWateringCan(false);
     }
     if (toolId !== 'tool_rod_wood' && caughtFish) {
       setCaughtFish(null);
@@ -827,21 +860,8 @@ export default function App() {
       } else {
         showToast('Đi chậm rón rén tiếp cận chính diện bọ/ếch rồi bấm Bắt (3s)!');
       }
-    } else if (toolId === 'tool_hoe_wood') {
-      const curDur = townStateRef.current.toolStacks.tool_hoe_wood?.currentDurability ?? 0;
-      if (curDur <= 0) {
-        setRepairPromptToolId('tool_hoe_wood');
-      } else {
-        showToast('Đứng trên bãi cỏ trang trại để Cuốc từng ô hoặc Cuốc mọi ô!');
-      }
-    } else if (toolId === 'tool_watering_can') {
-      const curDur =
-        townStateRef.current.toolStacks.tool_watering_can?.currentDurability ?? 0;
-      if (curDur <= 0) {
-        setRepairPromptToolId('tool_watering_can');
-      } else {
-        showToast('Lại gần luống đất đã cuốc để Tưới nước (cây mọc nhanh hơn nhẹ)!');
-      }
+    } else if (toolId === 'tool_hoe_wood' || toolId === 'tool_hoe_stone') {
+      showToast('Đứng trên vườn để Cuốc từng ô, Cuốc mọi ô, hoặc chạm ô cỏ!');
     }
   };
 
@@ -1037,7 +1057,11 @@ export default function App() {
       setBackpackOpen(false);
       setKitchenModalOpen(false);
       setFarmerModalOpen(false);
-      setArtisanModalOpen(false);
+      setActiveAnimalModal(null);
+      setHoldingWateringCan(false);
+      setNearWellCan(false);
+      setFarmTrayMode(null);
+      setSweepDragItem(null);
       setActiveTownNpcId(null);
       setJacobOpen(false);
       setQuestBoardOpen(false);
@@ -1104,22 +1128,63 @@ export default function App() {
   );
   const artisanActive = townState.artisanSlots.length > 0;
 
+  const holdingWateringCanRef = useRef(holdingWateringCan);
+  holdingWateringCanRef.current = holdingWateringCan;
+
+  const getActiveHoeId = useCallback((): 'tool_hoe_wood' | 'tool_hoe_stone' | null => {
+    const snap = townStateRef.current;
+    const eq = snap.equippedToolId;
+    if (eq === 'tool_hoe_wood' || eq === 'tool_hoe_stone') {
+      const st = snap.toolStacks[eq];
+      if (st && st.count > 0 && st.currentDurability > 0) return eq;
+    }
+    return null;
+  }, []);
+
+  const fireFarmTileFx = useCallback(
+    (
+      plotId: string,
+      kind: 'hoe' | 'water' | 'plant' | 'harvest' | 'fertilize',
+    ) => {
+      setFarmTileFxSignal((prev) => ({
+        plotId,
+        kind,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+    },
+    [],
+  );
+
+  const handleToggleWellWateringCan = useCallback(() => {
+    setHeldShowcaseCritter(null);
+    setHoldingWateringCan((prev) => {
+      const next = !prev;
+      if (next) {
+        setTownState((st) =>
+          st.equippedToolId !== null ? { ...st, equippedToolId: null } : st,
+        );
+        showToast('Đã cầm Bình tưới từ giếng! Chạm ô đất hoặc bấm Tưới nước.');
+      } else {
+        showToast('Đã đặt Bình tưới lại cạnh giếng.');
+      }
+      return next;
+    });
+  }, [showToast]);
+
   const triggerFarmAction = useCallback(
     (
       kind: 'hoe' | 'hoe_all' | 'water' | 'plant' | 'harvest' | 'fertilize',
       seedId?: string,
     ) => {
       if (kind === 'hoe' || kind === 'hoe_all') {
-        const stack = townStateRef.current.toolStacks.tool_hoe_wood;
-        if (!stack || stack.count <= 0 || stack.currentDurability <= 0) {
-          setRepairPromptToolId('tool_hoe_wood');
+        if (!getActiveHoeId()) {
+          showToast('Hãy chọn Cuốc Làm Vườn trong Túi đồ hoặc rèn tại Xưởng Rèn Bruno!');
           return;
         }
       }
       if (kind === 'water') {
-        const stack = townStateRef.current.toolStacks.tool_watering_can;
-        if (!stack || stack.count <= 0 || stack.currentDurability <= 0) {
-          setRepairPromptToolId('tool_watering_can');
+        if (!holdingWateringCanRef.current) {
+          showToast('Lại giếng nước để cầm Bình tưới trước nhé!');
           return;
         }
       }
@@ -1136,7 +1201,7 @@ export default function App() {
         seq: (prev?.seq ?? 0) + 1,
       }));
     },
-    [showToast],
+    [getActiveHoeId, showToast],
   );
 
   const handleFarmPlotAction = useCallback(
@@ -1146,6 +1211,8 @@ export default function App() {
       seedId?: string,
     ) => {
       if (kind === 'hoe') {
+        const hoeId = getActiveHoeId();
+        if (!hoeId) return;
         const target = townStateRef.current.farmPlots[plotId];
         if (!target || target.stage !== 'grass') return;
         setTownState((prev) => {
@@ -1165,11 +1232,15 @@ export default function App() {
             },
           };
         });
-        consumeActiveToolDurability('tool_hoe_wood');
+        consumeActiveToolDurability(hoeId, 1);
         return;
       }
 
       if (kind === 'hoe_all') {
+        const hoeId = getActiveHoeId();
+        if (!hoeId) return;
+        const hoeDur = townStateRef.current.toolStacks[hoeId]?.currentDurability ?? 0;
+        if (hoeDur <= 0) return;
         const grassIds = Object.values(townStateRef.current.farmPlots)
           .filter((p) => p.stage === 'grass')
           .map((p) => p.id);
@@ -1177,9 +1248,10 @@ export default function App() {
           showToast('Tất cả 48 ô đất đều đã được cuốc sẵn rồi!');
           return;
         }
+        const batchIds = grassIds.slice(0, hoeDur);
         setTownState((prev) => {
           const nextPlots = { ...prev.farmPlots };
-          for (const id of grassIds) {
+          for (const id of batchIds) {
             const p = nextPlots[id];
             if (p && p.stage === 'grass') {
               nextPlots[id] = {
@@ -1196,12 +1268,13 @@ export default function App() {
             farmPlots: nextPlots,
           };
         });
-        consumeActiveToolDurability('tool_hoe_wood');
-        showToast(`Đã cuốc xong ${grassIds.length} ô đất!`);
+        consumeActiveToolDurability(hoeId, batchIds.length);
+        showToast(`Đã cuốc xong ${batchIds.length} ô đất!`);
         return;
       }
 
       if (kind === 'water') {
+        if (!holdingWateringCanRef.current) return;
         const target = townStateRef.current.farmPlots[plotId];
         if (!target || target.stage === 'grass' || target.watered) return;
         let sproutedHybrid: CropDef | null = null;
@@ -1219,7 +1292,6 @@ export default function App() {
             farmPlots: nextPlots,
           };
         });
-        consumeActiveToolDurability('tool_watering_can');
         window.setTimeout(() => {
           if (sproutedHybrid) {
             showToast(`Kỳ diệu! Lai được ${sproutedHybrid.harvestName}!`);
@@ -1377,8 +1449,110 @@ export default function App() {
         );
       }
     },
-    [consumeActiveToolDurability, showToast],
+    [consumeActiveToolDurability, getActiveHoeId, showToast],
   );
+
+  const handleTapFarmPlot = useCallback(
+    (plotId: string) => {
+      const plot = townStateRef.current.farmPlots[plotId];
+      if (!plot) return;
+      if (plot.stage === 'grass') {
+        if (getActiveHoeId()) {
+          handleFarmPlotAction(plotId, 'hoe');
+          fireFarmTileFx(plotId, 'hoe');
+        } else {
+          showToast('Cầm Cuốc Làm Vườn trong Túi đồ để cuốc đất!');
+        }
+        return;
+      }
+      if (holdingWateringCanRef.current && !plot.watered) {
+        handleFarmPlotAction(plotId, 'water');
+        fireFarmTileFx(plotId, 'water');
+        return;
+      }
+      if (plot.stage === 'tilled') {
+        setFarmTrayMode('seed');
+        return;
+      }
+      if (plot.stage === 'planted' || plot.stage === 'ready') {
+        setFarmTrayMode('harvest');
+      }
+    },
+    [fireFarmTileFx, getActiveHoeId, handleFarmPlotAction, showToast],
+  );
+
+  const sweepDragItemRef = useRef(sweepDragItem);
+  sweepDragItemRef.current = sweepDragItem;
+
+  const applySweepToPlot = useCallback(
+    (
+      plotId: string,
+      drag: {
+        kind: 'seed' | 'fertilizer' | 'harvest';
+        seedId?: string;
+      },
+    ) => {
+      if (sweptPlotsRef.current.has(plotId)) return;
+      const snap = townStateRef.current;
+      const plot = snap.farmPlots[plotId];
+      if (!plot) return;
+      if (drag.kind === 'seed' && drag.seedId) {
+        if (plot.stage === 'tilled' && (snap.inventory[drag.seedId] ?? 0) > 0) {
+          sweptPlotsRef.current.add(plotId);
+          handleFarmPlotAction(plotId, 'plant', drag.seedId);
+          fireFarmTileFx(plotId, 'plant');
+        }
+      } else if (drag.kind === 'fertilizer') {
+        if (
+          (plot.stage === 'tilled' || plot.stage === 'planted') &&
+          !plot.fertilized &&
+          (snap.inventory.item_fertilizer ?? 0) > 0
+        ) {
+          sweptPlotsRef.current.add(plotId);
+          handleFarmPlotAction(plotId, 'fertilize');
+          fireFarmTileFx(plotId, 'fertilize');
+        }
+      } else if (drag.kind === 'harvest') {
+        if (plot.stage === 'ready') {
+          sweptPlotsRef.current.add(plotId);
+          handleFarmPlotAction(plotId, 'harvest');
+          fireFarmTileFx(plotId, 'harvest');
+        }
+      }
+    },
+    [fireFarmTileFx, handleFarmPlotAction],
+  );
+
+  useEffect(() => {
+    isFarmSweepActiveRef.current = Boolean(sweepDragItem);
+    if (!sweepDragItem) return;
+
+    const handleMove = (e: PointerEvent) => {
+      setSweepDragItem((prev) =>
+        prev ? { ...prev, x: e.clientX, y: e.clientY } : null,
+      );
+      const pid = pickFarmPlotAtClientPosRef.current?.(e.clientX, e.clientY);
+      const cur = sweepDragItemRef.current;
+      if (pid && cur) {
+        applySweepToPlot(pid, cur);
+      }
+    };
+
+    const handleEnd = () => {
+      sweptPlotsRef.current.clear();
+      isFarmSweepActiveRef.current = false;
+      setSweepDragItem(null);
+    };
+
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleEnd);
+    window.addEventListener('pointercancel', handleEnd);
+    return () => {
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleEnd);
+      window.removeEventListener('pointercancel', handleEnd);
+    };
+  }, [Boolean(sweepDragItem), applySweepToPlot]);
 
   const handleStartCookSlot = useCallback(
     (recipe: KitchenRecipeDef) => {
@@ -1660,12 +1834,12 @@ export default function App() {
     const care = townStateRef.current.animalCare?.cow ?? { fed: true, sick: false };
     if (care.sick) {
       showToast('Bò sữa đang bị ốm! Hãy chữa bằng Thuốc thú y.');
-      setFarmerModalOpen(true);
+      setActiveAnimalModal('cow');
       return;
     }
     const now = Date.now();
     if (now < townStateRef.current.cowMilkReadyAt) {
-      setFarmerModalOpen(true);
+      setActiveAnimalModal('cow');
       return;
     }
     const fellSick = Math.random() < ANIMAL_SICK_CHANCE;
@@ -1700,7 +1874,7 @@ export default function App() {
       if (care.sick) {
         showToast('Đàn gà đang bị ốm! Hãy chữa bằng Thuốc thú y.');
       }
-      setFarmerModalOpen(true);
+      setActiveAnimalModal('coop');
       return;
     }
     const now = Date.now();
@@ -1737,12 +1911,12 @@ export default function App() {
     const care = townStateRef.current.animalCare?.sheep ?? { fed: true, sick: false };
     if (care.sick) {
       showToast('Cừu bông đang bị ốm! Hãy chữa bằng Thuốc thú y.');
-      setFarmerModalOpen(true);
+      setActiveAnimalModal('sheep');
       return;
     }
     const now = Date.now();
     if (now < townStateRef.current.sheepWoolReadyAt) {
-      setFarmerModalOpen(true);
+      setActiveAnimalModal('sheep');
       return;
     }
     const fellSick = Math.random() < ANIMAL_SICK_CHANCE;
@@ -1773,7 +1947,7 @@ export default function App() {
   const handleCollectHoney = useCallback(() => {
     const now = Date.now();
     if (now < townStateRef.current.hiveHoneyReadyAt) {
-      setFarmerModalOpen(true);
+      setActiveAnimalModal('hive');
       return;
     }
     setTownState((prev) => ({
@@ -2009,6 +2183,10 @@ export default function App() {
         heldShowcaseCritter={heldShowcaseCritter}
         farmPlots={townState.farmPlots}
         farmActionSignal={farmActionSignal}
+        farmTileFxSignal={farmTileFxSignal}
+        isFarmSweepActiveRef={isFarmSweepActiveRef}
+        pickFarmPlotAtClientPosRef={pickFarmPlotAtClientPosRef}
+        holdingWateringCan={holdingWateringCan}
         cowMilkReady={cowMilkReady && !(townState.animalCare?.cow?.sick)}
         coopEggCount={townState.coopEggCount}
         sheepWoolReady={sheepWoolReady && !(townState.animalCare?.sheep?.sick)}
@@ -2016,7 +2194,10 @@ export default function App() {
         artisanActive={artisanActive}
         animalCare={townState.animalCare}
         onNearbyFarmPlotChange={setNearbyFarmPlot}
+        onTapFarmPlot={handleTapFarmPlot}
         onFarmPlotAction={handleFarmPlotAction}
+        onNearWellCanChange={setNearWellCan}
+        onInteractWellCan={handleToggleWellWateringCan}
         valleyKitchenLabelRef={valleyKitchenLabelRef}
         valleyFarmerLabelRef={valleyFarmerLabelRef}
         valleyCowLabelRef={valleyCowLabelRef}
@@ -2024,28 +2205,50 @@ export default function App() {
         valleySheepLabelRef={valleySheepLabelRef}
         valleyHiveLabelRef={valleyHiveLabelRef}
         valleyArtisanLabelRef={valleyArtisanLabelRef}
+        valleyWellCanLabelRef={valleyWellCanLabelRef}
         onValleyProximityChange={setValleyProx}
         onInteractKitchen={() => {
           setPetMenuOpen(false);
           setFarmerModalOpen(false);
-          setArtisanModalOpen(false);
+          setActiveAnimalModal(null);
+          setFarmTrayMode(null);
+          setKitchenInitialTab('cook');
           setKitchenModalOpen(true);
         }}
         onInteractFarmer={() => {
           setPetMenuOpen(false);
           setKitchenModalOpen(false);
-          setArtisanModalOpen(false);
+          setActiveAnimalModal(null);
+          setFarmTrayMode(null);
           setFarmerModalOpen(true);
         }}
-        onInteractCow={handleCollectMilk}
-        onInteractCoop={handleCollectEggs}
-        onInteractSheep={handleShearSheep}
-        onInteractHive={handleCollectHoney}
+        onInteractCow={() => {
+          setPetMenuOpen(false);
+          setFarmTrayMode(null);
+          setActiveAnimalModal('cow');
+        }}
+        onInteractCoop={() => {
+          setPetMenuOpen(false);
+          setFarmTrayMode(null);
+          setActiveAnimalModal('coop');
+        }}
+        onInteractSheep={() => {
+          setPetMenuOpen(false);
+          setFarmTrayMode(null);
+          setActiveAnimalModal('sheep');
+        }}
+        onInteractHive={() => {
+          setPetMenuOpen(false);
+          setFarmTrayMode(null);
+          setActiveAnimalModal('hive');
+        }}
         onInteractArtisan={() => {
           setPetMenuOpen(false);
-          setKitchenModalOpen(false);
           setFarmerModalOpen(false);
-          setArtisanModalOpen(true);
+          setActiveAnimalModal(null);
+          setFarmTrayMode(null);
+          setKitchenInitialTab('artisan');
+          setKitchenModalOpen(true);
         }}
       />
 
@@ -2176,11 +2379,11 @@ export default function App() {
             ref={valleyKitchenLabelRef}
             style={{
               opacity:
-                valleyProx.nearKitchen && !phoneOpen && !kitchenModalOpen && !farmerModalOpen
+                valleyProx.nearKitchen && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
                   ? 1
                   : 0,
               pointerEvents:
-                valleyProx.nearKitchen && !phoneOpen && !kitchenModalOpen && !farmerModalOpen
+                valleyProx.nearKitchen && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
                   ? 'auto'
                   : 'none',
             }}
@@ -2190,6 +2393,7 @@ export default function App() {
               type="button"
               onPointerDown={(e) => {
                 e.stopPropagation();
+                setKitchenInitialTab('cook');
                 setKitchenModalOpen(true);
               }}
               className="flex items-center gap-1.5 rounded-xl border-2 border-[#C25E3A] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
@@ -2205,11 +2409,11 @@ export default function App() {
             ref={valleyFarmerLabelRef}
             style={{
               opacity:
-                valleyProx.nearFarmer && !phoneOpen && !kitchenModalOpen && !farmerModalOpen
+                valleyProx.nearFarmer && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
                   ? 1
                   : 0,
               pointerEvents:
-                valleyProx.nearFarmer && !phoneOpen && !kitchenModalOpen && !farmerModalOpen
+                valleyProx.nearFarmer && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
                   ? 'auto'
                   : 'none',
             }}
@@ -2225,7 +2429,7 @@ export default function App() {
             >
               <Store className="h-3.5 w-3.5 text-[#4E9653]" />
               <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
-                Bác Tom • Hạt Giống
+                Quầy Bác Tom
               </span>
             </button>
           </div>
@@ -2234,11 +2438,11 @@ export default function App() {
             ref={valleyCowLabelRef}
             style={{
               opacity:
-                valleyProx.nearCow && !phoneOpen && !kitchenModalOpen && !farmerModalOpen
+                valleyProx.nearCow && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
                   ? 1
                   : 0,
               pointerEvents:
-                valleyProx.nearCow && !phoneOpen && !kitchenModalOpen && !farmerModalOpen
+                valleyProx.nearCow && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
                   ? 'auto'
                   : 'none',
             }}
@@ -2248,19 +2452,17 @@ export default function App() {
               type="button"
               onPointerDown={(e) => {
                 e.stopPropagation();
-                handleCollectMilk();
+                setActiveAnimalModal('cow');
               }}
               className="flex items-center gap-1.5 rounded-xl border-2 border-[#2B82A6] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
             >
               <Milk className="h-3.5 w-3.5 text-[#2B82A6]" />
               <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
                 {townState.animalCare?.cow?.sick
-                  ? 'Bò bị ốm! (Chữa)'
+                  ? 'Bò bị ốm'
                   : cowMilkReady
-                    ? 'Vắt sữa bò'
-                    : townState.animalCare?.cow?.fed === false
-                      ? `Bò đói (${milkCooldownSec}s)`
-                      : `Sữa bò (${milkCooldownSec}s)`}
+                    ? 'Bò Sữa (Sẵn sàng)'
+                    : `Bò Sữa (${milkCooldownSec}s)`}
               </span>
             </button>
           </div>
@@ -2269,11 +2471,11 @@ export default function App() {
             ref={valleyCoopLabelRef}
             style={{
               opacity:
-                valleyProx.nearCoop && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !artisanModalOpen
+                valleyProx.nearCoop && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
                   ? 1
                   : 0,
               pointerEvents:
-                valleyProx.nearCoop && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !artisanModalOpen
+                valleyProx.nearCoop && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
                   ? 'auto'
                   : 'none',
             }}
@@ -2283,19 +2485,17 @@ export default function App() {
               type="button"
               onPointerDown={(e) => {
                 e.stopPropagation();
-                handleCollectEggs();
+                setActiveAnimalModal('coop');
               }}
               className="flex items-center gap-1.5 rounded-xl border-2 border-[#D97706] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
             >
               <Egg className="h-3.5 w-3.5 text-[#D97706]" />
               <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
                 {townState.coopEggCount > 0
-                  ? `Nhặt trứng (x${townState.coopEggCount})`
+                  ? `Chuồng Gà (x${townState.coopEggCount})`
                   : townState.animalCare?.coop?.sick
-                    ? 'Gà bị ốm! (Chữa)'
-                    : townState.animalCare?.coop?.fed === false
-                      ? `Gà đói (${eggCooldownSec}s)`
-                      : `Chuồng gà (${eggCooldownSec}s)`}
+                    ? 'Gà bị ốm'
+                    : `Chuồng Gà (${eggCooldownSec}s)`}
               </span>
             </button>
           </div>
@@ -2304,11 +2504,11 @@ export default function App() {
             ref={valleySheepLabelRef}
             style={{
               opacity:
-                valleyProx.nearSheep && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !artisanModalOpen
+                valleyProx.nearSheep && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
                   ? 1
                   : 0,
               pointerEvents:
-                valleyProx.nearSheep && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !artisanModalOpen
+                valleyProx.nearSheep && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
                   ? 'auto'
                   : 'none',
             }}
@@ -2318,19 +2518,17 @@ export default function App() {
               type="button"
               onPointerDown={(e) => {
                 e.stopPropagation();
-                handleShearSheep();
+                setActiveAnimalModal('sheep');
               }}
               className="flex items-center gap-1.5 rounded-xl border-2 border-[#7C5B3E] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
             >
               <Scissors className="h-3.5 w-3.5 text-[#7C5B3E]" />
               <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
                 {townState.animalCare?.sheep?.sick
-                  ? 'Cừu bị ốm! (Chữa)'
+                  ? 'Cừu bị ốm'
                   : sheepWoolReady
-                    ? 'Cắt lông cừu'
-                    : townState.animalCare?.sheep?.fed === false
-                      ? `Cừu đói (${woolCooldownSec}s)`
-                      : `Cừu bông (${woolCooldownSec}s)`}
+                    ? 'Cừu Bông (Cắt lông)'
+                    : `Cừu Bông (${woolCooldownSec}s)`}
               </span>
             </button>
           </div>
@@ -2339,11 +2537,11 @@ export default function App() {
             ref={valleyHiveLabelRef}
             style={{
               opacity:
-                valleyProx.nearHive && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !artisanModalOpen
+                valleyProx.nearHive && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
                   ? 1
                   : 0,
               pointerEvents:
-                valleyProx.nearHive && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !artisanModalOpen
+                valleyProx.nearHive && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
                   ? 'auto'
                   : 'none',
             }}
@@ -2353,13 +2551,13 @@ export default function App() {
               type="button"
               onPointerDown={(e) => {
                 e.stopPropagation();
-                handleCollectHoney();
+                setActiveAnimalModal('hive');
               }}
               className="flex items-center gap-1.5 rounded-xl border-2 border-[#E59312] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
             >
               <Sparkles className="h-3.5 w-3.5 text-[#E59312]" />
               <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
-                {hiveHoneyReady ? 'Thu mật ong' : `Tổ ong (${honeyCooldownSec}s)`}
+                {hiveHoneyReady ? 'Tổ Ong (Thu mật)' : `Tổ Ong (${honeyCooldownSec}s)`}
               </span>
             </button>
           </div>
@@ -2368,11 +2566,11 @@ export default function App() {
             ref={valleyArtisanLabelRef}
             style={{
               opacity:
-                valleyProx.nearArtisan && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !artisanModalOpen
+                valleyProx.nearArtisan && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
                   ? 1
                   : 0,
               pointerEvents:
-                valleyProx.nearArtisan && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !artisanModalOpen
+                valleyProx.nearArtisan && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
                   ? 'auto'
                   : 'none',
             }}
@@ -2382,13 +2580,43 @@ export default function App() {
               type="button"
               onPointerDown={(e) => {
                 e.stopPropagation();
-                setArtisanModalOpen(true);
+                setKitchenInitialTab('artisan');
+                setKitchenModalOpen(true);
               }}
               className="flex items-center gap-1.5 rounded-xl border-2 border-[#9353B8] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
             >
               <Cog className="h-3.5 w-3.5 text-[#9353B8]" />
               <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
-                Xưởng Chế Biến ({townState.artisanSlots.length}/3)
+                Chế Biến tại Bếp ({townState.artisanSlots.length}/3)
+              </span>
+            </button>
+          </div>
+
+          <div
+            ref={valleyWellCanLabelRef}
+            style={{
+              opacity:
+                nearWellCan && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                  ? 1
+                  : 0,
+              pointerEvents:
+                nearWellCan && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                  ? 'auto'
+                  : 'none',
+            }}
+            className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+          >
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                handleToggleWellWateringCan();
+              }}
+              className="flex items-center gap-1.5 rounded-xl border-2 border-[#0284C7] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
+            >
+              <Droplets className="h-3.5 w-3.5 text-[#0284C7]" />
+              <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#0369A1]">
+                {holdingWateringCan ? 'Cất bình tưới' : 'Cầm bình tưới'}
               </span>
             </button>
           </div>
@@ -2638,6 +2866,18 @@ export default function App() {
             )}
           </div>
         )}
+
+        {/* World Watering Can Active Pill ("Cất bình") */}
+        {!phoneOpen && worldMap === 'valley' && holdingWateringCan && (
+          <button
+            type="button"
+            onClick={handleToggleWellWateringCan}
+            className="flex items-center gap-2 rounded-2xl border-2 border-[#0284C7] bg-[#E0F2FE] px-2.5 py-1.5 text-[11px] font-extrabold text-[#0369A1] shadow-md active:scale-95"
+          >
+            <Droplets className="h-4 w-4 shrink-0" />
+            <span className="whitespace-nowrap">Bình tưới · Cất bình</span>
+          </button>
+        )}
       </div>
 
       {/* Starter Gathering Guide (Dismissible 2-step tip for Wood & Stone tools) */}
@@ -2770,7 +3010,7 @@ export default function App() {
         !backpackOpen &&
         !kitchenModalOpen &&
         !farmerModalOpen &&
-        !artisanModalOpen &&
+        !activeAnimalModal &&
         !activeTownNpcId &&
         !caughtFish &&
         !caughtBug &&
@@ -3032,9 +3272,10 @@ export default function App() {
         onEatArtisan={handleEatArtisan}
       />
 
-      {/* Valley Kitchen, Farmer Tom & Artisan Workshop Modals */}
+      {/* Valley Kitchen (Cook + Artisan + Feed), Bác Tom Shop & Direct Animal Care Modals */}
       <ValleyKitchenModal
         open={kitchenModalOpen && !phoneOpen}
+        initialTab={kitchenInitialTab}
         onClose={() => setKitchenModalOpen(false)}
         townState={townState}
         valleyTimeNow={valleyTimeNow}
@@ -3042,11 +3283,23 @@ export default function App() {
         onCollectCookSlot={handleCollectCookSlot}
         onHoldDish={handleHoldDish}
         onEatDish={handleEatDish}
+        onStartArtisanSlot={handleStartArtisanSlot}
+        onCollectArtisanSlot={handleCollectArtisanSlot}
+        onEatArtisan={handleEatArtisan}
+        onCraftFeedFromCrop={handleCraftFeedFromCrop}
       />
 
       <ValleyFarmerModal
         open={farmerModalOpen && !phoneOpen}
         onClose={() => setFarmerModalOpen(false)}
+        townState={townState}
+        onBuySeedPack={handleBuySeedPack}
+        onBuyValleySupply={handleBuyValleySupply}
+      />
+
+      <ValleyAnimalModal
+        animalKind={!phoneOpen ? activeAnimalModal : null}
+        onClose={() => setActiveAnimalModal(null)}
         townState={townState}
         cowMilkReady={cowMilkReady}
         milkCooldownSec={milkCooldownSec}
@@ -3055,25 +3308,12 @@ export default function App() {
         woolCooldownSec={woolCooldownSec}
         hiveHoneyReady={hiveHoneyReady}
         honeyCooldownSec={honeyCooldownSec}
-        onBuySeedPack={handleBuySeedPack}
-        onBuyValleySupply={handleBuyValleySupply}
-        onCraftFeedFromCrop={handleCraftFeedFromCrop}
-        onFeedAnimalGroup={handleFeedAnimalGroup}
-        onCureAnimalGroup={handleCureAnimalGroup}
         onCollectMilk={handleCollectMilk}
         onCollectEggs={handleCollectEggs}
         onShearSheep={handleShearSheep}
         onCollectHoney={handleCollectHoney}
-      />
-
-      <ValleyArtisanModal
-        open={artisanModalOpen && !phoneOpen}
-        onClose={() => setArtisanModalOpen(false)}
-        townState={townState}
-        valleyTimeNow={valleyTimeNow}
-        onStartArtisanSlot={handleStartArtisanSlot}
-        onCollectArtisanSlot={handleCollectArtisanSlot}
-        onEatArtisan={handleEatArtisan}
+        onFeedAnimalGroup={handleFeedAnimalGroup}
+        onCureAnimalGroup={handleCureAnimalGroup}
       />
 
       {/* Hot Air Balloon Destination Modal (Đảo Mây <-> Thung Lũng Nông Trại) */}
@@ -3141,21 +3381,23 @@ export default function App() {
       {/* Valley Targeted Farm Plot Status Pill */}
       {worldMap === 'valley' &&
         nearbyFarmPlot &&
+        !farmTrayMode &&
         !phoneOpen &&
         !backpackOpen &&
         !kitchenModalOpen &&
         !farmerModalOpen &&
+        !activeAnimalModal &&
         !heldShowcaseCritter &&
         (() => {
           const def = nearbyFarmPlot.cropId
             ? getCropById(nearbyFarmPlot.cropId)
             : null;
-          let statusText = 'Ô cỏ trống — Cầm Cuốc đất để cuốc';
+          let statusText = 'Ô cỏ trống — Cầm Cuốc vườn để cuốc';
           if (nearbyFarmPlot.stage === 'tilled') {
-            const fertTag = nearbyFarmPlot.fertilized ? ' • Đã bón phân' : '';
+            const fertTag = nearbyFarmPlot.fertilized ? ' · Bón phân' : '';
             statusText = nearbyFarmPlot.watered
-              ? `Đất đã cuốc & tưới${fertTag} — Sẵn sàng gieo hạt`
-              : `Đất đã cuốc${fertTag} — Gieo hạt hoặc tưới nước`;
+              ? `Đất đã cuốc & tưới${fertTag} · Chạm đất để gieo`
+              : `Đất đã cuốc${fertTag} · Chạm đất để gieo hạt`;
           } else if (nearbyFarmPlot.stage === 'planted' && def) {
             const mult =
               (nearbyFarmPlot.watered ? def.waterSpeedMultiplier : 1) *
@@ -3165,17 +3407,232 @@ export default function App() {
               Math.ceil((def.growSeconds - nearbyFarmPlot.elapsedSec) / mult),
             );
             statusText = `${def.harvestName} (${remSec}s)${
-              nearbyFarmPlot.watered ? ' • Đã tưới' : ''
-            }${nearbyFarmPlot.fertilized ? ' • Bón phân' : ''}`;
+              nearbyFarmPlot.watered ? ' · Đã tưới' : ''
+            }${nearbyFarmPlot.fertilized ? ' · Bón phân' : ''}`;
           } else if (nearbyFarmPlot.stage === 'ready' && def) {
-            statusText = `${def.harvestName} chín rồi! Bấm Thu hoạch`;
+            statusText = `${def.harvestName} chín rồi! Chạm cây dùng Lưỡi hái`;
           }
           return (
-            <div className="pointer-events-none fixed bottom-24 left-1/2 z-10 -translate-x-1/2 rounded-full border-2 border-[#A8D5BA] bg-[#FFFDF7]/95 px-3 py-1 text-[11px] font-extrabold text-[#2B5D3F] shadow-md sm:bottom-6">
+            <div className="pointer-events-none fixed bottom-24 left-1/2 z-10 -translate-x-1/2 rounded-full border-2 border-[#A8D5BA] bg-[#FFFDF7] px-3 py-1 text-[11px] font-extrabold text-[#2B5D3F] shadow-md sm:bottom-6">
               {statusText}
             </div>
           );
         })()}
+
+      {/* Hay Day Drag-to-Plant Seed Bag Tray & Drag-to-Harvest Sickle Tray */}
+      {worldMap === 'valley' &&
+        farmTrayMode &&
+        !phoneOpen &&
+        !backpackOpen &&
+        !kitchenModalOpen &&
+        !farmerModalOpen &&
+        !activeAnimalModal && (
+          <div className="fixed bottom-4 left-1/2 z-30 w-[min(450px,calc(100vw-24px))] -translate-x-1/2 rounded-3xl border-[3px] border-[#4E9653] bg-[#FFFDF7] p-2.5 shadow-2xl">
+            <div className="mb-1.5 flex items-center justify-between px-1">
+              <span className="text-[11px] font-extrabold text-[#2D2620]">
+                {farmTrayMode === 'seed'
+                  ? 'Kéo túi hạt qua các ô đất để gieo'
+                  : 'Kéo lưỡi hái qua cây chín để thu hoạch'}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSweepDragItem(null);
+                  setFarmTrayMode(null);
+                }}
+                aria-label="Đóng khay nông trại"
+                className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F3E9D8] text-[#5A4E43] hover:bg-[#E7D8BE]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {farmTrayMode === 'seed' ? (
+              ownedSeedList.length === 0 &&
+              (townState.inventory.item_fertilizer ?? 0) <= 0 ? (
+                <div className="flex items-center justify-between rounded-2xl bg-[#FAF4E8] px-3 py-2 text-xs font-bold text-[#6B5D50]">
+                  <span>Chưa có hạt giống nào.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFarmTrayMode(null);
+                      setFarmerModalOpen(true);
+                    }}
+                    className="rounded-xl bg-[#4E9653] px-3 py-1 text-[11px] font-extrabold text-white"
+                  >
+                    Ghé Bác Tom
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {ownedSeedList.map((crop) => {
+                    const qty = townState.inventory[crop.seedId] ?? 0;
+                    const isDragging =
+                      sweepDragItem?.kind === 'seed' &&
+                      sweepDragItem.seedId === crop.seedId;
+                    return (
+                      <div
+                        key={crop.seedId}
+                        role="button"
+                        tabIndex={0}
+                        onPointerDown={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          sweptPlotsRef.current.clear();
+                          setSelectedSeedId(crop.seedId);
+                          setSweepDragItem({
+                            kind: 'seed',
+                            seedId: crop.seedId,
+                            label: crop.seedName,
+                            x: e.clientX,
+                            y: e.clientY,
+                          });
+                        }}
+                        className={`flex w-20 shrink-0 cursor-grab touch-none select-none flex-col items-center rounded-2xl border-2 p-1.5 transition-transform ${
+                          isDragging
+                            ? 'scale-95 border-[#4E9653] bg-[#EAF7EC] opacity-60'
+                            : 'border-[#E2D4BD] bg-[#FAF4E8] hover:border-[#4E9653]'
+                        }`}
+                      >
+                        <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFFDF7]">
+                          <Item3DIcon itemId={crop.seedId} className="h-9 w-9" />
+                          <span className="absolute -bottom-1 -right-1 rounded bg-[#2D2620] px-1 text-[9px] font-extrabold tabular-nums text-white">
+                            x{qty}
+                          </span>
+                        </div>
+                        <span className="mt-1 w-full truncate text-center text-[9.5px] font-extrabold text-[#2D2620]">
+                          {crop.harvestName}
+                        </span>
+                      </div>
+                    );
+                  })}
+
+                  {(townState.inventory.item_fertilizer ?? 0) > 0 && (
+                    <div
+                      role="button"
+                      tabIndex={0}
+                      onPointerDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        sweptPlotsRef.current.clear();
+                        setSweepDragItem({
+                          kind: 'fertilizer',
+                          label: 'Phân bón',
+                          x: e.clientX,
+                          y: e.clientY,
+                        });
+                      }}
+                      className={`flex w-20 shrink-0 cursor-grab touch-none select-none flex-col items-center rounded-2xl border-2 p-1.5 transition-transform ${
+                        sweepDragItem?.kind === 'fertilizer'
+                          ? 'scale-95 border-[#2E7D32] bg-[#E8F5E9] opacity-60'
+                          : 'border-[#B6E0C8] bg-[#ECF9F1] hover:border-[#2E7D32]'
+                      }`}
+                    >
+                      <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFFDF7]">
+                        <Item3DIcon itemId="item_fertilizer" className="h-9 w-9" />
+                        <span className="absolute -bottom-1 -right-1 rounded bg-[#2D2620] px-1 text-[9px] font-extrabold tabular-nums text-white">
+                          x{townState.inventory.item_fertilizer ?? 0}
+                        </span>
+                      </div>
+                      <span className="mt-1 w-full truncate text-center text-[9.5px] font-extrabold text-[#236544]">
+                        Phân bón
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )
+            ) : (
+              <div className="flex items-center justify-center py-1">
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    sweptPlotsRef.current.clear();
+                    setSweepDragItem({
+                      kind: 'harvest',
+                      label: 'Lưỡi hái',
+                      x: e.clientX,
+                      y: e.clientY,
+                    });
+                  }}
+                  className={`flex cursor-grab touch-none select-none items-center gap-3 rounded-2xl border-2 px-5 py-2 transition-transform ${
+                    sweepDragItem?.kind === 'harvest'
+                      ? 'scale-95 border-[#D97706] bg-[#FEF3C7] opacity-60'
+                      : 'border-[#D97706] bg-[#FFF8EB] hover:bg-[#FEF3C7]'
+                  }`}
+                >
+                  <svg
+                    viewBox="0 0 36 36"
+                    className="h-9 w-9 shrink-0"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M8 29 L22 14"
+                      stroke="#8D5524"
+                      strokeWidth="3.5"
+                      strokeLinecap="round"
+                    />
+                    <path
+                      d="M21 15 C26 9, 32 9, 33 14 C27 13, 24 16, 22 19 Z"
+                      fill="#CBD5E1"
+                      stroke="#475569"
+                      strokeWidth="1.6"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <div className="text-left">
+                    <p className="text-xs font-extrabold text-[#92400E]">
+                      Lưỡi Hái Thu Hoạch
+                    </p>
+                    <p className="text-[10px] font-bold text-[#B45309]">
+                      Giữ & kéo lên cây chín
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+      {/* Floating Ghost Icon Following Finger/Mouse During Hay Day Drag Sweep */}
+      {sweepDragItem && (
+        <div
+          style={{
+            transform: `translate3d(${sweepDragItem.x}px, ${sweepDragItem.y}px, 0) translate(-50%, -65%)`,
+          }}
+          className="pointer-events-none fixed left-0 top-0 z-50 flex flex-col items-center"
+        >
+          <div className="flex h-14 w-14 -rotate-12 items-center justify-center rounded-2xl border-2 border-[#4E9653] bg-[#FFFDF7] shadow-xl">
+            {sweepDragItem.kind === 'harvest' ? (
+              <svg viewBox="0 0 36 36" className="h-10 w-10" fill="none">
+                <path
+                  d="M8 29 L22 14"
+                  stroke="#8D5524"
+                  strokeWidth="3.5"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M21 15 C26 9, 32 9, 33 14 C27 13, 24 16, 22 19 Z"
+                  fill="#CBD5E1"
+                  stroke="#475569"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ) : sweepDragItem.kind === 'fertilizer' ? (
+              <Item3DIcon itemId="item_fertilizer" className="h-11 w-11" />
+            ) : (
+              <Item3DIcon
+                itemId={sweepDragItem.seedId ?? 'seed_strawberry'}
+                className="h-11 w-11"
+              />
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Close-up Caught Fish / Bug Banner */}
       <FishingCatchBanner
@@ -3192,10 +3649,12 @@ export default function App() {
           {worldMap === 'valley' &&
             nearbyFarmPlot?.stage === 'tilled' &&
             activePlantSeed &&
+            !farmTrayMode &&
             !phoneOpen &&
             !backpackOpen &&
             !kitchenModalOpen &&
-            !farmerModalOpen && (
+            !farmerModalOpen &&
+            !activeAnimalModal && (
               <div className="flex items-center gap-2">
                 {ownedSeedList.length > 1 && (
                   <button
@@ -3237,10 +3696,12 @@ export default function App() {
           {/* Valley Harvest Ready Crop Button */}
           {worldMap === 'valley' &&
             nearbyFarmPlot?.stage === 'ready' &&
+            !farmTrayMode &&
             !phoneOpen &&
             !backpackOpen &&
             !kitchenModalOpen &&
-            !farmerModalOpen && (
+            !farmerModalOpen &&
+            !activeAnimalModal && (
               <button
                 type="button"
                 onPointerDown={(e) => {
@@ -3259,11 +3720,14 @@ export default function App() {
 
           {/* Valley Hoe Single Tile + Hoe ALL Tiles ("Cuốc mọi ô") */}
           {worldMap === 'valley' &&
-            equippedDef?.id === 'tool_hoe_wood' &&
+            (equippedDef?.id === 'tool_hoe_wood' ||
+              equippedDef?.id === 'tool_hoe_stone') &&
+            !farmTrayMode &&
             !phoneOpen &&
             !backpackOpen &&
             !kitchenModalOpen &&
-            !farmerModalOpen && (
+            !farmerModalOpen &&
+            !activeAnimalModal && (
               <div className="flex items-center gap-2">
                 {hasGrassPlot && (
                   <button
@@ -3304,14 +3768,16 @@ export default function App() {
 
           {/* Valley Watering Can Button */}
           {worldMap === 'valley' &&
-            equippedDef?.id === 'tool_watering_can' &&
+            holdingWateringCan &&
             nearbyFarmPlot &&
             nearbyFarmPlot.stage !== 'grass' &&
             !nearbyFarmPlot.watered &&
+            !farmTrayMode &&
             !phoneOpen &&
             !backpackOpen &&
             !kitchenModalOpen &&
-            !farmerModalOpen && (
+            !farmerModalOpen &&
+            !activeAnimalModal && (
               <button
                 type="button"
                 onPointerDown={(e) => {
@@ -3334,10 +3800,12 @@ export default function App() {
             (nearbyFarmPlot.stage === 'tilled' || nearbyFarmPlot.stage === 'planted') &&
             !nearbyFarmPlot.fertilized &&
             (townState.inventory.item_fertilizer ?? 0) > 0 &&
+            !farmTrayMode &&
             !phoneOpen &&
             !backpackOpen &&
             !kitchenModalOpen &&
-            !farmerModalOpen && (
+            !farmerModalOpen &&
+            !activeAnimalModal && (
               <button
                 type="button"
                 onPointerDown={(e) => {
@@ -3354,11 +3822,14 @@ export default function App() {
               </button>
             )}
 
-          {worldMap === 'island' &&
+          {(worldMap === 'island' || worldMap === 'valley') &&
             equippedDef?.id === 'tool_rod_wood' &&
             (canFish || fishingPhase !== 'idle') &&
             !phoneOpen &&
             !backpackOpen &&
+            !kitchenModalOpen &&
+            !farmerModalOpen &&
+            !activeAnimalModal &&
             !activeTownNpcId && (
               <button
                 type="button"
@@ -3392,7 +3863,7 @@ export default function App() {
             !backpackOpen &&
             !kitchenModalOpen &&
             !farmerModalOpen &&
-            !artisanModalOpen &&
+            !activeAnimalModal &&
             !activeTownNpcId &&
             !jacobOpen && (
               <button
