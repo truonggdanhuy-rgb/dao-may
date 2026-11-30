@@ -1,0 +1,148 @@
+export type CharacterSpecies = 'dog' | 'rabbit';
+
+export type ActionType = 'idle' | 'walk' | 'run' | 'jump' | 'wave' | 'sit';
+
+export type CameraPreset = 'animal-crossing' | 'orbit' | 'closeup' | 'overview';
+
+export type TopOption =
+  | 'explorer-vest'
+  | 'cozy-sweater'
+  | 'garden-overalls'
+  | 'forest-hoodie';
+
+export type BottomOption = 'adventure-shorts' | 'pleated-skirt' | 'comfy-pants';
+
+export type HatOption = 'none' | 'pot-hat' | 'straw-hat' | 'beret';
+
+export type PropOption =
+  | 'none'
+  | 'wooden-stick'
+  | 'leaf-umbrella'
+  | 'explorer-pack';
+
+export interface OutfitConfig {
+  furColor: string;
+  secondaryFurColor: string;
+  top: TopOption;
+  topColor: string;
+  bottom: BottomOption;
+  bottomColor: string;
+  hat: HatOption;
+  prop: PropOption;
+}
+
+export interface CharacterPresetInfo {
+  id: CharacterSpecies;
+  name: string;
+  genderLabel: string;
+  subtitle: string;
+  defaultOutfit: OutfitConfig;
+  furSwatches: { label: string; primary: string; secondary: string }[];
+}
+
+export const CHARACTER_PRESETS: Record<CharacterSpecies, CharacterPresetInfo> = {
+  dog: {
+    id: 'dog',
+    name: 'Cún Nâu',
+    genderLabel: 'Nam',
+    subtitle: 'Lấy cảm hứng từ chú chó trong Lil Gator Game',
+    defaultOutfit: {
+      furColor: '#8B5A3C',
+      secondaryFurColor: '#EBD3B8',
+      top: 'explorer-vest',
+      topColor: '#16A39A',
+      bottom: 'adventure-shorts',
+      bottomColor: '#5C4033',
+      hat: 'none',
+      prop: 'wooden-stick',
+    },
+    furSwatches: [
+      { label: 'Nâu Ca Cao', primary: '#8B5A3C', secondary: '#EBD3B8' },
+      { label: 'Vàng Shiba', primary: '#D98E45', secondary: '#FFF1DC' },
+      { label: 'Kem Sữa', primary: '#D8BFA3', secondary: '#FFF9F0' },
+      { label: 'Xám Tro', primary: '#6E747E', secondary: '#E5E8EC' },
+    ],
+  },
+  rabbit: {
+    id: 'rabbit',
+    name: 'Thỏ Trắng',
+    genderLabel: 'Nữ',
+    subtitle: 'Tai dài biểu cảm, dáng chibi dễ phối váy áo',
+    defaultOutfit: {
+      furColor: '#FFF9F4',
+      secondaryFurColor: '#FFB8C6',
+      top: 'cozy-sweater',
+      topColor: '#F08A82',
+      bottom: 'pleated-skirt',
+      bottomColor: '#6E8EC9',
+      hat: 'none',
+      prop: 'none',
+    },
+    furSwatches: [
+      { label: 'Trắng Sữa', primary: '#FFF8F2', secondary: '#FFB6C1' },
+      { label: 'Hồng Phấn', primary: '#F9DCE2', secondary: '#F29BB2' },
+      { label: 'Bơ Nhạt', primary: '#F5E5C0', secondary: '#F3B4B8' },
+      { label: 'Nâu Nhạt', primary: '#C69F80', secondary: '#F7C6CA' },
+    ],
+  },
+};
+
+export const ACTION_OPTIONS: { id: ActionType; label: string }[] = [
+  { id: 'idle', label: 'Đứng thở' },
+  { id: 'walk', label: 'Đi bộ' },
+  { id: 'run', label: 'Chạy vui' },
+  { id: 'jump', label: 'Nhảy bật' },
+  { id: 'wave', label: 'Vẫy tay' },
+  { id: 'sit', label: 'Ngồi nghỉ' },
+];
+
+export const TOP_OPTIONS: { id: TopOption; label: string }[] = [
+  { id: 'explorer-vest', label: 'Ghi-lê' },
+  { id: 'cozy-sweater', label: 'Áo len' },
+  { id: 'garden-overalls', label: 'Áo yếm' },
+  { id: 'forest-hoodie', label: 'Hoodie' },
+];
+
+export const TOP_COLOR_SWATCHES: { label: string; color: string }[] = [
+  { label: 'Ngọc Lam', color: '#16A39A' },
+  { label: 'Cam Đào', color: '#EA7B58' },
+  { label: 'Vàng Mù Tạt', color: '#E3A735' },
+  { label: 'Xanh Rêu', color: '#58945F' },
+  { label: 'Tím Oải Hương', color: '#8C74C4' },
+  { label: 'Đỏ Dâu', color: '#D9535A' },
+];
+
+export const BOTTOM_OPTIONS: { id: BottomOption; label: string }[] = [
+  { id: 'adventure-shorts', label: 'Quần short' },
+  { id: 'pleated-skirt', label: 'Váy xòe' },
+  { id: 'comfy-pants', label: 'Quần dài' },
+];
+
+export const BOTTOM_COLOR_SWATCHES: { label: string; color: string }[] = [
+  { label: 'Nâu Đất', color: '#5C4033' },
+  { label: 'Xanh Denim', color: '#537BB8' },
+  { label: 'Be Sáng', color: '#CBB89D' },
+  { label: 'Rêu Đậm', color: '#3E5F47' },
+  { label: 'Đỏ Đô', color: '#9E424A' },
+];
+
+export const HAT_OPTIONS: { id: HatOption; label: string }[] = [
+  { id: 'none', label: 'Không mũ' },
+  { id: 'pot-hat', label: 'Mũ Nồi Đất' },
+  { id: 'straw-hat', label: 'Mũ Rơm' },
+  { id: 'beret', label: 'Mũ Beret' },
+];
+
+export const PROP_OPTIONS: { id: PropOption; label: string }[] = [
+  { id: 'none', label: 'Tay không' },
+  { id: 'wooden-stick', label: 'Gậy Gỗ' },
+  { id: 'leaf-umbrella', label: 'Ô Lá Xanh' },
+  { id: 'explorer-pack', label: 'Ba Lô' },
+];
+
+export const CAMERA_PRESETS: { id: CameraPreset; label: string }[] = [
+  { id: 'animal-crossing', label: 'Animal Crossing' },
+  { id: 'overview', label: 'Toàn cảnh đảo' },
+  { id: 'orbit', label: 'Xoay 360°' },
+  { id: 'closeup', label: 'Cận mặt' },
+];

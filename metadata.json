@@ -1,0 +1,6 @@
+{
+  "name": "Cozy Critter Workshop 3D",
+  "description": "3D stylized chibi animal character creator and animation previewer optimized for all mobile and desktop devices.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
