@@ -34,7 +34,6 @@ export interface OutfitConfig {
 export interface CharacterPresetInfo {
   id: CharacterSpecies;
   name: string;
-  genderLabel: string;
   subtitle: string;
   defaultOutfit: OutfitConfig;
   furSwatches: { label: string; primary: string; secondary: string }[];
@@ -44,7 +43,6 @@ export const CHARACTER_PRESETS: Record<CharacterSpecies, CharacterPresetInfo> = 
   dog: {
     id: 'dog',
     name: 'Cún Nâu',
-    genderLabel: 'Nam',
     subtitle: 'Lấy cảm hứng từ chú chó trong Lil Gator Game',
     defaultOutfit: {
       furColor: '#8B5A3C',
@@ -66,7 +64,6 @@ export const CHARACTER_PRESETS: Record<CharacterSpecies, CharacterPresetInfo> = 
   rabbit: {
     id: 'rabbit',
     name: 'Thỏ Trắng',
-    genderLabel: 'Nữ',
     subtitle: 'Tai dài biểu cảm, dáng chibi dễ phối váy áo',
     defaultOutfit: {
       furColor: '#FFF9F4',

@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Camera,
-  ChevronLeft,
+  Check,
   Heart,
+  Home,
+  Pencil,
   RotateCcw,
   Shirt,
   Smile,
-  Smartphone,
   Sparkles,
   X,
   Zap,
@@ -35,12 +36,16 @@ import {
 } from '../wardrobe/WardrobeItemIcon';
 
 type PhoneScreen = 'home' | 'wardrobe' | 'character' | 'action' | 'camera';
+type WardrobeTab = 'top' | 'bottom' | 'hat' | 'prop';
 
 interface PhoneHUDProps {
   open: boolean;
   onToggleOpen: () => void;
   species: CharacterSpecies;
   onSelectSpecies: (species: CharacterSpecies) => void;
+  characterName: string;
+  customNames: Record<CharacterSpecies, string>;
+  onChangeCharacterName: (name: string) => void;
   outfit: OutfitConfig;
   onChangeOutfit: (next: OutfitConfig) => void;
   action: ActionType;
@@ -85,6 +90,9 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
   onToggleOpen,
   species,
   onSelectSpecies,
+  characterName,
+  customNames,
+  onChangeCharacterName,
   outfit,
   onChangeOutfit,
   action,
@@ -97,8 +105,30 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
   happiness,
 }) => {
   const [screen, setScreen] = useState<PhoneScreen>('home');
+  const [wardrobeTab, setWardrobeTab] = useState<WardrobeTab>('top');
+  const [editingName, setEditingName] = useState(false);
+  const [draftName, setDraftName] = useState(characterName);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const presetInfo = CHARACTER_PRESETS[species];
 
+  useEffect(() => {
+    setDraftName(characterName);
+    setEditingName(false);
+  }, [characterName, species]);
+
+  useEffect(() => {
+    if (editingName) {
+      nameInputRef.current?.focus();
+      nameInputRef.current?.select();
+    }
+  }, [editingName]);
+
+  const commitNameEdit = () => {
+    onChangeCharacterName(draftName);
+    setEditingName(false);
+  };
+
+  // Cute handheld miniature smartphone icon (closed state)
   if (!open) {
     return (
       <button
@@ -108,13 +138,36 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
           onToggleOpen();
         }}
         aria-label="Mở điện thoại Đảo Mây"
-        className="fixed right-3 top-3 z-20 flex h-12 w-10 flex-col items-center justify-between rounded-[14px] border-2 border-[#D9CCB8] bg-[#FFFDF7] p-1.5 shadow-md transition-transform active:scale-95 hover:scale-105 sm:right-5 sm:top-5"
+        className="fixed right-3 top-3 z-20 flex h-[54px] w-[42px] flex-col items-center justify-between rounded-[14px] border-2 border-[#7CC79D] bg-[#FFFDF8] p-1 shadow-md transition-transform hover:scale-105 active:scale-95 sm:right-5 sm:top-5"
       >
-        <div className="h-0.5 w-3.5 rounded-full bg-[#D1C3AF]" />
-        <div className="flex h-6 w-full items-center justify-center rounded-[7px] bg-[#E8F4EC]">
-          <Smartphone className="h-4 w-4 text-[#469B6C]" />
+        {/* Top Phone Speaker & Camera */}
+        <div className="flex items-center gap-0.5 pt-0.5">
+          <span className="h-[2.5px] w-3 rounded-full bg-[#B9DFC9]" />
+          <span className="h-[2.5px] w-[2.5px] rounded-full bg-[#8ED3AD]" />
         </div>
-        <div className="h-1 w-1 rounded-full bg-[#C9BBA7]" />
+
+        {/* Mini Pastel Sky Screen with Cute Cloud & Sprout SVG */}
+        <div className="flex h-[32px] w-full items-center justify-center rounded-[8px] border border-[#CBEAD8] bg-gradient-to-b from-[#BCE9FF] via-[#DCF4FF] to-[#E6F8EE]">
+          <svg viewBox="0 0 28 24" className="h-5 w-5">
+            {/* Fluffy sky cloud */}
+            <path
+              d="M7 17.5h13.5a3.5 3.5 0 0 0 .4-6.98A4.8 4.8 0 0 0 11.7 8.4a3.9 3.9 0 0 0-4.7 3.8A2.8 2.8 0 0 0 7 17.5Z"
+              fill="#FFFFFF"
+            />
+            {/* Tiny leaf sprout badge */}
+            <path
+              d="M14 14.5v-3.5M14 12.2c-1.8-.4-2.8-1.5-2.5-2.7 1.6.1 2.7 1.1 2.5 2.7Zm0-.6c1.8-.4 2.8-1.5 2.5-2.7-1.6.1-2.7 1.1-2.5 2.7Z"
+              stroke="#4AA572"
+              strokeWidth="1.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="#7ED19E"
+            />
+          </svg>
+        </div>
+
+        {/* Cute Home Button Dot */}
+        <div className="h-1.5 w-1.5 rounded-full border border-[#7CC79D] bg-[#CBEAD8]" />
       </button>
     );
   }
@@ -123,162 +176,232 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
     home: 'Đảo Mây',
     wardrobe: 'Tủ đồ',
     character: 'Nhân vật',
-    action: 'Hành động',
+    action: 'Điệu bộ',
     camera: 'Góc nhìn',
   };
+
+  const dockItems: {
+    id: PhoneScreen;
+    label: string;
+    icon: React.ReactNode;
+    activeClass: string;
+  }[] = [
+    {
+      id: 'home',
+      label: 'Chính',
+      icon: <Home className="h-3.5 w-3.5" />,
+      activeClass: 'bg-[#E6F6EC] text-[#2F8456]',
+    },
+    {
+      id: 'wardrobe',
+      label: 'Tủ đồ',
+      icon: <Shirt className="h-3.5 w-3.5" />,
+      activeClass: 'bg-[#FDECE2] text-[#C85F29]',
+    },
+    {
+      id: 'character',
+      label: 'Bé thú',
+      icon: <Sparkles className="h-3.5 w-3.5" />,
+      activeClass: 'bg-[#E6F6EC] text-[#2F8456]',
+    },
+    {
+      id: 'action',
+      label: 'Điệu bộ',
+      icon: <Smile className="h-3.5 w-3.5" />,
+      activeClass: 'bg-[#FCF2DB] text-[#B7791F]',
+    },
+    {
+      id: 'camera',
+      label: 'Góc nhìn',
+      icon: <Camera className="h-3.5 w-3.5" />,
+      activeClass: 'bg-[#E4F2FC] text-[#2C7DB3]',
+    },
+  ];
 
   return (
     <aside
       aria-label="Điện thoại Đảo Mây"
-      className="fixed right-3 top-3 z-30 flex w-[min(308px,calc(100vw-24px))] flex-col rounded-[26px] border-[3px] border-[#DDD0BC] bg-[#FFFDF7] p-3 shadow-xl sm:right-5 sm:top-5"
+      className="fixed right-2.5 top-2.5 z-30 flex max-h-[calc(100dvh-96px)] w-[min(266px,calc(100vw-20px))] flex-col rounded-[24px] border-[3px] border-[#8AD1AA] bg-[#FFFDF7] p-2.5 shadow-xl sm:right-4 sm:top-4"
     >
-      {/* Top Smartphone Bezel / Header */}
-      <div className="mb-2.5 flex items-center justify-between border-b border-[#EFE6D6] pb-2">
-        <div className="flex items-center gap-1.5">
-          {screen !== 'home' ? (
-            <button
-              type="button"
-              onClick={() => setScreen('home')}
-              aria-label="Quay lại"
-              className="flex h-7 w-7 items-center justify-center rounded-full bg-[#F5EDE0] text-[#4B3F35] hover:bg-[#EAE0CE]"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-          ) : (
-            <span className="ml-1 h-2 w-2 rounded-full bg-[#469B6C]" />
-          )}
-          <span className="font-display text-sm font-extrabold text-[#2D2620]">
-            {screenTitle[screen]}
-          </span>
-        </div>
+      {/* Top Cute Phone Speaker Notch */}
+      <div className="mb-1 flex items-center justify-center gap-1.5">
+        <span className="h-1 w-8 rounded-full bg-[#CBEAD8]" />
+        <span className="h-1.5 w-1.5 rounded-full bg-[#97D8B4]" />
+      </div>
 
+      {/* Screen Title Bar */}
+      <div className="mb-2 flex items-center justify-between border-b border-[#EFE6D6] pb-1.5">
+        <span className="pl-1 font-display text-xs font-extrabold text-[#2D2620]">
+          {screenTitle[screen]}
+        </span>
         <button
           type="button"
           onClick={onToggleOpen}
           aria-label="Đóng điện thoại"
-          className="flex h-7 w-7 items-center justify-center rounded-full bg-[#F5EDE0] text-[#5A4E43] hover:bg-[#EAE0CE]"
+          className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F5EDE0] text-[#5A4E43] hover:bg-[#EAE0CE] active:scale-95"
         >
-          <X className="h-4 w-4" />
+          <X className="h-3.5 w-3.5" />
         </button>
       </div>
 
-      {/* Screen 1: Phone Home (Resident Card + App Grid) */}
-      {screen === 'home' && (
-        <div className="space-y-3">
-          {/* Top Resident Card */}
-          <div className="rounded-2xl border border-[#E6DAC6] bg-[#F7EFE2] p-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E2D6C3] bg-[#FFFDF7]">
-                <SpeciesMiniAvatar
-                  species={species}
-                  furColor={outfit.furColor}
-                  secondaryColor={outfit.secondaryFurColor}
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="truncate font-display text-sm font-extrabold text-[#2D2620]">
-                    {presetInfo.name}
-                  </span>
-                  <span className="rounded-md bg-[#EAE0CE] px-1.5 py-0.5 text-[10px] font-semibold text-[#5C4E42]">
-                    {presetInfo.genderLabel}
-                  </span>
+      {/* Scroll-safe Body */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {/* Screen 1: Compact Home Screen */}
+        {screen === 'home' && (
+          <div className="space-y-2.5">
+            {/* Compact Resident Card (No gender, tap name to rename) */}
+            <div className="rounded-2xl border border-[#E6DAC6] bg-[#F7EFE2] p-2.5">
+              <div className="flex items-center gap-2">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E2D6C3] bg-[#FFFDF7]">
+                  <SpeciesMiniAvatar
+                    species={species}
+                    furColor={outfit.furColor}
+                    secondaryColor={outfit.secondaryFurColor}
+                  />
                 </div>
-                <p className="mt-0.5 text-[11px] font-medium text-[#6B5D50]">
-                  Đến Đảo Mây: {arrivalDateLabel}
-                </p>
+
+                <div className="min-w-0 flex-1">
+                  {editingName ? (
+                    <div className="flex items-center gap-1">
+                      <input
+                        ref={nameInputRef}
+                        type="text"
+                        maxLength={18}
+                        value={draftName}
+                        onChange={(e) => setDraftName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') commitNameEdit();
+                          if (e.key === 'Escape') {
+                            setDraftName(characterName);
+                            setEditingName(false);
+                          }
+                        }}
+                        onBlur={commitNameEdit}
+                        aria-label="Đổi tên nhân vật"
+                        className="w-full min-w-0 rounded-lg border border-[#7CC79D] bg-white px-1.5 py-0.5 font-display text-xs font-bold text-[#2D2620] outline-none"
+                      />
+                      <button
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          commitNameEdit();
+                        }}
+                        aria-label="Lưu tên"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#469B6C] text-white"
+                      >
+                        <Check className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setEditingName(true)}
+                      title="Chạm để đổi tên"
+                      className="group flex max-w-full items-center gap-1 rounded-md px-0.5 text-left transition-colors hover:bg-[#EDE2D0]"
+                    >
+                      <span className="truncate font-display text-xs font-extrabold text-[#2D2620]">
+                        {characterName}
+                      </span>
+                      <Pencil className="h-3 w-3 shrink-0 text-[#8C7B6B] group-hover:text-[#469B6C]" />
+                    </button>
+                  )}
+
+                  <p className="mt-0.5 text-[10px] font-medium text-[#6B5D50]">
+                    Đến đảo: {arrivalDateLabel}
+                  </p>
+                </div>
+              </div>
+
+              {/* Compact Side-by-Side Energy & Happiness Bars */}
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <div>
+                  <div className="mb-0.5 flex items-center justify-between text-[10px] font-semibold text-[#4B3F35]">
+                    <span className="flex items-center gap-0.5">
+                      <Zap className="h-2.5 w-2.5 text-[#469B6C]" />
+                      Sức
+                    </span>
+                    <span className="tabular-nums">{energy}%</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E5DAC7]">
+                    <div
+                      className="h-full rounded-full bg-[#53AC6D] transition-all duration-300"
+                      style={{ width: `${energy}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <div className="mb-0.5 flex items-center justify-between text-[10px] font-semibold text-[#4B3F35]">
+                    <span className="flex items-center gap-0.5">
+                      <Heart className="h-2.5 w-2.5 text-[#E26D7A]" />
+                      Vui
+                    </span>
+                    <span className="tabular-nums">{happiness}%</span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E5DAC7]">
+                    <div
+                      className="h-full rounded-full bg-[#EE7C87] transition-all duration-300"
+                      style={{ width: `${happiness}%` }}
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* 2 Progress Bars: Năng lượng & Hạnh phúc */}
-            <div className="mt-2.5 space-y-1.5">
-              <div>
-                <div className="mb-0.5 flex items-center justify-between text-[11px] font-semibold text-[#4B3F35]">
-                  <span className="flex items-center gap-1">
-                    <Zap className="h-3 w-3 text-[#469B6C]" />
-                    Năng lượng
-                  </span>
-                  <span>{energy}%</span>
+            {/* Compact 4-Icon App Grid (small, tidy, zero crowding) */}
+            <div className="grid grid-cols-4 gap-1">
+              <button
+                type="button"
+                onClick={() => setScreen('wardrobe')}
+                className="flex flex-col items-center gap-1 rounded-xl py-1 transition-colors hover:bg-[#F7EFE2] active:scale-95"
+              >
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E07A42] text-white shadow-sm">
+                  <Shirt className="h-4 w-4" />
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[#E5DAC7]">
-                  <div
-                    className="h-full rounded-full bg-[#53AC6D] transition-all duration-300"
-                    style={{ width: `${energy}%` }}
-                  />
-                </div>
-              </div>
+                <span className="whitespace-nowrap text-[10px] font-bold text-[#3B3128]">
+                  Tủ đồ
+                </span>
+              </button>
 
-              <div>
-                <div className="mb-0.5 flex items-center justify-between text-[11px] font-semibold text-[#4B3F35]">
-                  <span className="flex items-center gap-1">
-                    <Heart className="h-3 w-3 text-[#E26D7A]" />
-                    Hạnh phúc
-                  </span>
-                  <span>{happiness}%</span>
+              <button
+                type="button"
+                onClick={() => setScreen('character')}
+                className="flex flex-col items-center gap-1 rounded-xl py-1 transition-colors hover:bg-[#F7EFE2] active:scale-95"
+              >
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#469B6C] text-white shadow-sm">
+                  <Sparkles className="h-4 w-4" />
                 </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[#E5DAC7]">
-                  <div
-                    className="h-full rounded-full bg-[#EE7C87] transition-all duration-300"
-                    style={{ width: `${happiness}%` }}
-                  />
+                <span className="whitespace-nowrap text-[10px] font-bold text-[#3B3128]">
+                  Bé thú
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setScreen('action')}
+                className="flex flex-col items-center gap-1 rounded-xl py-1 transition-colors hover:bg-[#F7EFE2] active:scale-95"
+              >
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E3A735] text-white shadow-sm">
+                  <Smile className="h-4 w-4" />
                 </div>
-              </div>
+                <span className="whitespace-nowrap text-[10px] font-bold text-[#3B3128]">
+                  Điệu bộ
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setScreen('camera')}
+                className="flex flex-col items-center gap-1 rounded-xl py-1 transition-colors hover:bg-[#F7EFE2] active:scale-95"
+              >
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#4FA4D8] text-white shadow-sm">
+                  <Camera className="h-4 w-4" />
+                </div>
+                <span className="whitespace-nowrap text-[10px] font-bold text-[#3B3128]">
+                  Góc nhìn
+                </span>
+              </button>
             </div>
-          </div>
-
-          {/* App Icons Grid */}
-          <div className="grid grid-cols-3 gap-2 pt-0.5">
-            <button
-              type="button"
-              onClick={() => setScreen('wardrobe')}
-              className="flex flex-col items-center gap-1 rounded-xl p-1.5 transition-transform hover:bg-[#F7EFE2] active:scale-95"
-            >
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E07A42] text-white shadow-sm">
-                <Shirt className="h-5 w-5" />
-              </div>
-              <span className="text-[11px] font-bold text-[#3B3128]">
-                Tủ đồ
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setScreen('character')}
-              className="flex flex-col items-center gap-1 rounded-xl p-1.5 transition-transform hover:bg-[#F7EFE2] active:scale-95"
-            >
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#469B6C] text-white shadow-sm">
-                <Sparkles className="h-5 w-5" />
-              </div>
-              <span className="text-[11px] font-bold text-[#3B3128]">
-                Nhân vật
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setScreen('action')}
-              className="flex flex-col items-center gap-1 rounded-xl p-1.5 transition-transform hover:bg-[#F7EFE2] active:scale-95"
-            >
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#E3A735] text-white shadow-sm">
-                <Smile className="h-5 w-5" />
-              </div>
-              <span className="text-[11px] font-bold text-[#3B3128]">
-                Hành động
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setScreen('camera')}
-              className="flex flex-col items-center gap-1 rounded-xl p-1.5 transition-transform hover:bg-[#F7EFE2] active:scale-95"
-            >
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#4FA4D8] text-white shadow-sm">
-                <Camera className="h-5 w-5" />
-              </div>
-              <span className="text-[11px] font-bold text-[#3B3128]">
-                Góc nhìn
-              </span>
-            </button>
 
             <button
               type="button"
@@ -286,300 +409,335 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                 onResetPosition();
                 onToggleOpen();
               }}
-              className="flex flex-col items-center gap-1 rounded-xl p-1.5 transition-transform hover:bg-[#F7EFE2] active:scale-95"
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#E2D5C1] bg-[#FAF4E8] py-1.5 text-[11px] font-bold text-[#5A4E43] transition-colors hover:bg-[#F2E7D4] active:scale-98"
             >
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#9B8672] text-white shadow-sm">
-                <RotateCcw className="h-5 w-5" />
-              </div>
-              <span className="text-[11px] font-bold text-[#3B3128]">
-                Về giữa
-              </span>
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Về giữa đảo</span>
             </button>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Screen 2: Compact Visual Wardrobe ("Tủ đồ") */}
-      {screen === 'wardrobe' && (
-        <div className="max-h-[355px] space-y-2.5 overflow-y-auto pr-0.5">
-          {/* Áo */}
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <span className="text-[11px] font-bold text-[#6B5D50]">Áo</span>
-              <div className="flex items-center gap-1">
-                {TOP_COLOR_SWATCHES.map((sw) => (
-                  <button
-                    key={sw.color}
-                    type="button"
-                    title={sw.label}
-                    aria-label={`Màu áo ${sw.label}`}
-                    onClick={() =>
-                      onChangeOutfit({ ...outfit, topColor: sw.color })
-                    }
-                    className={`h-4 w-4 rounded-full border ${
-                      outfit.topColor === sw.color
-                        ? 'scale-110 border-[#2D2620] ring-1 ring-[#E07A42]'
-                        : 'border-[#D5C8B5]'
-                    }`}
-                    style={{ backgroundColor: sw.color }}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className="grid grid-cols-4 gap-1.5">
-              {TOP_OPTIONS.map((opt) => {
-                const selected = outfit.top === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onChangeOutfit({ ...outfit, top: opt.id })}
-                    className={`flex flex-col items-center justify-center rounded-xl border p-1.5 transition-colors ${
-                      selected
-                        ? 'border-[#D96D36] bg-[#FDECE2] text-[#2D2620]'
-                        : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
-                    }`}
-                  >
-                    <TopItemIcon id={opt.id} color={outfit.topColor} />
-                    <span className="mt-0.5 text-[10px] font-semibold leading-tight whitespace-nowrap">
-                      {SHORT_TOP_LABELS[opt.id]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Quần & Váy */}
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <span className="text-[11px] font-bold text-[#6B5D50]">
-                Quần · Váy
-              </span>
-              <div className="flex items-center gap-1">
-                {BOTTOM_COLOR_SWATCHES.map((sw) => (
-                  <button
-                    key={sw.color}
-                    type="button"
-                    title={sw.label}
-                    aria-label={`Màu quần ${sw.label}`}
-                    onClick={() =>
-                      onChangeOutfit({ ...outfit, bottomColor: sw.color })
-                    }
-                    className={`h-4 w-4 rounded-full border ${
-                      outfit.bottomColor === sw.color
-                        ? 'scale-110 border-[#2D2620] ring-1 ring-[#E07A42]'
-                        : 'border-[#D5C8B5]'
-                    }`}
-                    style={{ backgroundColor: sw.color }}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {BOTTOM_OPTIONS.map((opt) => {
-                const selected = outfit.bottom === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      onChangeOutfit({ ...outfit, bottom: opt.id })
-                    }
-                    className={`flex flex-col items-center justify-center rounded-xl border p-1.5 transition-colors ${
-                      selected
-                        ? 'border-[#D96D36] bg-[#FDECE2] text-[#2D2620]'
-                        : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
-                    }`}
-                  >
-                    <BottomItemIcon id={opt.id} color={outfit.bottomColor} />
-                    <span className="mt-0.5 text-[10px] font-semibold leading-tight whitespace-nowrap">
-                      {SHORT_BOTTOM_LABELS[opt.id]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Mũ */}
-          <div>
-            <span className="mb-1 block text-[11px] font-bold text-[#6B5D50]">
-              Mũ
-            </span>
-            <div className="grid grid-cols-4 gap-1.5">
-              {HAT_OPTIONS.map((opt) => {
-                const selected = outfit.hat === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onChangeOutfit({ ...outfit, hat: opt.id })}
-                    className={`flex flex-col items-center justify-center rounded-xl border p-1.5 transition-colors ${
-                      selected
-                        ? 'border-[#469B6C] bg-[#E8F4EC] text-[#2D2620]'
-                        : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
-                    }`}
-                  >
-                    <HatItemIcon id={opt.id} />
-                    <span className="mt-0.5 text-[10px] font-semibold leading-tight whitespace-nowrap">
-                      {SHORT_HAT_LABELS[opt.id]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Phụ kiện cầm tay / đeo lưng */}
-          <div>
-            <span className="mb-1 block text-[11px] font-bold text-[#6B5D50]">
-              Phụ kiện
-            </span>
-            <div className="grid grid-cols-4 gap-1.5">
-              {PROP_OPTIONS.map((opt) => {
-                const selected = outfit.prop === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => onChangeOutfit({ ...outfit, prop: opt.id })}
-                    className={`flex flex-col items-center justify-center rounded-xl border p-1.5 transition-colors ${
-                      selected
-                        ? 'border-[#469B6C] bg-[#E8F4EC] text-[#2D2620]'
-                        : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
-                    }`}
-                  >
-                    <PropItemIcon id={opt.id} />
-                    <span className="mt-0.5 text-[10px] font-semibold leading-tight whitespace-nowrap">
-                      {SHORT_PROP_LABELS[opt.id]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Screen 3: Character Switcher & Fur Swatches */}
-      {screen === 'character' && (
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-2">
-            {(['dog', 'rabbit'] as CharacterSpecies[]).map((sp) => {
-              const info = CHARACTER_PRESETS[sp];
-              const selected = species === sp;
-              return (
+        {/* Screen 2: Tabbed Wardrobe ("Tủ đồ" - zero clutter, instant tabs) */}
+        {screen === 'wardrobe' && (
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#F3E9D8] p-1">
+              {(
+                [
+                  ['top', 'Áo'],
+                  ['bottom', 'Quần'],
+                  ['hat', 'Mũ'],
+                  ['prop', 'Đồ'],
+                ] as [WardrobeTab, string][]
+              ).map(([tabId, label]) => (
                 <button
-                  key={sp}
+                  key={tabId}
                   type="button"
-                  onClick={() => onSelectSpecies(sp)}
-                  className={`flex flex-col items-center gap-1 rounded-2xl border p-2.5 transition-colors ${
-                    selected
-                      ? 'border-[#3E8E63] bg-[#E8F4EC] text-[#2D2620]'
-                      : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#4B3F35] hover:bg-[#F3E9D8]'
+                  onClick={() => setWardrobeTab(tabId)}
+                  className={`rounded-lg py-1 text-[11px] font-bold transition-colors ${
+                    wardrobeTab === tabId
+                      ? 'bg-[#FFFDF7] text-[#2D2620] shadow-sm'
+                      : 'text-[#6B5D50] hover:text-[#2D2620]'
                   }`}
                 >
-                  <SpeciesMiniAvatar
-                    species={sp}
-                    furColor={info.defaultOutfit.furColor}
-                    secondaryColor={info.defaultOutfit.secondaryFurColor}
-                  />
-                  <span className="font-display text-xs font-bold">
-                    {info.name}
-                  </span>
-                  <span className="text-[10px] text-[#6B5D50]">
-                    {info.genderLabel}
-                  </span>
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {wardrobeTab === 'top' && (
+              <div className="space-y-2">
+                <div className="grid grid-cols-4 gap-1">
+                  {TOP_OPTIONS.map((opt) => {
+                    const selected = outfit.top === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onChangeOutfit({ ...outfit, top: opt.id })}
+                        className={`flex flex-col items-center justify-center rounded-xl border p-1 transition-colors ${
+                          selected
+                            ? 'border-[#D96D36] bg-[#FDECE2] text-[#2D2620]'
+                            : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
+                        }`}
+                      >
+                        <TopItemIcon id={opt.id} color={outfit.topColor} />
+                        <span className="mt-0.5 whitespace-nowrap text-[9.5px] font-semibold leading-tight">
+                          {SHORT_TOP_LABELS[opt.id]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center justify-between rounded-xl bg-[#FAF4E8] px-2 py-1.5">
+                  <span className="text-[10px] font-bold text-[#6B5D50]">Màu áo</span>
+                  <div className="flex items-center gap-1.5">
+                    {TOP_COLOR_SWATCHES.map((sw) => (
+                      <button
+                        key={sw.color}
+                        type="button"
+                        title={sw.label}
+                        aria-label={`Màu áo ${sw.label}`}
+                        onClick={() =>
+                          onChangeOutfit({ ...outfit, topColor: sw.color })
+                        }
+                        className={`h-4 w-4 rounded-full border ${
+                          outfit.topColor === sw.color
+                            ? 'scale-110 border-[#2D2620] ring-1 ring-[#E07A42]'
+                            : 'border-[#D5C8B5]'
+                        }`}
+                        style={{ backgroundColor: sw.color }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {wardrobeTab === 'bottom' && (
+              <div className="space-y-2">
+                <div className="grid grid-cols-3 gap-1.5">
+                  {BOTTOM_OPTIONS.map((opt) => {
+                    const selected = outfit.bottom === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          onChangeOutfit({ ...outfit, bottom: opt.id })
+                        }
+                        className={`flex flex-col items-center justify-center rounded-xl border p-1.5 transition-colors ${
+                          selected
+                            ? 'border-[#D96D36] bg-[#FDECE2] text-[#2D2620]'
+                            : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
+                        }`}
+                      >
+                        <BottomItemIcon id={opt.id} color={outfit.bottomColor} />
+                        <span className="mt-0.5 whitespace-nowrap text-[10px] font-semibold leading-tight">
+                          {SHORT_BOTTOM_LABELS[opt.id]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex items-center justify-between rounded-xl bg-[#FAF4E8] px-2 py-1.5">
+                  <span className="text-[10px] font-bold text-[#6B5D50]">Màu quần</span>
+                  <div className="flex items-center gap-1.5">
+                    {BOTTOM_COLOR_SWATCHES.map((sw) => (
+                      <button
+                        key={sw.color}
+                        type="button"
+                        title={sw.label}
+                        aria-label={`Màu quần ${sw.label}`}
+                        onClick={() =>
+                          onChangeOutfit({ ...outfit, bottomColor: sw.color })
+                        }
+                        className={`h-4 w-4 rounded-full border ${
+                          outfit.bottomColor === sw.color
+                            ? 'scale-110 border-[#2D2620] ring-1 ring-[#E07A42]'
+                            : 'border-[#D5C8B5]'
+                        }`}
+                        style={{ backgroundColor: sw.color }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {wardrobeTab === 'hat' && (
+              <div className="grid grid-cols-4 gap-1">
+                {HAT_OPTIONS.map((opt) => {
+                  const selected = outfit.hat === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangeOutfit({ ...outfit, hat: opt.id })}
+                      className={`flex flex-col items-center justify-center rounded-xl border p-1 transition-colors ${
+                        selected
+                          ? 'border-[#469B6C] bg-[#E8F4EC] text-[#2D2620]'
+                          : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
+                      }`}
+                    >
+                      <HatItemIcon id={opt.id} />
+                      <span className="mt-0.5 whitespace-nowrap text-[9.5px] font-semibold leading-tight">
+                        {SHORT_HAT_LABELS[opt.id]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {wardrobeTab === 'prop' && (
+              <div className="grid grid-cols-4 gap-1">
+                {PROP_OPTIONS.map((opt) => {
+                  const selected = outfit.prop === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangeOutfit({ ...outfit, prop: opt.id })}
+                      className={`flex flex-col items-center justify-center rounded-xl border p-1 transition-colors ${
+                        selected
+                          ? 'border-[#469B6C] bg-[#E8F4EC] text-[#2D2620]'
+                          : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
+                      }`}
+                    >
+                      <PropItemIcon id={opt.id} />
+                      <span className="mt-0.5 whitespace-nowrap text-[9.5px] font-semibold leading-tight">
+                        {SHORT_PROP_LABELS[opt.id]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Screen 3: Character Switcher & Fur Swatches (No gender!) */}
+        {screen === 'character' && (
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(['dog', 'rabbit'] as CharacterSpecies[]).map((sp) => {
+                const info = CHARACTER_PRESETS[sp];
+                const selected = species === sp;
+                return (
+                  <button
+                    key={sp}
+                    type="button"
+                    onClick={() => onSelectSpecies(sp)}
+                    className={`flex flex-col items-center gap-1 rounded-2xl border p-2 transition-colors ${
+                      selected
+                        ? 'border-[#3E8E63] bg-[#E8F4EC] text-[#2D2620]'
+                        : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#4B3F35] hover:bg-[#F3E9D8]'
+                    }`}
+                  >
+                    <SpeciesMiniAvatar
+                      species={sp}
+                      furColor={
+                        selected ? outfit.furColor : info.defaultOutfit.furColor
+                      }
+                      secondaryColor={
+                        selected
+                          ? outfit.secondaryFurColor
+                          : info.defaultOutfit.secondaryFurColor
+                      }
+                    />
+                    <span className="truncate max-w-full font-display text-xs font-bold">
+                      {customNames[sp]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl bg-[#FAF4E8] px-2.5 py-2">
+              <span className="text-[11px] font-bold text-[#6B5D50]">Màu lông</span>
+              <div className="flex items-center gap-2">
+                {presetInfo.furSwatches.map((sw) => {
+                  const active = outfit.furColor === sw.primary;
+                  return (
+                    <button
+                      key={sw.label}
+                      type="button"
+                      title={sw.label}
+                      aria-label={`Màu lông ${sw.label}`}
+                      onClick={() =>
+                        onChangeOutfit({
+                          ...outfit,
+                          furColor: sw.primary,
+                          secondaryFurColor: sw.secondary,
+                        })
+                      }
+                      className={`h-6 w-6 rounded-full border-2 transition-transform ${
+                        active
+                          ? 'scale-110 border-[#2D2620] ring-2 ring-[#E07A42]'
+                          : 'border-[#D5C8B5]'
+                      }`}
+                      style={{ backgroundColor: sw.primary }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Screen 4: Actions */}
+        {screen === 'action' && (
+          <div className="grid grid-cols-2 gap-1.5">
+            {ACTION_OPTIONS.map((opt) => {
+              const selected = action === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onSelectAction(opt.id)}
+                  className={`whitespace-nowrap rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
+                    selected
+                      ? 'border-[#3E8E63] bg-[#469B6C] text-white'
+                      : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#3B3128] hover:bg-[#F2E7D5]'
+                  }`}
+                >
+                  {opt.label}
                 </button>
               );
             })}
           </div>
+        )}
 
-          <div>
-            <span className="mb-1.5 block text-[11px] font-bold text-[#6B5D50]">
-              Màu lông
-            </span>
-            <div className="flex items-center gap-2">
-              {presetInfo.furSwatches.map((sw) => {
-                const active = outfit.furColor === sw.primary;
-                return (
-                  <button
-                    key={sw.label}
-                    type="button"
-                    title={sw.label}
-                    aria-label={`Màu lông ${sw.label}`}
-                    onClick={() =>
-                      onChangeOutfit({
-                        ...outfit,
-                        furColor: sw.primary,
-                        secondaryFurColor: sw.secondary,
-                      })
-                    }
-                    className={`h-7 w-7 rounded-full border-2 transition-transform ${
-                      active
-                        ? 'scale-110 border-[#2D2620] ring-2 ring-[#E07A42]'
-                        : 'border-[#D5C8B5]'
-                    }`}
-                    style={{ backgroundColor: sw.primary }}
-                  />
-                );
-              })}
-            </div>
+        {/* Screen 5: Camera Presets */}
+        {screen === 'camera' && (
+          <div className="grid grid-cols-2 gap-1.5">
+            {CAMERA_PRESETS.map((preset) => {
+              const selected = cameraPreset === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => onSelectCameraPreset(preset.id)}
+                  className={`whitespace-nowrap rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
+                    selected
+                      ? 'border-[#3989BA] bg-[#4FA4D8] text-white'
+                      : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#3B3128] hover:bg-[#F2E7D5]'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
           </div>
-        </div>
-      )}
-
-      {/* Screen 4: Actions */}
-      {screen === 'action' && (
-        <div className="grid grid-cols-2 gap-1.5">
-          {ACTION_OPTIONS.map((opt) => {
-            const selected = action === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => onSelectAction(opt.id)}
-                className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition-colors ${
-                  selected
-                    ? 'border-[#3E8E63] bg-[#469B6C] text-white'
-                    : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#3B3128] hover:bg-[#F2E7D5]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Screen 5: Camera Presets */}
-      {screen === 'camera' && (
-        <div className="grid grid-cols-2 gap-1.5">
-          {CAMERA_PRESETS.map((preset) => {
-            const selected = cameraPreset === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => onSelectCameraPreset(preset.id)}
-                className={`rounded-xl border px-2.5 py-2 text-xs font-semibold transition-colors ${
-                  selected
-                    ? 'border-[#3989BA] bg-[#4FA4D8] text-white'
-                    : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#3B3128] hover:bg-[#F2E7D5]'
-                }`}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Phone Bottom Home Pill */}
-      <div className="mt-2.5 flex justify-center">
-        <div className="h-1 w-14 rounded-full bg-[#DED2BF]" />
+        )}
       </div>
+
+      {/* Persistent Compact 5-Tab Bottom App Bar (1-tap switching between all screens) */}
+      <nav
+        aria-label="Thanh chuyển nhanh điện thoại"
+        className="mt-2 grid grid-cols-5 gap-0.5 border-t border-[#EFE6D6] pt-1.5"
+      >
+        {dockItems.map((item) => {
+          const active = screen === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setScreen(item.id)}
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition-colors ${
+                active
+                  ? item.activeClass
+                  : 'text-[#7C6D5F] hover:bg-[#F5EDE0] hover:text-[#2D2620]'
+              }`}
+            >
+              {item.icon}
+              <span className="whitespace-nowrap text-[9px] font-bold leading-none">
+                {item.label}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
     </aside>
   );
 };

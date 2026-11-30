@@ -29,8 +29,29 @@ function getOrInitArrivalDate(): string {
   }
 }
 
+function loadCustomNames(): Record<CharacterSpecies, string> {
+  const defaults: Record<CharacterSpecies, string> = {
+    dog: CHARACTER_PRESETS.dog.name,
+    rabbit: CHARACTER_PRESETS.rabbit.name,
+  };
+  try {
+    const raw = window.localStorage.getItem('daomay_custom_names');
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<Record<CharacterSpecies, string>>;
+    return {
+      dog: parsed.dog?.trim() || defaults.dog,
+      rabbit: parsed.rabbit?.trim() || defaults.rabbit,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
 export default function App() {
   const [species, setSpecies] = useState<CharacterSpecies>('dog');
+  const [customNames, setCustomNames] = useState<Record<CharacterSpecies, string>>(
+    () => loadCustomNames(),
+  );
   const [outfitsBySpecies, setOutfitsBySpecies] = useState<
     Record<CharacterSpecies, OutfitConfig>
   >({
@@ -57,9 +78,12 @@ export default function App() {
   const arrivalDateLabel = useMemo(() => getOrInitArrivalDate(), []);
   const moveInputRef = useRef({ x: 0, y: 0 });
   const portalLabelRef = useRef<HTMLDivElement | null>(null);
+  const seatButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === 'h' || e.key === 'H') {
         setPhoneOpen((prev) => !prev);
       } else if (e.code === 'Space') {
@@ -102,6 +126,7 @@ export default function App() {
         resetPoseSignal={resetPoseSignal}
         jumpSignal={jumpSignal}
         portalLabelRef={portalLabelRef}
+        seatButtonRefs={seatButtonRefs}
         selectedPicnicSeat={selectedPicnicSeat}
         picnicSeatSignal={picnicSeatSignal}
         onPortalProximityChange={setNearPortal}
@@ -135,6 +160,23 @@ export default function App() {
         onToggleOpen={() => setPhoneOpen((prev) => !prev)}
         species={species}
         onSelectSpecies={setSpecies}
+        characterName={customNames[species]}
+        customNames={customNames}
+        onChangeCharacterName={(nextName) => {
+          const clean = nextName.trim() || CHARACTER_PRESETS[species].name;
+          setCustomNames((prev) => {
+            const updated = { ...prev, [species]: clean };
+            try {
+              window.localStorage.setItem(
+                'daomay_custom_names',
+                JSON.stringify(updated),
+              );
+            } catch {
+              // ignore storage errors
+            }
+            return updated;
+          });
+        }}
         outfit={currentOutfit}
         onChangeOutfit={handleChangeOutfit}
         action={action}
@@ -152,41 +194,49 @@ export default function App() {
         <TouchJoystick moveInputRef={moveInputRef} visible={true} />
       </div>
 
-      {/* 4-Seat Picnic Blanket Bar (visible only when near the hilltop picnic mat) */}
-      {nearPicnic && !phoneOpen && picnicSeats.length > 0 && (
-        <div className="fixed bottom-5 left-1/2 z-10 -translate-x-1/2">
-          <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-[#D9CCB8] bg-[#FFFDF7] p-1.5 shadow-md sm:flex sm:items-center sm:px-2.5">
-            {picnicSeats.map((seat) => {
-              const isSeatedHere = activePicnicSeat === seat.id;
-              return (
-                <button
-                  key={seat.id}
-                  type="button"
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    setSelectedPicnicSeat(seat.id);
-                    setPicnicSeatSignal((n) => n + 1);
-                    if (!isSeatedHere) {
-                      setHappiness((h) => Math.min(100, h + 1));
-                    }
-                  }}
-                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-transform active:scale-95 ${
-                    isSeatedHere
-                      ? 'border-[#E07A42] bg-[#FCEAD8] text-[#7A3818]'
-                      : 'border-[#E5DAC8] bg-[#FAF4E8] text-[#4B3F35] hover:bg-[#F3E9D7]'
-                  }`}
-                >
-                  <span
-                    className="h-2.5 w-2.5 shrink-0 rounded-full border border-[#4B3F35]/20"
-                    style={{ backgroundColor: seat.color }}
-                  />
-                  <span className="whitespace-nowrap">{seat.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {/* 4 Floating Per-Cushion Picnic Seat Buttons (shown only when standing very close & not seated) */}
+      <div
+        style={{
+          opacity:
+            nearPicnic && activePicnicSeat === null && !phoneOpen && picnicSeats.length > 0
+              ? 1
+              : 0,
+        }}
+        className="pointer-events-none fixed inset-0 z-10 transition-opacity duration-150"
+      >
+        {picnicSeats.map((seat, idx) => {
+          const showSeatButtons =
+            nearPicnic && activePicnicSeat === null && !phoneOpen && picnicSeats.length > 0;
+          return (
+            <button
+              key={seat.id}
+              ref={(el) => {
+                seatButtonRefs.current[idx] = el;
+              }}
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                setSelectedPicnicSeat(seat.id);
+                setPicnicSeatSignal((n) => n + 1);
+                setHappiness((h) => Math.min(100, h + 1));
+              }}
+              style={{
+                borderColor: seat.color,
+                pointerEvents: showSeatButtons ? 'auto' : 'none',
+              }}
+              className="fixed left-0 top-0 flex flex-col items-center rounded-xl border-2 bg-[#FFFDF7]/95 px-2.5 py-1 text-[11px] font-extrabold text-[#4B3F35] shadow-md active:scale-95"
+            >
+              <span className="flex items-center gap-1.5 whitespace-nowrap">
+                <span
+                  className="h-2.5 w-2.5 shrink-0 rounded-full border border-[#4B3F35]/25"
+                  style={{ backgroundColor: seat.color }}
+                />
+                <span>{seat.label}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
       {/* Mobile / Touch Jump Button (bottom-right corner) */}
       <div className="fixed bottom-5 right-4 z-10 sm:right-6">

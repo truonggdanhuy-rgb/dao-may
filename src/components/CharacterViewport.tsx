@@ -25,6 +25,7 @@ interface CharacterViewportProps {
   resetPoseSignal: number;
   jumpSignal: number;
   portalLabelRef: React.RefObject<HTMLDivElement | null>;
+  seatButtonRefs: React.MutableRefObject<(HTMLButtonElement | null)[]>;
   selectedPicnicSeat?: number | null;
   picnicSeatSignal?: number;
   onSurfaceChange?: (surface: SurfaceType) => void;
@@ -37,6 +38,7 @@ const _moveVec = new THREE.Vector3();
 const _targetCamPos = new THREE.Vector3();
 const _targetLookAt = new THREE.Vector3();
 const _portalProj = new THREE.Vector3();
+const _seatProj = new THREE.Vector3();
 
 export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   species,
@@ -47,6 +49,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   resetPoseSignal,
   jumpSignal,
   portalLabelRef,
+  seatButtonRefs,
   selectedPicnicSeat = null,
   picnicSeatSignal = 0,
   onSurfaceChange,
@@ -138,6 +141,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
     const keysPressed: Record<string, boolean> = {};
     const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       keysPressed[e.code] = true;
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -162,6 +167,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       const portalAnchor = stage.getPortalAnchor();
       const picnicSeats = stage.getPicnicSeats();
       const picnicCenter = stage.getPicnicCenter();
+      onPicnicProximityRef.current?.(false, picnicSeats);
 
       camera.position.set(spawn.x, spawn.y + 4.35, spawn.z + 7.2);
 
@@ -360,9 +366,13 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             vineZone.topY,
             climbProgress,
           );
-          // Place character +0.70m in front of rock cliff (+0.28m from vine stems at +0.42m)
-          // so hands/feet visibly hold onto the hanging vine itself with zero cliff sinking
-          const cz = vineZone.getCliffZAtY(cy) + 0.70;
+          // Check cliff profile across feet, belly, and head/snout height so no part ever clips into cliff or vine
+          const safeCliffZ = Math.max(
+            vineZone.getCliffZAtY(cy),
+            vineZone.getCliffZAtY(cy + 0.45),
+            vineZone.getCliffZAtY(cy + 0.95),
+          );
+          const cz = safeCliffZ + 0.84;
 
           rig.root.position.set(vineZone.x, cy, cz);
           rig.root.rotation.y = Math.PI; // Face North into the vine & cliff wall
@@ -661,17 +671,36 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onPortalProximityRef.current?.(isNearPortal);
         }
 
-        // 4-seat hilltop picnic blanket proximity check
+        // 4-seat hilltop picnic blanket strict close-range proximity + per-cushion 3D projection
         const nearPicnic =
           !isClimbing &&
-          playerY >= 14.0 &&
-          Math.hypot(charPos.x - picnicCenter.x, charPos.z - picnicCenter.z) < 4.2;
+          playerY >= 15.8 &&
+          Math.hypot(charPos.x - picnicCenter.x, charPos.z - picnicCenter.z) < 2.25;
         if (nearPicnic !== lastNearPicnic) {
           lastNearPicnic = nearPicnic;
           onPicnicProximityRef.current?.(nearPicnic, picnicSeats);
           if (!nearPicnic && activeSeatId !== null) {
             activeSeatId = null;
             onActivePicnicSeatRef.current?.(null);
+          }
+        }
+
+        if (nearPicnic && activeSeatId === null) {
+          const w = container.clientWidth || window.innerWidth;
+          const h = container.clientHeight || window.innerHeight;
+          for (let i = 0; i < picnicSeats.length; i++) {
+            const btn = seatButtonRefs.current[i];
+            const seat = picnicSeats[i];
+            if (!btn || !seat) continue;
+            _seatProj.set(seat.x, seat.y + 0.45, seat.z).project(camera);
+            if (_seatProj.z > 1) {
+              btn.style.visibility = 'hidden';
+            } else {
+              const sx = (_seatProj.x * 0.5 + 0.5) * w;
+              const sy = (-_seatProj.y * 0.5 + 0.5) * h;
+              btn.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+              btn.style.visibility = 'visible';
+            }
           }
         }
 

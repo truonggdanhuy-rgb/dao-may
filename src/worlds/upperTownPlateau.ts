@@ -159,8 +159,8 @@ export function getSouthCliffFaceZ(x: number, y: number): number {
   return UPPER_CENTER_Z + dz * flare;
 }
 
-export const VINE_BOTTOM_Z = getSouthCliffFaceZ(VINE_X, 0) + 0.42;
-export const VINE_TOP_Z = getSouthCliffFaceZ(VINE_X, UPPER_PLATEAU_Y) + 0.42;
+export const VINE_BOTTOM_Z = getSouthCliffFaceZ(VINE_X, 0) + 0.36;
+export const VINE_TOP_Z = getSouthCliffFaceZ(VINE_X, UPPER_PLATEAU_Y) + 0.36;
 
 export function isInsideUpperPlateau(x: number, z: number, margin = 0): boolean {
   if (Math.abs(x) >= UPPER_RX - margin) return false;
@@ -186,10 +186,18 @@ function getUpperRimPoint(angle: number): [number, number] {
 export function upperStreamCenterX(z: number): number {
   if (z <= -32.0) {
     const t = THREE.MathUtils.clamp((-32.0 - z) / 9.2, 0, 1);
-    return -9.2 + Math.sin(t * Math.PI) * 0.6 + t * 0.2;
+    return -9.2 + Math.sin(t * Math.PI) * 0.45 + t * 0.2;
   }
-  const t = THREE.MathUtils.clamp((-11.6 - z) / 20.4, 0, 1);
-  return -2.0 - t * 7.2 + Math.sin(t * Math.PI * 1.4) * 1.35;
+  if (z < -25.2) {
+    const t = smoothstep(-32.0, -25.2, z);
+    return THREE.MathUtils.lerp(-9.2, UPPER_BRIDGE_X, t);
+  }
+  if (z <= -20.8) {
+    // Runs strictly straight North-South under the arched bridge so bridge & banks are 100% perpendicular
+    return UPPER_BRIDGE_X;
+  }
+  const t = smoothstep(-20.8, -11.4, z);
+  return THREE.MathUtils.lerp(UPPER_BRIDGE_X, -2.0, t);
 }
 
 export function getUpperStreamDistance(x: number, z: number): number {
@@ -417,8 +425,17 @@ export function buildUpperTownAndLandmarks(
           tmpColor.lerp(cPlazaGrass, 1 - smoothstep(2.8, 4.6, dPeak));
         }
 
-        if (trail.dist < 1.55) {
-          tmpColor.lerp(cDirtPath, 1 - smoothstep(0.65, 1.55, trail.dist));
+        const bridgeApproachDist = distToSegment(
+          px,
+          pz,
+          -10.8,
+          UPPER_BRIDGE_Z,
+          -2.0,
+          UPPER_BRIDGE_Z,
+        );
+        const combinedPathDist = Math.min(trail.dist, bridgeApproachDist);
+        if (combinedPathDist < 1.55) {
+          tmpColor.lerp(cDirtPath, 1 - smoothstep(0.65, 1.55, combinedPathDist));
         }
 
         if (wd < 2.2) {
@@ -803,75 +820,55 @@ export function buildUpperTownAndLandmarks(
   }
 
   // ---------------------------------------------------------------------------
-  // 3. REALISTIC HANGING GIANT VINE (Completely outside cliff strata + top wooden beam!)
+  // 3. REALISTIC HANGING GIANT VINE (Standalone natural vine anchored in grass lip!)
   // ---------------------------------------------------------------------------
   const vineGroup = new THREE.Group();
   const vineBottomY = lowerTerrainHeight(VINE_X, VINE_BOTTOM_Z);
-  const climbHeight = UPPER_PLATEAU_Y + 0.25 - vineBottomY;
+  const climbHeight = UPPER_PLATEAU_Y - vineBottomY;
 
   const vineStemMat = createToonMaterial('#4B8C40');
   const vineStemDarkMat = createToonMaterial('#3B7334');
   const vineRungMat = createToonMaterial('#87B55B');
 
-  // Wooden overhang anchor arch at cliff top supporting the hanging vine
+  // Natural leafy root knot tucked straight onto the grassy upper cliff rim (zero wooden posts!)
   const topLipCliffZ = getSouthCliffFaceZ(VINE_X, UPPER_PLATEAU_Y);
-  const vineHangTopZ = topLipCliffZ + 0.42;
-  const anchorBeam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.11, 0.13, 1.65, 8),
-    uBridgeRailMat,
+  const topGrassRimZ = upperSouthEdgeZ(VINE_X) - 0.35;
+  const topRootCoil = new THREE.Mesh(
+    new THREE.TorusGeometry(0.28, 0.085, 7, 14),
+    vineStemDarkMat,
   );
-  anchorBeam.rotation.x = Math.PI / 2;
-  anchorBeam.position.set(VINE_X, UPPER_PLATEAU_Y + 0.42, topLipCliffZ - 0.18);
-  const anchorCross = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.09, 0.09, 0.95, 8),
-    uBridgeRailMat,
-  );
-  anchorCross.rotation.z = Math.PI / 2;
-  anchorCross.position.set(VINE_X, UPPER_PLATEAU_Y + 0.42, vineHangTopZ);
-  vineGroup.add(anchorBeam, anchorCross);
+  topRootCoil.rotation.x = Math.PI / 2;
+  topRootCoil.position.set(VINE_X, UPPER_PLATEAU_Y + 0.04, topGrassRimZ);
+  vineGroup.add(topRootCoil);
 
-  for (const sx of [-0.45, 0.45]) {
-    const post = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.09, 0.11, 0.72, 8),
-      uBridgeRailMat,
-    );
-    post.position.set(VINE_X + sx, UPPER_PLATEAU_Y + 0.28, topLipCliffZ - 0.82);
-    const cap = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 8, 6),
-      uPostCapMat,
-    );
-    cap.position.set(VINE_X + sx, UPPER_PLATEAU_Y + 0.66, topLipCliffZ - 0.82);
-    vineGroup.add(post, cap);
-    upperCircleColliders.push({
-      x: VINE_X + sx,
-      z: topLipCliffZ - 0.82,
-      radius: 0.24,
-    });
-  }
-
-  // Thick braided double vine stems placed +0.42m cleanly IN FRONT of strata cliff face!
+  // Thick braided double vine stems placed +0.36m cleanly IN FRONT of strata cliff face, curving over lip at top!
   const stemPtsA: THREE.Vector3[] = [];
   const stemPtsB: THREE.Vector3[] = [];
   const stemCurvePts = 18;
   for (let i = 0; i <= stemCurvePts; i++) {
     const t = i / stemCurvePts;
-    const y = vineBottomY - 0.05 + t * (climbHeight + 0.22);
-    const zCenter = getSouthCliffFaceZ(VINE_X, y) + 0.42;
-    const wave = Math.sin(t * Math.PI * 5.0) * 0.2;
-    const depthWave = Math.cos(t * Math.PI * 5.0) * 0.06;
+    const y = vineBottomY - 0.05 + t * (climbHeight + 0.14);
+    const zCenter = getSouthCliffFaceZ(VINE_X, y) + 0.36;
+    const wave = Math.sin(t * Math.PI * 5.0) * 0.18;
+    const depthWave = Math.cos(t * Math.PI * 5.0) * 0.05;
     stemPtsA.push(new THREE.Vector3(VINE_X + wave, y, zCenter + depthWave));
     stemPtsB.push(new THREE.Vector3(VINE_X - wave, y, zCenter - depthWave));
   }
+  // Keep lip clear before curving neatly inward into the grass rim
+  stemPtsA.push(new THREE.Vector3(VINE_X + 0.11, UPPER_PLATEAU_Y + 0.12, topLipCliffZ + 0.28));
+  stemPtsB.push(new THREE.Vector3(VINE_X - 0.11, UPPER_PLATEAU_Y + 0.12, topLipCliffZ + 0.28));
+  stemPtsA.push(new THREE.Vector3(VINE_X + 0.06, UPPER_PLATEAU_Y + 0.02, topGrassRimZ));
+  stemPtsB.push(new THREE.Vector3(VINE_X - 0.06, UPPER_PLATEAU_Y + 0.02, topGrassRimZ));
   const curveA = new THREE.CatmullRomCurve3(stemPtsA);
   const curveB = new THREE.CatmullRomCurve3(stemPtsB);
 
   vineGroup.add(
     new THREE.Mesh(
-      new THREE.TubeGeometry(curveA, 40, 0.115, 8, false),
+      new THREE.TubeGeometry(curveA, 40, 0.11, 8, false),
       vineStemMat,
     ),
     new THREE.Mesh(
-      new THREE.TubeGeometry(curveB, 40, 0.092, 8, false),
+      new THREE.TubeGeometry(curveB, 40, 0.088, 8, false),
       vineStemDarkMat,
     ),
   );
@@ -882,8 +879,8 @@ export function buildUpperTownAndLandmarks(
   for (let i = 1; i <= rungCount; i++) {
     const t = i / (rungCount + 0.5);
     const y = vineBottomY + t * climbHeight;
-    const z = getSouthCliffFaceZ(VINE_X, y) + 0.43;
-    const rung = new THREE.CapsuleGeometry(0.058, 0.52, 4, 6);
+    const z = getSouthCliffFaceZ(VINE_X, y) + 0.37;
+    const rung = new THREE.CapsuleGeometry(0.055, 0.48, 4, 6);
     rung.rotateZ(Math.PI / 2);
     rung.rotateY((i % 2 === 0 ? 1 : -1) * 0.06);
     rung.translate(VINE_X, y, z);
@@ -1636,15 +1633,31 @@ export function buildUpperTownAndLandmarks(
   uReedInst.computeBoundingSphere();
   parentGroup.add(uReedInst);
 
-  // Trail lanterns guiding up Sakura Hill
-  for (const [lx, lz] of [
-    [-1.4, -29.2],
-    [-2.8, -42.5],
-    [-6.2, -46.8],
-  ]) {
+  // Trail lanterns aligned strictly along the grassy roadside (1.75m outside dirt path, facing inward)
+  const trailLanternSpecs: [number, number, number][] = [
+    [0, 0.55, 1],
+    [1, 0.5, -1],
+    [2, 0.55, 1],
+    [3, 0.55, -1],
+  ];
+  for (const [segIdx, t, side] of trailLanternSpecs) {
+    const [ax, az] = HILL_TRAIL[segIdx];
+    const [bx, bz] = HILL_TRAIL[segIdx + 1];
+    const tx = bx - ax;
+    const tz = bz - az;
+    const segLen = Math.hypot(tx, tz) || 1;
+    // Perpendicular unit vector pointing toward side
+    const nx = (-tz / segLen) * side;
+    const nz = (tx / segLen) * side;
+    const trailX = THREE.MathUtils.lerp(ax, bx, t);
+    const trailZ = THREE.MathUtils.lerp(az, bz, t);
+    const lx = trailX + nx * 1.78;
+    const lz = trailZ + nz * 1.78;
     const gy = getUpperTerrainHeightRaw(lx, lz);
     const lGroup = new THREE.Group();
     lGroup.position.set(lx, gy, lz);
+    // Point lantern arm (+X local) strictly inward toward trail center
+    lGroup.rotation.y = Math.atan2(-(trailZ - lz), trailX - lx);
     const pole = new THREE.Mesh(
       new THREE.CylinderGeometry(0.06, 0.08, 1.35, 8),
       uBridgeRailMat,
