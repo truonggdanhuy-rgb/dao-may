@@ -1,8 +1,8 @@
 export type CharacterSpecies = 'dog' | 'rabbit';
 
-export type ActionType = 'idle' | 'walk' | 'run' | 'jump' | 'wave' | 'sit';
+export type ActionType = 'idle' | 'walk' | 'run' | 'jump' | 'wave' | 'sit' | 'cheer';
 
-export type CameraPreset = 'animal-crossing' | 'orbit' | 'closeup' | 'overview';
+export type CameraPreset = 'animal-crossing' | 'closeup' | 'overview';
 
 export type TopOption =
   | 'explorer-vest'
@@ -85,12 +85,10 @@ export const CHARACTER_PRESETS: Record<CharacterSpecies, CharacterPresetInfo> = 
 };
 
 export const ACTION_OPTIONS: { id: ActionType; label: string }[] = [
-  { id: 'idle', label: 'Đứng thở' },
-  { id: 'walk', label: 'Đi bộ' },
-  { id: 'run', label: 'Chạy vui' },
-  { id: 'jump', label: 'Nhảy bật' },
   { id: 'wave', label: 'Vẫy tay' },
   { id: 'sit', label: 'Ngồi nghỉ' },
+  { id: 'jump', label: 'Nhảy bật' },
+  { id: 'cheer', label: 'Ăn mừng' },
 ];
 
 export const TOP_OPTIONS: { id: TopOption; label: string }[] = [
@@ -140,6 +138,5 @@ export const PROP_OPTIONS: { id: PropOption; label: string }[] = [
 export const CAMERA_PRESETS: { id: CameraPreset; label: string }[] = [
   { id: 'animal-crossing', label: 'Animal Crossing' },
   { id: 'overview', label: 'Toàn cảnh đảo' },
-  { id: 'orbit', label: 'Xoay 360°' },
   { id: 'closeup', label: 'Cận mặt' },
 ];

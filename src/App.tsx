@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, Sparkles } from 'lucide-react';
+import { ArrowUp, Hand, ScrollText, Sparkles, X } from 'lucide-react';
 import {
   ActionType,
   CameraPreset,
@@ -65,6 +65,12 @@ export default function App() {
   const [resetPoseSignal, setResetPoseSignal] = useState(0);
   const [jumpSignal, setJumpSignal] = useState(0);
   const [nearPortal, setNearPortal] = useState(false);
+  const [nearJacob, setNearJacob] = useState(false);
+  const [jacobOpen, setJacobOpen] = useState(false);
+  const [jacobWaveSignal, setJacobWaveSignal] = useState(0);
+  const [jacobMessage, setJacobMessage] = useState(
+    'Chào bạn nhỏ! Chú là Jacob. Hôm nay đi dạo quanh đảo nhỏ thật thích phải không?',
+  );
   const [nearPicnic, setNearPicnic] = useState(false);
   const [picnicSeats, setPicnicSeats] = useState<PicnicSeatInfo[]>([]);
   const [selectedPicnicSeat, setSelectedPicnicSeat] = useState<number | null>(
@@ -78,6 +84,7 @@ export default function App() {
   const arrivalDateLabel = useMemo(() => getOrInitArrivalDate(), []);
   const moveInputRef = useRef({ x: 0, y: 0 });
   const portalLabelRef = useRef<HTMLDivElement | null>(null);
+  const jacobLabelRef = useRef<HTMLDivElement | null>(null);
   const seatButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   useEffect(() => {
@@ -107,7 +114,7 @@ export default function App() {
 
   const handleSelectAction = (nextAction: ActionType) => {
     setAction(nextAction);
-    if (nextAction === 'wave') {
+    if (nextAction === 'wave' || nextAction === 'cheer') {
       setHappiness((h) => Math.min(100, h + 2));
     } else if (nextAction === 'sit') {
       setEnergy((en) => Math.min(100, en + 2));
@@ -126,10 +133,24 @@ export default function App() {
         resetPoseSignal={resetPoseSignal}
         jumpSignal={jumpSignal}
         portalLabelRef={portalLabelRef}
+        jacobLabelRef={jacobLabelRef}
         seatButtonRefs={seatButtonRefs}
         selectedPicnicSeat={selectedPicnicSeat}
         picnicSeatSignal={picnicSeatSignal}
+        jacobOpen={jacobOpen}
+        jacobWaveSignal={jacobWaveSignal}
+        onActionCancel={() => setAction('idle')}
         onPortalProximityChange={setNearPortal}
+        onJacobProximityChange={(near) => {
+          setNearJacob(near);
+          if (!near) setJacobOpen(false);
+        }}
+        onInteractJacob={() => {
+          setJacobMessage(
+            'Chào bạn nhỏ! Chú là Jacob. Chạm vào chú bất cứ lúc nào khi đứng gần nhé!',
+          );
+          setJacobOpen(true);
+        }}
         onPicnicProximityChange={(near, seats) => {
           setNearPicnic(near);
           if (seats.length > 0) setPicnicSeats(seats);
@@ -150,6 +171,23 @@ export default function App() {
           <Sparkles className="h-3.5 w-3.5 text-[#0284C7]" />
           <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#1E293B]">
             Cổng không gian
+          </span>
+        </div>
+      </div>
+
+      {/* Floating 3D-projected Jacob Bear Name Label (visible only when close) */}
+      <div
+        ref={jacobLabelRef}
+        style={{
+          opacity: nearJacob ? 1 : 0,
+          pointerEvents: 'none',
+        }}
+        className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+      >
+        <div className="flex items-center gap-1.5 rounded-xl border-2 border-[#C89B6E] bg-[#FFFDF7] px-2.5 py-1 shadow-md">
+          <span className="h-2 w-2 rounded-full bg-[#7C4B2C]" />
+          <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#3B2618]">
+            Jacob
           </span>
         </div>
       </div>
@@ -237,6 +275,72 @@ export default function App() {
           );
         })}
       </div>
+
+      {/* Jacob Brown Bear NPC Interaction Panel (triggered by tapping Jacob's body up close) */}
+      {jacobOpen && nearJacob && !phoneOpen && (
+        <section
+          aria-label="Trò chuyện với Jacob"
+          className="fixed bottom-24 left-1/2 z-20 w-[min(330px,calc(100vw-24px))] -translate-x-1/2 rounded-2xl border-2 border-[#C89B6E] bg-[#FFFDF7] p-3 shadow-lg sm:bottom-6"
+        >
+          <div className="mb-1.5 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#7C4B2C] text-[11px] font-extrabold text-[#FFF6EB]">
+                J
+              </span>
+              <div>
+                <h2 className="font-display text-xs font-extrabold leading-tight text-[#2D2620]">
+                  Jacob
+                </h2>
+                <p className="text-[10px] font-semibold text-[#7A6350]">
+                  Gấu nâu tuần đảo
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setJacobOpen(false)}
+              aria-label="Đóng hội thoại Jacob"
+              className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F5EDE0] text-[#5A4E43] hover:bg-[#EAE0CE] active:scale-95"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <p className="mb-2.5 rounded-xl bg-[#F7EFE2] px-2.5 py-2 text-xs font-medium leading-relaxed text-[#3B3128]">
+            {jacobMessage}
+          </p>
+
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setJacobWaveSignal((n) => n + 1);
+                setHappiness((h) => Math.min(100, h + 2));
+                setJacobMessage(
+                  'Haha, chào bạn nhé! Chúc bạn có một ngày thật vui trên Đảo Mây!',
+                );
+              }}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-[#469B6C] bg-[#469B6C] px-2.5 py-1.5 text-xs font-bold text-white active:scale-95"
+            >
+              <Hand className="h-3.5 w-3.5" />
+              <span>Chào hỏi</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setJacobMessage(
+                  'Hiện chú chưa có nhiệm vụ nào mới. Sau này chú sẽ nhờ bạn giúp một tay nhé!',
+                );
+              }}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-[#D9CCB8] bg-[#FAF4E8] px-2.5 py-1.5 text-xs font-bold text-[#4B3F35] hover:bg-[#F2E7D4] active:scale-95"
+            >
+              <ScrollText className="h-3.5 w-3.5 text-[#D97A38]" />
+              <span>Nhiệm vụ</span>
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Mobile / Touch Jump Button (bottom-right corner) */}
       <div className="fixed bottom-5 right-4 z-10 sm:right-6">

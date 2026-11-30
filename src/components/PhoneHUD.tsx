@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Camera,
   Check,
   Heart,
-  Home,
   Pencil,
   RotateCcw,
   Shirt,
@@ -180,43 +180,11 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
     camera: 'Góc nhìn',
   };
 
-  const dockItems: {
-    id: PhoneScreen;
-    label: string;
-    icon: React.ReactNode;
-    activeClass: string;
-  }[] = [
-    {
-      id: 'home',
-      label: 'Chính',
-      icon: <Home className="h-3.5 w-3.5" />,
-      activeClass: 'bg-[#E6F6EC] text-[#2F8456]',
-    },
-    {
-      id: 'wardrobe',
-      label: 'Tủ đồ',
-      icon: <Shirt className="h-3.5 w-3.5" />,
-      activeClass: 'bg-[#FDECE2] text-[#C85F29]',
-    },
-    {
-      id: 'character',
-      label: 'Bé thú',
-      icon: <Sparkles className="h-3.5 w-3.5" />,
-      activeClass: 'bg-[#E6F6EC] text-[#2F8456]',
-    },
-    {
-      id: 'action',
-      label: 'Điệu bộ',
-      icon: <Smile className="h-3.5 w-3.5" />,
-      activeClass: 'bg-[#FCF2DB] text-[#B7791F]',
-    },
-    {
-      id: 'camera',
-      label: 'Góc nhìn',
-      icon: <Camera className="h-3.5 w-3.5" />,
-      activeClass: 'bg-[#E4F2FC] text-[#2C7DB3]',
-    },
-  ];
+  const CAMERA_SUBTITLES: Record<CameraPreset, string> = {
+    'animal-crossing': 'Góc nhìn cổ điển, ổn định',
+    overview: 'Ngắm toàn bộ Đảo Mây',
+    closeup: 'Nhìn gần biểu cảm & trang phục',
+  };
 
   return (
     <aside
@@ -229,11 +197,23 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
         <span className="h-1.5 w-1.5 rounded-full bg-[#97D8B4]" />
       </div>
 
-      {/* Screen Title Bar */}
+      {/* Screen Title Bar (with Back button on sub-screens) */}
       <div className="mb-2 flex items-center justify-between border-b border-[#EFE6D6] pb-1.5">
-        <span className="pl-1 font-display text-xs font-extrabold text-[#2D2620]">
-          {screenTitle[screen]}
-        </span>
+        <div className="flex items-center gap-1.5">
+          {screen !== 'home' && (
+            <button
+              type="button"
+              onClick={() => setScreen('home')}
+              aria-label="Quay lại màn hình chính"
+              className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F5EDE0] text-[#5A4E43] transition-colors hover:bg-[#EAE0CE] active:scale-95"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+            </button>
+          )}
+          <span className="pl-0.5 font-display text-xs font-extrabold text-[#2D2620]">
+            {screenTitle[screen]}
+          </span>
+        </div>
         <button
           type="button"
           onClick={onToggleOpen}
@@ -315,10 +295,10 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
               {/* Compact Side-by-Side Energy & Happiness Bars */}
               <div className="mt-2 grid grid-cols-2 gap-2">
                 <div>
-                  <div className="mb-0.5 flex items-center justify-between text-[10px] font-semibold text-[#4B3F35]">
-                    <span className="flex items-center gap-0.5">
-                      <Zap className="h-2.5 w-2.5 text-[#469B6C]" />
-                      Sức
+                  <div className="mb-0.5 flex items-center justify-between gap-1 text-[10px] font-semibold text-[#4B3F35]">
+                    <span className="flex items-center gap-0.5 whitespace-nowrap">
+                      <Zap className="h-2.5 w-2.5 shrink-0 text-[#469B6C]" />
+                      Sức khỏe
                     </span>
                     <span className="tabular-nums">{energy}%</span>
                   </div>
@@ -331,10 +311,10 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                 </div>
 
                 <div>
-                  <div className="mb-0.5 flex items-center justify-between text-[10px] font-semibold text-[#4B3F35]">
-                    <span className="flex items-center gap-0.5">
-                      <Heart className="h-2.5 w-2.5 text-[#E26D7A]" />
-                      Vui
+                  <div className="mb-0.5 flex items-center justify-between gap-1 text-[10px] font-semibold text-[#4B3F35]">
+                    <span className="flex items-center gap-0.5 whitespace-nowrap">
+                      <Heart className="h-2.5 w-2.5 shrink-0 text-[#E26D7A]" />
+                      Vui vẻ
                     </span>
                     <span className="tabular-nums">{happiness}%</span>
                   </div>
@@ -665,7 +645,7 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
           </div>
         )}
 
-        {/* Screen 4: Actions */}
+        {/* Screen 4: Actions ("Điệu bộ" - tap to perform, moving cancels back to idle) */}
         {screen === 'action' && (
           <div className="grid grid-cols-2 gap-1.5">
             {ACTION_OPTIONS.map((opt) => {
@@ -674,8 +654,8 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => onSelectAction(opt.id)}
-                  className={`whitespace-nowrap rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
+                  onClick={() => onSelectAction(selected ? 'idle' : opt.id)}
+                  className={`whitespace-nowrap rounded-xl border px-2 py-2 text-xs font-semibold transition-colors ${
                     selected
                       ? 'border-[#3E8E63] bg-[#469B6C] text-white'
                       : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#3B3128] hover:bg-[#F2E7D5]'
@@ -688,9 +668,9 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
           </div>
         )}
 
-        {/* Screen 5: Camera Presets */}
+        {/* Screen 5: Camera Presets (3 clean views, Animal Crossing auto-follow default) */}
         {screen === 'camera' && (
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="flex flex-col gap-1.5">
             {CAMERA_PRESETS.map((preset) => {
               const selected = cameraPreset === preset.id;
               return (
@@ -698,46 +678,28 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                   key={preset.id}
                   type="button"
                   onClick={() => onSelectCameraPreset(preset.id)}
-                  className={`whitespace-nowrap rounded-xl border px-2 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`flex flex-col items-start rounded-xl border px-2.5 py-2 text-left transition-colors ${
                     selected
                       ? 'border-[#3989BA] bg-[#4FA4D8] text-white'
                       : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#3B3128] hover:bg-[#F2E7D5]'
                   }`}
                 >
-                  {preset.label}
+                  <span className="text-xs font-bold leading-tight">
+                    {preset.label}
+                  </span>
+                  <span
+                    className={`mt-0.5 text-[10px] leading-tight ${
+                      selected ? 'text-white/90' : 'text-[#7C6D5F]'
+                    }`}
+                  >
+                    {CAMERA_SUBTITLES[preset.id]}
+                  </span>
                 </button>
               );
             })}
           </div>
         )}
       </div>
-
-      {/* Persistent Compact 5-Tab Bottom App Bar (1-tap switching between all screens) */}
-      <nav
-        aria-label="Thanh chuyển nhanh điện thoại"
-        className="mt-2 grid grid-cols-5 gap-0.5 border-t border-[#EFE6D6] pt-1.5"
-      >
-        {dockItems.map((item) => {
-          const active = screen === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setScreen(item.id)}
-              className={`flex flex-col items-center justify-center gap-0.5 rounded-xl py-1 transition-colors ${
-                active
-                  ? item.activeClass
-                  : 'text-[#7C6D5F] hover:bg-[#F5EDE0] hover:text-[#2D2620]'
-              }`}
-            >
-              {item.icon}
-              <span className="whitespace-nowrap text-[9px] font-bold leading-none">
-                {item.label}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
     </aside>
   );
 };

@@ -1523,6 +1523,22 @@ export class CritterCharacterRig {
       headPitch = 0.08 + breath * 0.04;
       tailPitch = 0.25;
       tailYaw = Math.sin(elapsed * 3.5) * 0.18;
+    } else if (effectiveAction === 'cheer') {
+      const bounce = Math.abs(Math.sin(elapsed * 7.2));
+      const sway = Math.sin(elapsed * 7.2);
+      pelvisY = 0.36 + bounce * 0.09;
+      squashY = 0.96 + bounce * 0.07;
+      squashX = 1.03 - bounce * 0.03;
+      torsoRoll = sway * 0.06;
+      headPitch = -0.1;
+      headRoll = -sway * 0.08;
+      armCharRightZ = -2.25 - Math.sin(elapsed * 11) * 0.24;
+      armCharLeftZ = 2.25 + Math.sin(elapsed * 11) * 0.24;
+      armCharRightX = -0.25;
+      armCharLeftX = -0.25;
+      tailYaw = Math.sin(elapsed * 11) * 0.48;
+      isHappyEyes = true;
+      isSmiling = true;
     }
 
     // Proper natural arm pose when holding Umbrella or Stick in Character's Right Hand (-X)!

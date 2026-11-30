@@ -9,6 +9,7 @@ import {
 } from '../types/character';
 import { createCompatibleRenderer } from '../engine/rendererSetup';
 import { CritterCharacterRig } from '../characters/characterRig';
+import { JacobBearNpc } from '../characters/jacobNpc';
 import {
   createSkyIslandStage,
   PicnicSeatInfo,
@@ -25,20 +26,32 @@ interface CharacterViewportProps {
   resetPoseSignal: number;
   jumpSignal: number;
   portalLabelRef: React.RefObject<HTMLDivElement | null>;
+  jacobLabelRef: React.RefObject<HTMLDivElement | null>;
   seatButtonRefs: React.MutableRefObject<(HTMLButtonElement | null)[]>;
   selectedPicnicSeat?: number | null;
   picnicSeatSignal?: number;
+  jacobOpen?: boolean;
+  jacobWaveSignal?: number;
+  onActionCancel?: () => void;
   onSurfaceChange?: (surface: SurfaceType) => void;
   onPortalProximityChange?: (near: boolean) => void;
   onPicnicProximityChange?: (near: boolean, seats: PicnicSeatInfo[]) => void;
   onActivePicnicSeatChange?: (seatId: number | null) => void;
+  onJacobProximityChange?: (near: boolean) => void;
+  onInteractJacob?: () => void;
 }
 
 const _moveVec = new THREE.Vector3();
 const _targetCamPos = new THREE.Vector3();
 const _targetLookAt = new THREE.Vector3();
 const _portalProj = new THREE.Vector3();
+const _jacobProj = new THREE.Vector3();
+const _jacobHead = new THREE.Vector3();
 const _seatProj = new THREE.Vector3();
+const _camOffset = new THREE.Vector3();
+const _spherical = new THREE.Spherical();
+const _raycaster = new THREE.Raycaster();
+const _pointerNdc = new THREE.Vector2();
 
 export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   species,
@@ -49,25 +62,37 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   resetPoseSignal,
   jumpSignal,
   portalLabelRef,
+  jacobLabelRef,
   seatButtonRefs,
   selectedPicnicSeat = null,
   picnicSeatSignal = 0,
+  jacobOpen = false,
+  jacobWaveSignal = 0,
+  onActionCancel,
   onSurfaceChange,
   onPortalProximityChange,
   onPicnicProximityChange,
   onActivePicnicSeatChange,
+  onJacobProximityChange,
+  onInteractJacob,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [fallbackError, setFallbackError] = useState<string | null>(null);
 
   const rigRef = useRef<CritterCharacterRig | null>(null);
+  const jacobRef = useRef<JacobBearNpc | null>(null);
   const stageRef = useRef<ReturnType<typeof createSkyIslandStage> | null>(null);
   const cameraPresetRef = useRef<CameraPreset>(cameraPreset);
   const isTransitioningCamRef = useRef<boolean>(true);
   const speciesRef = useRef<CharacterSpecies>(species);
   const outfitRef = useRef<OutfitConfig>(outfit);
+  const actionRef = useRef<ActionType>(action);
+  const jacobOpenRef = useRef<boolean>(jacobOpen);
+  jacobOpenRef.current = jacobOpen;
   const selectedPicnicSeatRef = useRef<number | null>(selectedPicnicSeat);
   selectedPicnicSeatRef.current = selectedPicnicSeat;
+  const onActionCancelRef = useRef(onActionCancel);
+  onActionCancelRef.current = onActionCancel;
   const onSurfaceChangeRef = useRef(onSurfaceChange);
   onSurfaceChangeRef.current = onSurfaceChange;
   const onPortalProximityRef = useRef(onPortalProximityChange);
@@ -76,6 +101,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onPicnicProximityRef.current = onPicnicProximityChange;
   const onActivePicnicSeatRef = useRef(onActivePicnicSeatChange);
   onActivePicnicSeatRef.current = onActivePicnicSeatChange;
+  const onJacobProximityRef = useRef(onJacobProximityChange);
+  onJacobProximityRef.current = onJacobProximityChange;
+  const onInteractJacobRef = useRef(onInteractJacob);
+  onInteractJacobRef.current = onInteractJacob;
 
   // Physics refs synced from React signals
   const pendingJumpRef = useRef<boolean>(false);
@@ -100,6 +129,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   }, [species, outfit]);
 
   useEffect(() => {
+    actionRef.current = action;
     rigRef.current?.setAction(action);
   }, [action]);
 
@@ -128,6 +158,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   }, [picnicSeatSignal]);
 
   useEffect(() => {
+    if (jacobWaveSignal > 0) {
+      jacobRef.current?.triggerWave();
+    }
+  }, [jacobWaveSignal]);
+
+  useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
@@ -138,6 +174,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
     let controls: OrbitControls | null = null;
     let stage: ReturnType<typeof createSkyIslandStage> | null = null;
     let rig: CritterCharacterRig | null = null;
+    let jacob: JacobBearNpc | null = null;
 
     const keysPressed: Record<string, boolean> = {};
     const onKeyDown = (e: KeyboardEvent) => {
@@ -182,15 +219,29 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       controls.target.set(spawn.x, spawn.y + 0.72, spawn.z);
       controls.update();
 
+      let isUserDraggingCam = false;
+      let manualCamCooldown = 0;
+
       controls.addEventListener('start', () => {
         isTransitioningCamRef.current = false;
+        isUserDraggingCam = true;
+        manualCamCooldown = 1.4;
+      });
+      controls.addEventListener('end', () => {
+        isUserDraggingCam = false;
+        manualCamCooldown = 1.4;
       });
 
       rig = new CritterCharacterRig(speciesRef.current, outfitRef.current);
-      rig.setAction(action);
+      rig.setAction(actionRef.current);
       rig.root.position.set(spawn.x, spawn.y, spawn.z);
       rigRef.current = rig;
       scene.add(rig.root);
+
+      const jacobStartY = stage.getGroundHeight(1.0, 1.6, 0);
+      jacob = new JacobBearNpc(1.0, jacobStartY, 1.6);
+      jacobRef.current = jacob;
+      scene.add(jacob.root);
 
       let playerY = spawn.y;
       let velY = 0;
@@ -202,8 +253,57 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let activeSeatId: number | null = null;
       let lastNearPortal = false;
       let lastNearPicnic = false;
+      let lastNearJacob = false;
       let lastSurface: SurfaceType = stage.getSurfaceType(spawn.x, spawn.z, playerY);
       onSurfaceChangeRef.current?.(lastSurface);
+
+      const clearActiveAction = () => {
+        if (actionRef.current !== 'idle' && rig) {
+          actionRef.current = 'idle';
+          rig.setAction('idle');
+          onActionCancelRef.current?.();
+        }
+      };
+
+      // Exact 3D body raycast for Jacob NPC (tap only, ignoring camera drags)
+      let downX = 0;
+      let downY = 0;
+      let downTime = 0;
+      let downId = -1;
+      const onCanvasPointerDown = (e: PointerEvent) => {
+        downX = e.clientX;
+        downY = e.clientY;
+        downTime = performance.now();
+        downId = e.pointerId;
+      };
+      const onCanvasPointerUp = (e: PointerEvent) => {
+        if (e.pointerId !== downId) return;
+        downId = -1;
+        if (!jacob || !rig) return;
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) > 9) return;
+        if (performance.now() - downTime > 380) return;
+        if (isClimbing || playerY >= 5.5) return;
+
+        const dist = Math.hypot(
+          rig.root.position.x - jacob.root.position.x,
+          rig.root.position.z - jacob.root.position.z,
+        );
+        if (dist > 3.6) return;
+
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        _pointerNdc.set(
+          ((e.clientX - rect.left) / rect.width) * 2 - 1,
+          -((e.clientY - rect.top) / rect.height) * 2 + 1,
+        );
+        _raycaster.setFromCamera(_pointerNdc, camera);
+        const hits = _raycaster.intersectObjects(jacob.rayTargets, false);
+        if (hits.length > 0) {
+          onInteractJacobRef.current?.();
+        }
+      };
+      canvas.addEventListener('pointerdown', onCanvasPointerDown);
+      canvas.addEventListener('pointerup', onCanvasPointerUp);
 
       const onContextLost = (event: Event) => {
         event.preventDefault();
@@ -269,6 +369,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         vineCooldown = Math.max(0, vineCooldown - delta);
 
+        if (manualCamCooldown > 0 && !isUserDraggingCam) {
+          manualCamCooldown = Math.max(0, manualCamCooldown - delta);
+        }
+
         if (pendingResetRef.current) {
           pendingResetRef.current = false;
           const sp = stage.getSpawnPoint();
@@ -279,6 +383,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           isAirborne = false;
           isClimbing = false;
           vineCooldown = 0.4;
+          manualCamCooldown = 0;
           if (activeSeatId !== null) {
             activeSeatId = null;
             onActivePicnicSeatRef.current?.(null);
@@ -309,6 +414,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         if (pendingJumpRef.current) {
           pendingJumpRef.current = false;
+          clearActiveAction();
           if (activeSeatId !== null) {
             activeSeatId = null;
             onActivePicnicSeatRef.current?.(null);
@@ -418,6 +524,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             onActivePicnicSeatRef.current?.(null);
           }
 
+          if (inputLen > 0.14) {
+            clearActiveAction();
+          }
+
           if (activeSeatId !== null) {
             const seat = picnicSeats.find((s) => s.id === activeSeatId);
             if (seat) {
@@ -443,7 +553,24 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                 rig.root.position.x + Math.sin(worldAngle) * speed * delta;
               const nz =
                 rig.root.position.z + moveDirZ * speed * delta;
-              const resolved = stage.resolveCollision(nx, nz, 0.36, playerY);
+              let resolved = stage.resolveCollision(nx, nz, 0.36, playerY);
+
+              // Prevent walking straight through Jacob NPC on lower island
+              if (jacob && playerY < 5.5) {
+                const jdx = resolved.x - jacob.root.position.x;
+                const jdz = resolved.z - jacob.root.position.z;
+                const minSep = 0.36 + jacob.radius;
+                const distSq = jdx * jdx + jdz * jdz;
+                if (distSq < minSep * minSep) {
+                  const jDist = Math.sqrt(distSq) || 0.001;
+                  resolved = stage.resolveCollision(
+                    jacob.root.position.x + (jdx / jDist) * minSep,
+                    jacob.root.position.z + (jdz / jDist) * minSep,
+                    0.36,
+                    playerY,
+                  );
+                }
+              }
 
               rig.root.position.x = resolved.x;
               rig.root.position.z = resolved.z;
@@ -517,6 +644,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onSurfaceChangeRef.current?.(surface);
         }
 
+        if (isClimbing) {
+          clearActiveAction();
+        }
+
         rig.update(
           delta,
           elapsed,
@@ -528,18 +659,25 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           climbAnimPhase,
           activeSeatId !== null,
         );
+        jacob?.update(
+          delta,
+          elapsed,
+          rig.root.position.x,
+          rig.root.position.z,
+          !isClimbing && playerY < 5.5,
+          jacobOpenRef.current,
+          stage.getGroundHeight,
+          stage.resolveCollision,
+        );
         stage.update(elapsed, delta);
 
-        // Smooth camera tracking & presets
+        // Smooth camera tracking, auto-follow & climbing framing (zero midpoint snap!)
         const charPos = rig.root.position;
         const preset = cameraPresetRef.current;
         const focusY = isClimbing ? charPos.y : groundY;
 
         if (isTransitioningCamRef.current) {
-          if (preset === 'animal-crossing') {
-            _targetLookAt.set(charPos.x, focusY + 0.72, charPos.z);
-            _targetCamPos.set(charPos.x, focusY + 4.35, charPos.z + 7.2);
-          } else if (preset === 'overview') {
+          if (preset === 'overview') {
             _targetLookAt.set(-2.5, 7.0, -24.0);
             _targetCamPos.set(22.0, 29.5, 27.0);
           } else if (preset === 'closeup') {
@@ -550,12 +688,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               charPos.z + 2.55,
             );
           } else {
-            _targetLookAt.set(charPos.x, focusY + 0.75, charPos.z);
-            _targetCamPos.set(
-              charPos.x + 3.4,
-              focusY + 2.6,
-              charPos.z + 5.1,
-            );
+            // Classic steady 'animal-crossing' view behind & above player
+            _targetLookAt.set(charPos.x, focusY + 0.72, charPos.z);
+            _targetCamPos.set(charPos.x, focusY + 4.35, charPos.z + 7.2);
           }
 
           const k = 6.2;
@@ -600,17 +735,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           if (camera.position.distanceTo(_targetCamPos) < 0.04) {
             isTransitioningCamRef.current = false;
           }
-        } else if (
-          preset !== 'overview' &&
-          (isClimbing ||
-            inputLen > 0.08 ||
-            Math.abs(focusY + 0.72 - controls.target.y) > 0.02)
-        ) {
-          // Smooth Animal Crossing follow cam across terrain, bridges & cliff climb
-          const followK = 6.4;
+          controls.update();
+        } else if (preset !== 'overview') {
+          const followK = isClimbing ? 7.6 : 6.6;
           const prevX = controls.target.x;
           const prevY = controls.target.y;
           const prevZ = controls.target.z;
+
+          const targetLookY = focusY + (preset === 'closeup' ? 1.02 : 0.72);
 
           controls.target.x = THREE.MathUtils.damp(
             controls.target.x,
@@ -620,7 +752,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           );
           controls.target.y = THREE.MathUtils.damp(
             controls.target.y,
-            focusY + 0.72,
+            targetLookY,
             followK,
             delta,
           );
@@ -634,12 +766,44 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           camera.position.x += controls.target.x - prevX;
           camera.position.y += controls.target.y - prevY;
           camera.position.z += controls.target.z - prevZ;
+
+          controls.update();
+
+          // Smooth climbing framing only (classic Animal Crossing keeps steady angle without dizzying spin!)
+          if (!isUserDraggingCam && isClimbing) {
+            _camOffset.copy(camera.position).sub(controls.target);
+            _spherical.setFromVector3(_camOffset);
+
+            const climbTargetDist = preset === 'closeup' ? 3.2 : 8.4;
+            const climbTargetPhi = 1.04;
+            _spherical.radius = THREE.MathUtils.damp(
+              _spherical.radius,
+              climbTargetDist,
+              4.5,
+              delta,
+            );
+            _spherical.phi = THREE.MathUtils.damp(
+              _spherical.phi,
+              climbTargetPhi,
+              4.8,
+              delta,
+            );
+            if (manualCamCooldown <= 0) {
+              let thetaDiff = 0 - _spherical.theta;
+              while (thetaDiff > Math.PI) thetaDiff -= Math.PI * 2;
+              while (thetaDiff < -Math.PI) thetaDiff += Math.PI * 2;
+              _spherical.theta += thetaDiff * (1 - Math.exp(-3.4 * delta));
+            }
+
+            _camOffset.setFromSpherical(_spherical);
+            camera.position.copy(controls.target).add(_camOffset);
+          }
+        } else {
+          controls.update();
         }
 
-        controls.update();
-
         // Keep camera strictly above terrain and outside steep cliff walls
-        stage.clampCameraPosition(camera.position, playerY, focusY);
+        stage.clampCameraPosition(camera.position, playerY, focusY, isClimbing);
 
         renderer.render(scene, camera);
 
@@ -669,6 +833,33 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         if (isNearPortal !== lastNearPortal) {
           lastNearPortal = isNearPortal;
           onPortalProximityRef.current?.(isNearPortal);
+        }
+
+        // Zero-GC 3D-to-2D projection for "Jacob" brown bear NPC (visible only when close on lower island)
+        let isNearJacob = false;
+        if (jacob && !isClimbing && playerY < 5.5) {
+          const jDist = Math.hypot(
+            charPos.x - jacob.root.position.x,
+            charPos.z - jacob.root.position.z,
+          );
+          if (jDist < 3.6) {
+            jacob.getHeadAnchor(_jacobHead);
+            _jacobProj.copy(_jacobHead).project(camera);
+            if (_jacobProj.z <= 1) {
+              isNearJacob = true;
+              if (jacobLabelRef.current) {
+                const w = container.clientWidth || window.innerWidth;
+                const h = container.clientHeight || window.innerHeight;
+                const sx = (_jacobProj.x * 0.5 + 0.5) * w;
+                const sy = (-_jacobProj.y * 0.5 + 0.5) * h;
+                jacobLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+              }
+            }
+          }
+        }
+        if (isNearJacob !== lastNearJacob) {
+          lastNearJacob = isNearJacob;
+          onJacobProximityRef.current?.(isNearJacob);
         }
 
         // 4-seat hilltop picnic blanket strict close-range proximity + per-cushion 3D projection
@@ -720,11 +911,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         window.removeEventListener('resize', handleResize);
         window.removeEventListener('keydown', onKeyDown);
         window.removeEventListener('keyup', onKeyUp);
+        canvas.removeEventListener('pointerdown', onCanvasPointerDown);
+        canvas.removeEventListener('pointerup', onCanvasPointerUp);
         canvas.removeEventListener('webglcontextlost', onContextLost);
         canvas.removeEventListener('webglcontextrestored', onContextRestored);
 
         controls?.dispose();
         rig?.dispose();
+        jacob?.dispose();
         stage?.dispose();
         disposeSharedMaterialResources();
         if (renderer) {
@@ -740,6 +934,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           container.removeChild(canvas);
         }
         rigRef.current = null;
+        jacobRef.current = null;
         stageRef.current = null;
       };
     } catch (err) {

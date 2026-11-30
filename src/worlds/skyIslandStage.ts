@@ -27,6 +27,12 @@ import {
   VINE_TOP_Z,
   VINE_X,
 } from './upperTownPlateau';
+import {
+  buildRiverRocksAndWakes,
+  createRiverWaterTextures,
+  populateStreamAquaticFlora,
+  StreamRockSpec,
+} from './waterEffects';
 
 export type { PicnicSeatInfo };
 
@@ -88,6 +94,7 @@ export interface SkyIslandStage {
     camPos: THREE.Vector3,
     playerY: number,
     activeGroundY: number,
+    isClimbing?: boolean,
   ) => void;
   update: (elapsed: number, delta: number) => void;
   dispose: () => void;
@@ -561,38 +568,66 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   );
 
   // ---------------------------------------------------------------------------
-  // 2. CRYSTAL SKY BROOK & POND (GRADIENT SHORELINE AQUA -> DEEP TURQUOISE)
+  // 2. CRYSTAL SKY BROOK & POND (FLOWING RIPPLES + SEAMLESS WATERFALL + ROCK WAKES)
   //    + DETAILED LILY PADS & 3D BLOOMING LOTUS FLOWERS
   // ---------------------------------------------------------------------------
-  const waterMat = createToonMaterial('#FFFFFF', {
+  const waterTextures = createRiverWaterTextures();
+
+  const waterMat = new THREE.MeshLambertMaterial({
+    color: '#FFFFFF',
+    map: waterTextures.streamTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.88,
     side: THREE.DoubleSide,
+    depthWrite: false,
   });
-  waterMat.depthWrite = false;
 
-  const cWaterFoam = new THREE.Color('#B5EEFC');
-  const cWaterEdge = new THREE.Color('#6ED3F4');
-  const cWaterDeep = new THREE.Color('#32ACE2');
+  const fallWaterMat = new THREE.MeshLambertMaterial({
+    color: '#FFFFFF',
+    map: waterTextures.fallTex,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.9,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
 
-  // 7-column stream ribbon with smooth edge-to-center color gradient
-  const brookSegs = 28;
+  const cWaterFoam = new THREE.Color('#CBEFFB');
+  const cWaterEdge = new THREE.Color('#64C7EC');
+  const cWaterDeep = new THREE.Color('#309ED4');
+
+  // 7-column continuous stream + pond ribbon (no overlapping disc seam!)
+  const brookStartZ = -11.2;
+  const brookEndZ = 13.75;
+  const brookSegs = 40;
   const brookCols = 7;
   const brookPos: number[] = [];
+  const brookUvs: number[] = [];
   const brookVCols: number[] = [];
   const brookIdx: number[] = [];
   for (let i = 0; i <= brookSegs; i++) {
-    const z = -11.0 + (i / brookSegs) * 24.6;
+    const frac = i / brookSegs;
+    const z = THREE.MathUtils.lerp(brookStartZ, brookEndZ, frac);
     const cx = brookCenterX(z);
-    const halfW = i > 17 && i < 24 ? 2.9 : 1.72;
+    // Smooth cosine bell widening into the cozy pond around z = 6.2
+    const pondDist = Math.abs(z - 6.2) / 2.95;
+    const pondBulge = pondDist < 1 ? Math.pow(Math.cos(pondDist * Math.PI * 0.5), 1.35) * 1.48 : 0;
+    const lipTaper = z > 12.2 ? smoothstep(12.2, brookEndZ, z) : 0;
+    const halfW = THREE.MathUtils.lerp(1.74, 1.16, lipTaper) + pondBulge;
+    const pondCenterShift = pondDist < 1 ? -0.38 * Math.pow(Math.cos(pondDist * Math.PI * 0.5), 1.35) : 0;
+    const lipDrop = z > 13.05 ? smoothstep(13.05, brookEndZ, z) * 0.12 : 0;
     for (let c = 0; c < brookCols; c++) {
       const u = (c / (brookCols - 1)) * 2 - 1; // -1..1
       const absU = Math.abs(u);
-      brookPos.push(cx + u * halfW, WATER_Y, z);
+      brookPos.push(cx + pondCenterShift + u * halfW, WATER_Y - lipDrop, z);
+      brookUvs.push(c / (brookCols - 1), frac * 3.6);
       tmpColor.copy(cWaterDeep);
-      tmpColor.lerp(cWaterEdge, smoothstep(0.35, 0.8, absU));
-      tmpColor.lerp(cWaterFoam, smoothstep(0.82, 1.0, absU));
+      tmpColor.lerp(cWaterEdge, smoothstep(0.36, 0.82, absU));
+      tmpColor.lerp(
+        cWaterFoam,
+        Math.max(smoothstep(0.84, 1.0, absU), lipDrop > 0 ? 0.45 * (lipDrop / 0.12) : 0),
+      );
       brookVCols.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
     if (i < brookSegs) {
@@ -610,6 +645,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     'position',
     new THREE.Float32BufferAttribute(brookPos, 3),
   );
+  brookGeo.setAttribute('uv', new THREE.Float32BufferAttribute(brookUvs, 2));
   brookGeo.setAttribute(
     'color',
     new THREE.Float32BufferAttribute(brookVCols, 3),
@@ -620,63 +656,121 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   brookMesh.renderOrder = 2;
   group.add(brookMesh);
 
-  // Vertex-colored Pond Disc at (-4.9, 6.2)
-  const pondRingGeo = new THREE.CircleGeometry(2.85, 28);
-  pondRingGeo.rotateX(-Math.PI / 2);
-  const pPos = pondRingGeo.attributes.position;
-  const pCols = new Float32Array(pPos.count * 3);
-  for (let i = 0; i < pPos.count; i++) {
-    const rFrac = Math.hypot(pPos.getX(i), pPos.getZ(i)) / 2.85;
-    tmpColor.copy(cWaterDeep);
-    tmpColor.lerp(cWaterEdge, smoothstep(0.35, 0.8, rFrac));
-    tmpColor.lerp(cWaterFoam, smoothstep(0.84, 1.0, rFrac));
-    pCols[i * 3] = tmpColor.r;
-    pCols[i * 3 + 1] = tmpColor.g;
-    pCols[i * 3 + 2] = tmpColor.b;
-  }
-  pondRingGeo.setAttribute('color', new THREE.BufferAttribute(pCols, 3));
-  const pondOverlay = new THREE.Mesh(pondRingGeo, waterMat);
-  pondOverlay.position.set(-4.9, WATER_Y + 0.004, 6.2);
-  pondOverlay.scale.set(1.18, 1.0, 1);
-  pondOverlay.renderOrder = 2;
-  group.add(pondOverlay);
-
-  // Waterfall spilling over the South-West cloud cliff edge
-  const cliffAngle = Math.atan2(13.2, brookCenterX(13.2));
+  // Seamless curved ribbon Waterfall spilling over the South-West cloud cliff edge
+  const fallCenterX = brookCenterX(brookEndZ);
+  const cliffAngle = Math.atan2(brookEndZ, fallCenterX);
   const cliffEdgeR = getIslandRadius(cliffAngle);
-  const fallX = Math.cos(cliffAngle) * (cliffEdgeR - 0.25);
-  const fallZ = Math.sin(cliffAngle) * (cliffEdgeR - 0.25);
+  const fallX = Math.cos(cliffAngle) * (cliffEdgeR - 0.15);
+  const fallZ = Math.sin(cliffAngle) * (cliffEdgeR - 0.15);
 
-  const fallCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(fallX, WATER_Y, fallZ - 0.5),
-    new THREE.Vector3(fallX - 0.12, WATER_Y - 0.15, fallZ + 0.35),
-    new THREE.Vector3(fallX - 0.28, -2.8, fallZ + 0.95),
-    new THREE.Vector3(fallX - 0.4, -5.6, fallZ + 1.25),
-  ]);
-  const fallWaterMat = createToonMaterial('#63CEF2', {
-    transparent: true,
-    opacity: 0.82,
-    side: THREE.DoubleSide,
-  });
-  fallWaterMat.depthWrite = false;
-  const waterfallMesh = new THREE.Mesh(
-    new THREE.TubeGeometry(fallCurve, 14, 0.72, 8, false),
-    fallWaterMat,
-  );
-  waterfallMesh.scale.set(1.25, 1, 0.35);
-  waterfallMesh.renderOrder = 2;
+  const lwfRows = 14;
+  const lwfCols = 7;
+  const lwfPos: number[] = [];
+  const lwfUvs: number[] = [];
+  const lwfColors: number[] = [];
+  const lwfIdx: number[] = [];
+  for (let r = 0; r <= lwfRows; r++) {
+    const t = r / lwfRows;
+    const wy = THREE.MathUtils.lerp(WATER_Y - 0.08, -6.2, Math.pow(t, 0.92));
+    const zArc = t < 0.18 ? (t / 0.18) * 0.55 - 0.25 : 0.3 + (t - 0.18) * 1.1;
+    const xArc = -t * 0.35;
+    const halfW = THREE.MathUtils.lerp(1.14, 1.32, t);
+    for (let c = 0; c < lwfCols; c++) {
+      const u = (c / (lwfCols - 1)) * 2 - 1;
+      const absU = Math.abs(u);
+      const zCurve = (1 - absU * absU) * 0.2;
+      lwfPos.push(fallX + xArc + u * halfW, wy, fallZ + zArc + zCurve);
+      lwfUvs.push(c / (lwfCols - 1), t * 2.2);
+      tmpColor.copy(cWaterDeep);
+      tmpColor.lerp(cWaterEdge, smoothstep(0.26, 0.74, absU));
+      const crest = t < 0.12 ? (1 - t / 0.12) * 0.65 : 0;
+      const mist = t > 0.78 ? ((t - 0.78) / 0.22) * 0.65 : 0;
+      tmpColor.lerp(cWaterFoam, Math.max(smoothstep(0.7, 1.0, absU), crest, mist));
+      lwfColors.push(tmpColor.r, tmpColor.g, tmpColor.b);
+    }
+    if (r < lwfRows) {
+      for (let c = 0; c < lwfCols - 1; c++) {
+        const a = r * lwfCols + c;
+        const b = a + 1;
+        const d = (r + 1) * lwfCols + c;
+        const e = d + 1;
+        lwfIdx.push(a, b, e, a, e, d);
+      }
+    }
+  }
+  const lwfGeo = new THREE.BufferGeometry();
+  lwfGeo.setAttribute('position', new THREE.Float32BufferAttribute(lwfPos, 3));
+  lwfGeo.setAttribute('uv', new THREE.Float32BufferAttribute(lwfUvs, 2));
+  lwfGeo.setAttribute('color', new THREE.Float32BufferAttribute(lwfColors, 3));
+  lwfGeo.setIndex(lwfIdx);
+  lwfGeo.computeVertexNormals();
+  const waterfallMesh = new THREE.Mesh(lwfGeo, fallWaterMat);
+  waterfallMesh.renderOrder = 3;
   group.add(waterfallMesh);
 
-  // Detailed Large Lily Pads & Lush 3-Layer Blooming Lotus Flowers
-  const padMat = createToonMaterial('#49A54F');
-  const padRimMat = createToonMaterial('#63C663');
-  const padVeinMat = createToonMaterial('#82E479');
-  const lotusSepalMat = createToonMaterial('#4F9E4A');
-  const lotusOuterMat = createToonMaterial('#F77CA8');
-  const lotusMidMat = createToonMaterial('#FFADC9');
-  const lotusInnerMat = createToonMaterial('#FFDBE8');
-  const lotusPodMat = createToonMaterial('#FCD34D');
-  const lotusSeedMat = createToonMaterial('#D49122');
+  // Lower waterfall lip foam puffs
+  const lowerCrestMat = createToonMaterial('#F4FCFF', {
+    transparent: true,
+    opacity: 0.86,
+  });
+  const lowerCrestPuffs: THREE.Mesh[] = [];
+  for (let i = 0; i < 4; i++) {
+    const off = -0.66 + i * 0.44;
+    const puff = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2, 7, 5),
+      lowerCrestMat,
+    );
+    puff.scale.set(1.2, 0.45, 0.9);
+    puff.position.set(fallX + off, WATER_Y - 0.1, fallZ + 0.02);
+    group.add(puff);
+    lowerCrestPuffs.push(puff);
+  }
+
+  // Lower Brook & Pond instream rocks + water-hitting-rock bow waves & wakes
+  const lowerStreamRockSpecs: StreamRockSpec[] = (
+    [
+      [-2.55, -7.8, 0.74],
+      [-4.1, -5.2, 0.66],
+      [-2.95, -3.1, 0.6],
+      [-4.05, 3.35, 0.72],
+      [-5.65, 4.45, 0.68],
+      [-3.35, 7.6, 0.78],
+      [-4.35, 10.1, 0.64],
+    ] as [number, number, number][]
+  ).map(([rx, rz, rs]) => {
+    const cx0 = brookCenterX(rz - 0.35);
+    const cx1 = brookCenterX(rz + 0.35);
+    const flowAngle = Math.atan2(cx1 - cx0, 0.7);
+    return { x: rx, z: rz, scale: rs, flowAngle };
+  });
+  const lowerRockWakes = buildRiverRocksAndWakes(
+    group,
+    lowerStreamRockSpecs,
+    getTerrainHeight,
+    () => WATER_Y,
+    circleColliders,
+  );
+
+  // Sparse, Matte Lily Pads & Delicate Lotus Blossoms (zero glare/highlights)
+  const padMat = new THREE.MeshLambertMaterial({ color: '#4A8C50' });
+  const padAltMat = new THREE.MeshLambertMaterial({ color: '#539457' });
+  const lotusSepalMat = new THREE.MeshLambertMaterial({ color: '#4B8249' });
+  const lotusOuterMat = new THREE.MeshLambertMaterial({ color: '#E28BA7' });
+  const lotusInnerMat = new THREE.MeshLambertMaterial({ color: '#EFAFC3' });
+  const lotusPodMat = new THREE.MeshLambertMaterial({ color: '#D6B156' });
+
+  const lilyPadSpecs: [number, number, number, number, boolean][] = [
+    [-5.65, 5.4, 0.48, 0.6, true],
+    [-4.15, 6.75, 0.42, 3.8, false],
+    [-5.55, 7.5, 0.44, 1.9, true],
+  ];
+
+  const isNearLilyPad = (px: number, pz: number, clearance = 0.95): boolean => {
+    for (const [lx, lz, lr] of lilyPadSpecs) {
+      if (Math.hypot(px - lx, pz - lz) < lr + clearance) return true;
+    }
+    return false;
+  };
 
   const buildDetailedLilyPad = (
     lx: number,
@@ -684,116 +778,67 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     lr: number,
     rotY: number,
     hasLotus: boolean,
+    idx: number,
   ) => {
     const padGroup = new THREE.Group();
-    padGroup.position.set(lx, WATER_Y + 0.022, lz);
+    padGroup.position.set(lx, WATER_Y + 0.018, lz);
     padGroup.rotation.y = rotY;
     padGroup.scale.setScalar(lr);
 
-    // Large notched pad base
+    // Clean notched pad disc without glossy/bright spoke ridges
     const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(1, 0.98, 0.05, 22, 1, false, 0.24, Math.PI * 1.85),
-      padMat,
+      new THREE.CylinderGeometry(1, 0.98, 0.036, 18, 1, false, 0.24, Math.PI * 1.85),
+      idx % 2 === 0 ? padMat : padAltMat,
     );
     padGroup.add(base);
 
-    // Subtle curled outer rim
-    const rim = new THREE.Mesh(
-      new THREE.TorusGeometry(0.985, 0.036, 6, 24, Math.PI * 1.85),
-      padRimMat,
-    );
-    rim.rotation.x = Math.PI / 2;
-    rim.rotation.z = -Math.PI / 2 + 0.24;
-    rim.position.y = 0.024;
-    padGroup.add(rim);
-
-    // 8 Delicate radiating veins across pad surface
-    for (let v = 0; v < 8; v++) {
-      const va = 0.38 + (v / 7) * (Math.PI * 1.66);
-      const vein = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.015, 0.8, 3, 5),
-        padVeinMat,
-      );
-      vein.rotation.z = Math.PI / 2;
-      vein.rotation.y = -va;
-      vein.position.set(Math.cos(va) * 0.45, 0.028, Math.sin(va) * 0.45);
-      padGroup.add(vein);
-    }
-
     if (hasLotus) {
       const lotus = new THREE.Group();
-      lotus.position.set(0.04, 0.035, 0.04);
-      lotus.scale.setScalar(1.32);
+      lotus.position.set(0.03, 0.025, 0.03);
+      lotus.scale.setScalar(0.76);
 
-      // Sculpted pointed lotus petal geometry
-      const petalGeo = new THREE.SphereGeometry(0.145, 9, 7);
-      petalGeo.scale(0.68, 1.48, 0.3);
-      petalGeo.translate(0, 0.145, 0);
+      const petalGeo = new THREE.SphereGeometry(0.14, 8, 6);
+      petalGeo.scale(0.68, 1.42, 0.3);
+      petalGeo.translate(0, 0.14, 0);
 
-      // 4 Green calyx sepals cradling flower base
       for (let s = 0; s < 4; s++) {
         const spPivot = new THREE.Group();
         spPivot.rotation.y = (s / 4) * Math.PI * 2 + 0.35;
         const sepal = new THREE.Mesh(petalGeo, lotusSepalMat);
-        sepal.scale.set(0.85, 0.72, 0.85);
-        sepal.rotation.x = 1.24;
-        sepal.position.z = 0.06;
+        sepal.scale.set(0.84, 0.72, 0.84);
+        sepal.rotation.x = 1.22;
+        sepal.position.z = 0.055;
         spPivot.add(sepal);
         lotus.add(spPivot);
       }
 
-      // 8 Wide-open outer petals splayed gracefully
-      for (let p = 0; p < 8; p++) {
-        const pPivot = new THREE.Group();
-        pPivot.rotation.y = (p / 8) * Math.PI * 2;
-        const petal = new THREE.Mesh(petalGeo, lotusOuterMat);
-        petal.rotation.x = 1.08;
-        petal.position.z = 0.075;
-        pPivot.add(petal);
-        lotus.add(pPivot);
-      }
-
-      // 8 Middle cupped petals
-      for (let p = 0; p < 8; p++) {
-        const pPivot = new THREE.Group();
-        pPivot.rotation.y = ((p + 0.5) / 8) * Math.PI * 2;
-        const petal = new THREE.Mesh(petalGeo, lotusMidMat);
-        petal.scale.setScalar(0.86);
-        petal.rotation.x = 0.66;
-        petal.position.z = 0.052;
-        pPivot.add(petal);
-        lotus.add(pPivot);
-      }
-
-      // 6 Inner upright petals around golden heart
       for (let p = 0; p < 6; p++) {
         const pPivot = new THREE.Group();
-        pPivot.rotation.y = (p / 6) * Math.PI * 2 + 0.25;
-        const petal = new THREE.Mesh(petalGeo, lotusInnerMat);
-        petal.scale.setScalar(0.66);
-        petal.rotation.x = 0.32;
-        petal.position.z = 0.032;
+        pPivot.rotation.y = (p / 6) * Math.PI * 2;
+        const petal = new THREE.Mesh(petalGeo, lotusOuterMat);
+        petal.rotation.x = 0.98;
+        petal.position.z = 0.068;
         pPivot.add(petal);
         lotus.add(pPivot);
       }
 
-      // Golden central lotus seed pod + seed dimples
+      for (let p = 0; p < 5; p++) {
+        const pPivot = new THREE.Group();
+        pPivot.rotation.y = ((p + 0.5) / 5) * Math.PI * 2;
+        const petal = new THREE.Mesh(petalGeo, lotusInnerMat);
+        petal.scale.setScalar(0.76);
+        petal.rotation.x = 0.5;
+        petal.position.z = 0.042;
+        pPivot.add(petal);
+        lotus.add(pPivot);
+      }
+
       const pod = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.1, 0.058, 0.095, 12),
+        new THREE.CylinderGeometry(0.085, 0.05, 0.08, 10),
         lotusPodMat,
       );
-      pod.position.y = 0.085;
+      pod.position.y = 0.075;
       lotus.add(pod);
-
-      for (let d = 0; d < 5; d++) {
-        const da = (d / 5) * Math.PI * 2;
-        const seed = new THREE.Mesh(
-          new THREE.SphereGeometry(0.014, 5, 4),
-          lotusSeedMat,
-        );
-        seed.position.set(Math.cos(da) * 0.05, 0.135, Math.sin(da) * 0.05);
-        lotus.add(seed);
-      }
 
       padGroup.add(lotus);
     }
@@ -801,12 +846,9 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     group.add(padGroup);
   };
 
-  buildDetailedLilyPad(-4.65, 4.9, 0.72, 0.5, true);
-  buildDetailedLilyPad(-5.95, 5.75, 0.58, 2.2, false);
-  buildDetailedLilyPad(-4.1, 6.75, 0.66, 4.1, true);
-  buildDetailedLilyPad(-6.35, 6.9, 0.6, 1.3, true);
-  buildDetailedLilyPad(-3.45, 5.2, 0.52, 3.2, false);
-  buildDetailedLilyPad(-5.15, 7.7, 0.56, 5.0, false);
+  lilyPadSpecs.forEach(([lx, lz, lr, rotY, hasLotus], idx) => {
+    buildDetailedLilyPad(lx, lz, lr, rotY, hasLotus, idx);
+  });
 
   // ---------------------------------------------------------------------------
   // 2B. INSTANCED AQUATIC PLANTS ALONG SHALLOW RIVER & POND SHORES ("Cỏ Thủy Sinh")
@@ -845,8 +887,9 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     const side = i % 2 === 0 ? 1 : -1;
     const cx = brookCenterX(pz);
     const inPondZone = pz > 4.2 && pz < 8.4 && side < 0;
-    const offset = inPondZone ? 2.55 + rand() * 0.55 : 1.25 + rand() * 0.42;
+    const offset = inPondZone ? 2.65 + rand() * 0.5 : 1.25 + rand() * 0.42;
     const px = cx + side * offset;
+    if (isNearLilyPad(px, pz, 0.9)) continue;
     if (i % 3 === 0) {
       cattailSpots.push([px, pz, 0.95 + rand() * 0.35]);
     } else if (i % 3 === 1) {
@@ -855,10 +898,10 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
       waterFlowerSpots.push([px, pz, 0.9 + rand() * 0.32]);
     }
   }
-  // Extra pond edge clusters visible near bridge & south overlook
-  cattailSpots.push([-6.9, 5.2, 1.15], [-2.55, 6.9, 1.05], [-3.8, -4.6, 1.0]);
-  riverReedSpots.push([-6.6, 7.6, 1.1], [-2.2, 4.1, 0.95], [-1.95, -6.2, 1.05]);
-  waterFlowerSpots.push([-6.4, 3.8, 1.0], [-2.7, 8.2, 1.05], [-4.8, -3.2, 0.95]);
+  // Extra pond edge clusters strictly outside lily pads
+  cattailSpots.push([-7.15, 5.1, 1.12], [-2.55, 6.9, 1.05], [-3.8, -4.6, 1.0]);
+  riverReedSpots.push([-6.95, 7.8, 1.05], [-2.2, 4.1, 0.95], [-1.95, -6.2, 1.05]);
+  waterFlowerSpots.push([-6.5, 3.8, 1.0], [-2.7, 8.2, 1.05], [-4.8, -3.2, 0.95]);
 
   const dummyAq = new THREE.Object3D();
   const aqLeafMat = createToonMaterial('#FFFFFF');
@@ -985,6 +1028,47 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     inst.computeBoundingSphere();
     group.add(inst);
   });
+
+  // 4) Additional Riverside Arching Sedges, Floating Water Clover, Arrowhead Taro & River Pebbles
+  const lowerSedges: [number, number, number, number][] = [];
+  const lowerDuckweeds: [number, number, number][] = [];
+  const lowerTaros: [number, number, number][] = [];
+  const lowerRiverPebbles: [number, number, number][] = [];
+  for (let i = 0; i < 24; i++) {
+    const pz = -9.6 + i * 0.94;
+    if (Math.abs(pz) < 2.15) continue;
+    const side = i % 2 === 0 ? 1 : -1;
+    const cx = brookCenterX(pz);
+    const inPondZone = pz > 4.2 && pz < 8.4 && side < 0;
+    const bankDist = inPondZone ? 2.68 : 1.44;
+    const sx = cx + side * (bankDist + 0.15);
+    if (!isNearLilyPad(sx, pz, 0.95)) {
+      lowerSedges.push([sx, pz, 0.92 + (i % 3) * 0.14, i * 1.1]);
+    }
+    const tx = cx - side * (bankDist - 0.22);
+    if (i % 2 === 0 && !isNearLilyPad(tx, pz + 0.25, 0.95)) {
+      lowerTaros.push([tx, pz + 0.25, 0.88 + (i % 3) * 0.16]);
+    }
+    const dx = cx + side * (bankDist - 0.55);
+    if (i % 3 === 0 && !isNearLilyPad(dx, pz + 0.14, 0.95)) {
+      lowerDuckweeds.push([dx, pz + 0.14, 0.9 + (i % 2) * 0.25]);
+    }
+    lowerRiverPebbles.push([cx + (i % 2 === 0 ? -0.52 : 0.56), pz + 0.18, 0.72 + (i % 3) * 0.22]);
+  }
+  if (!isNearLilyPad(-3.75, 5.2, 0.9)) {
+    lowerDuckweeds.push([-3.75, 5.2, 0.95]);
+  }
+  populateStreamAquaticFlora(
+    group,
+    getTerrainHeight,
+    () => WATER_Y,
+    {
+      sedges: lowerSedges,
+      duckweeds: lowerDuckweeds,
+      waterTaros: lowerTaros,
+      riverPebbles: lowerRiverPebbles,
+    },
+  );
 
   // ---------------------------------------------------------------------------
   // 3. STRAIGHT & SYMMETRICAL ARCHED WOODEN BRIDGE ("Cầu Gỗ Thẳng Hàng")
@@ -2079,43 +2163,14 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   buildMiniSkyIslet(31, 3.5, 9, 1.0);
 
   // ---------------------------------------------------------------------------
-  // 10. FLOATING SUNLIT SKY POLLEN SPARKLES
-  // ---------------------------------------------------------------------------
-  const moteCount = 32;
-  const motePos = new Float32Array(moteCount * 3);
-  const moteBase = new Float32Array(moteCount * 3);
-  for (let i = 0; i < moteCount; i++) {
-    const a = (i / moteCount) * Math.PI * 2;
-    const r = 2.0 + (i % 6) * 2.1;
-    const x = Math.cos(a) * r;
-    const z = Math.sin(a) * r;
-    const y = getTerrainHeight(x, z) + 0.7 + (i % 5) * 0.55;
-    motePos[i * 3] = x;
-    motePos[i * 3 + 1] = y;
-    motePos[i * 3 + 2] = z;
-    moteBase[i * 3] = x;
-    moteBase[i * 3 + 1] = y;
-    moteBase[i * 3 + 2] = z;
-  }
-  const moteGeo = new THREE.BufferGeometry();
-  moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
-  const moteMat = new THREE.PointsMaterial({
-    color: '#FFF9D0',
-    size: 0.11,
-    transparent: true,
-    opacity: 0.82,
-    depthWrite: false,
-  });
-  group.add(new THREE.Points(moteGeo, moteMat));
-
-  // ---------------------------------------------------------------------------
-  // 11. UPPER TOWN PLATEAU, CLIFF WATERFALL, GIANT VINE & SPATIAL PORTAL
+  // 10. UPPER TOWN PLATEAU, CLIFF WATERFALL, GIANT VINE & SPATIAL PORTAL
   // ---------------------------------------------------------------------------
   const upperTown = buildUpperTownAndLandmarks(
     group,
     getTerrainHeight,
     WATER_Y,
     circleColliders,
+    waterTextures,
   );
 
   scene.add(group);
@@ -2288,6 +2343,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     camPos: THREE.Vector3,
     playerY: number,
     activeGroundY: number,
+    isClimbing = false,
   ) => {
     // 1. Prevent camera from penetrating the towering Upper Town cliff or dipping under the plateau
     if (Math.abs(camPos.x) < UPPER_RX + 1.0) {
@@ -2303,7 +2359,8 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
           ? getUpperTerrainHeight(clampedX, camPos.z)
           : UPPER_PLATEAU_Y;
 
-        if (playerY < 5.5) {
+        // While climbing the vine, never violently snap camera Y to UPPER_PLATEAU_Y at midpoint!
+        if (isClimbing || playerY < 5.5) {
           if (camPos.y < upperSurfY + 0.85) {
             if (camPos.z > southLimit - 4.8) {
               camPos.z = southLimit;
@@ -2326,7 +2383,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
         : 0;
 
     const minFloorY =
-      playerY >= 5.5
+      !isClimbing && playerY >= 5.5
         ? UPPER_PLATEAU_Y + 0.65
         : Math.max(activeGroundY + 0.55, lowerGround + 0.75, 0.55);
 
@@ -2364,8 +2421,15 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     getPicnicSeats,
     getPicnicCenter: () => ({ x: PICNIC_X, z: PICNIC_Z }),
     clampCameraPosition,
-    update: (elapsed: number) => {
+    update: (elapsed: number, delta: number) => {
+      waterTextures.update(elapsed, delta);
       upperTown.update(elapsed);
+      lowerRockWakes.update(elapsed);
+
+      for (let i = 0; i < lowerCrestPuffs.length; i++) {
+        const cs = 0.9 + Math.sin(elapsed * 4.0 + i * 1.2) * 0.14;
+        lowerCrestPuffs[i].scale.set(1.2 * cs, 0.45 * cs, 0.9 * cs);
+      }
 
       cloudClusters.forEach((cl) => {
         const driftX = Math.sin(elapsed * cl.speed + cl.phase) * 0.95;
@@ -2383,19 +2447,9 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
         });
       });
       cloudInst.instanceMatrix.needsUpdate = true;
-
-      const posAttr = moteGeo.attributes.position as THREE.BufferAttribute;
-      for (let i = 0; i < moteCount; i++) {
-        posAttr.setXYZ(
-          i,
-          moteBase[i * 3] + Math.sin(elapsed * 0.7 + i) * 0.2,
-          moteBase[i * 3 + 1] + Math.cos(elapsed * 0.85 + i * 0.6) * 0.16,
-          moteBase[i * 3 + 2] + Math.sin(elapsed * 0.6 + i * 1.1) * 0.2,
-        );
-      }
-      posAttr.needsUpdate = true;
     },
     dispose: () => {
+      waterTextures.dispose();
       group.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh || (obj as THREE.Points).isPoints) {
           const item = obj as THREE.Mesh;

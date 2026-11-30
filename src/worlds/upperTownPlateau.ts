@@ -6,6 +6,12 @@ import {
   mergeClean,
   populateCohesiveIslandFlora,
 } from './islandFloraProps';
+import {
+  buildRiverRocksAndWakes,
+  populateStreamAquaticFlora,
+  RiverWaterTextures,
+  StreamRockSpec,
+} from './waterEffects';
 
 export interface BoxCollider {
   minX: number;
@@ -329,6 +335,7 @@ export function buildUpperTownAndLandmarks(
   lowerTerrainHeight: (x: number, z: number) => number,
   lowerWaterY: number,
   lowerCircleColliders: CircleCollider[],
+  waterTextures: RiverWaterTextures,
 ): UpperTownResult {
   const rand = seededRand(20261130);
   const upperCircleColliders: CircleCollider[] = [];
@@ -551,36 +558,64 @@ export function buildUpperTownAndLandmarks(
   // ---------------------------------------------------------------------------
   // 2. MOSSY HILL SPRING GROTTO + STREAM + CUTE ARCHED BRIDGE + CLIFF WATERFALL
   // ---------------------------------------------------------------------------
-  const streamMat = createToonMaterial('#FFFFFF', {
+  const streamMat = new THREE.MeshLambertMaterial({
+    color: '#FFFFFF',
+    map: waterTextures.streamTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.88,
     side: THREE.DoubleSide,
+    depthWrite: false,
   });
-  streamMat.depthWrite = false;
 
-  const cFoam = new THREE.Color('#E3F9FF');
-  const cMidWater = new THREE.Color('#66D1F4');
-  const cDeepWater = new THREE.Color('#30A9E0');
+  const fallMat = new THREE.MeshLambertMaterial({
+    color: '#FFFFFF',
+    map: waterTextures.fallTex,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.9,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
 
-  const uSegs = 40;
+  const cFoam = new THREE.Color('#CBEFFB');
+  const cMidWater = new THREE.Color('#64C7EC');
+  const cDeepWater = new THREE.Color('#2FA7DE');
+
+  const uStartZ = -41.2;
+  const uLipZ = getSouthCliffFaceZ(-2.0, UPPER_WATER_Y) + 0.14; // Pour cleanly over cliff lip
+  const uSegs = 46;
   const uCols = 7;
   const uPos: number[] = [];
+  const uUvs: number[] = [];
   const uColsArr: number[] = [];
   const uIdx: number[] = [];
 
   for (let i = 0; i <= uSegs; i++) {
-    const z = -41.2 + (i / uSegs) * 29.7;
-    const cx = upperStreamCenterX(z);
-    const wy = getStreamSurfaceY(z);
-    const halfW = z < -32.5 ? 1.18 : 1.46;
+    const frac = i / uSegs;
+    const z = THREE.MathUtils.lerp(uStartZ, uLipZ, frac);
+    const cx = upperStreamCenterX(Math.min(z, -11.4));
+    let wy = getStreamSurfaceY(Math.min(z, -11.4));
+    // Smooth downward crest curve over the final 0.75m before waterfall drop
+    const lipCurve = smoothstep(uLipZ - 0.85, uLipZ, z);
+    wy -= lipCurve * 0.14;
+
+    let halfW = z < -32.5 ? 1.2 : 1.48;
+    if (z > -14.2) {
+      const taper = smoothstep(-14.2, uLipZ, z);
+      halfW = THREE.MathUtils.lerp(1.48, 1.18, taper);
+    }
+
     for (let c = 0; c < uCols; c++) {
       const u = (c / (uCols - 1)) * 2 - 1;
       const absU = Math.abs(u);
       uPos.push(cx + u * halfW, wy, z);
+      uUvs.push(c / (uCols - 1), frac * 3.2);
       tmpColor.copy(cDeepWater);
-      tmpColor.lerp(cMidWater, smoothstep(0.3, 0.8, absU));
-      tmpColor.lerp(cFoam, smoothstep(0.78, 1.0, absU));
+      tmpColor.lerp(cMidWater, smoothstep(0.28, 0.78, absU));
+      // Blend crest foam right into the waterfall spillway edge
+      const foamMix = Math.max(smoothstep(0.76, 1.0, absU), lipCurve * 0.68);
+      tmpColor.lerp(cFoam, foamMix);
       uColsArr.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
     if (i < uSegs) {
@@ -595,6 +630,7 @@ export function buildUpperTownAndLandmarks(
   }
   const uStreamGeo = new THREE.BufferGeometry();
   uStreamGeo.setAttribute('position', new THREE.Float32BufferAttribute(uPos, 3));
+  uStreamGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uUvs, 2));
   uStreamGeo.setAttribute('color', new THREE.Float32BufferAttribute(uColsArr, 3));
   uStreamGeo.setIndex(uIdx);
   uStreamGeo.computeVertexNormals();
@@ -729,34 +765,39 @@ export function buildUpperTownAndLandmarks(
   }
   parentGroup.add(uBridgeGroup);
 
-  // CLIFF-HUGGING WATERFALL SHEET
-  const wfRows = 16;
-  const wfCols = 5;
+  // SEAMLESS CLIFF-HUGGING WATERFALL SHEET (overlaps upper stream lip smoothly with zero gap!)
+  const wfRows = 18;
+  const wfCols = 7;
   const wfPos: number[] = [];
+  const wfUvs: number[] = [];
   const wfColors: number[] = [];
   const wfIdx: number[] = [];
 
   for (let r = 0; r <= wfRows; r++) {
     const t = r / wfRows;
     const wy = THREE.MathUtils.lerp(
-      UPPER_WATER_Y + 0.02,
-      lowerWaterY - 0.04,
+      UPPER_WATER_Y - 0.01,
+      lowerWaterY - 0.08,
       t,
     );
     const cliffZ = getSouthCliffFaceZ(-2.0, wy);
-    const lipForward = t < 0.1 ? (1 - t / 0.1) * -0.18 : 0;
-    const basePlungeForward = t > 0.85 ? ((t - 0.85) / 0.15) * 0.25 : 0;
-    const wz = cliffZ + 0.2 + lipForward + basePlungeForward;
-    const halfW = THREE.MathUtils.lerp(0.95, 1.18, t);
+    // Start slightly tucked inside upper stream lip and arc outward smoothly over the crest
+    const lipArc = t < 0.14 ? Math.sin((t / 0.14) * (Math.PI / 2)) * 0.24 - 0.06 : 0.18;
+    const basePlungeForward = t > 0.82 ? ((t - 0.82) / 0.18) * 0.28 : 0;
+    const wz = cliffZ + lipArc + basePlungeForward;
+    const halfW = THREE.MathUtils.lerp(1.18, 1.34, t);
 
     for (let c = 0; c < wfCols; c++) {
       const u = (c / (wfCols - 1)) * 2 - 1;
       const absU = Math.abs(u);
-      const zCurve = (1 - absU * absU) * 0.22;
+      const zCurve = (1 - absU * absU) * 0.24;
       wfPos.push(-2.0 + u * halfW, wy, wz + zCurve);
+      wfUvs.push(c / (wfCols - 1), t * 2.4);
       tmpColor.copy(cDeepWater);
       tmpColor.lerp(cMidWater, smoothstep(0.25, 0.72, absU));
-      tmpColor.lerp(cFoam, Math.max(smoothstep(0.68, 1.0, absU), t < 0.08 ? 0.55 : 0));
+      const crestFoam = t < 0.1 ? (1 - t / 0.1) * 0.65 : 0;
+      const plungeFoam = t > 0.88 ? ((t - 0.88) / 0.12) * 0.55 : 0;
+      tmpColor.lerp(cFoam, Math.max(smoothstep(0.68, 1.0, absU), crestFoam, plungeFoam));
       wfColors.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
     if (r < wfRows) {
@@ -771,39 +812,75 @@ export function buildUpperTownAndLandmarks(
   }
   const wfGeo = new THREE.BufferGeometry();
   wfGeo.setAttribute('position', new THREE.Float32BufferAttribute(wfPos, 3));
+  wfGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wfUvs, 2));
   wfGeo.setAttribute('color', new THREE.Float32BufferAttribute(wfColors, 3));
   wfGeo.setIndex(wfIdx);
   wfGeo.computeVertexNormals();
-  const cliffFallMesh = new THREE.Mesh(wfGeo, streamMat);
+  const cliffFallMesh = new THREE.Mesh(wfGeo, fallMat);
   cliffFallMesh.renderOrder = 3;
   parentGroup.add(cliffFallMesh);
 
-  const plungeZ = getSouthCliffFaceZ(-2.0, lowerWaterY) + 0.5;
-  const splashGroup = new THREE.Group();
-  splashGroup.position.set(-2.0, lowerWaterY + 0.08, plungeZ);
+  // Soft frothy crest foam puffs right along the waterfall lip + flanking mossy spillway boulders
   const splashMat = createToonMaterial('#F4FCFF', {
     transparent: true,
     opacity: 0.9,
   });
+  const crestPuffs: THREE.Mesh[] = [];
+  const crestZ = getSouthCliffFaceZ(-2.0, UPPER_WATER_Y) + 0.08;
+  for (let i = 0; i < 5; i++) {
+    const cxOff = -0.82 + i * 0.41;
+    const puff = new THREE.Mesh(
+      new THREE.SphereGeometry(0.22 + (i % 2) * 0.04, 7, 5),
+      splashMat,
+    );
+    puff.scale.set(1.25, 0.48, 0.95);
+    puff.position.set(-2.0 + cxOff, UPPER_WATER_Y - 0.1, crestZ + (1 - Math.abs(cxOff)) * 0.14);
+    parentGroup.add(puff);
+    crestPuffs.push(puff);
+  }
+
+  const wfRockMat = createToonMaterial('#82888E');
+  const wfMossMat = createToonMaterial('#62AD50');
+  // Upper waterfall lip framing boulders (seal left/right spillway corners cleanly)
+  for (const [lx, ls] of [
+    [-3.32, 0.66],
+    [-0.68, 0.62],
+  ] as [number, number][]) {
+    const lz = uLipZ - 0.28;
+    const ly = getUpperTerrainHeightRaw(lx, lz);
+    const lRock = new THREE.Mesh(new THREE.DodecahedronGeometry(ls, 1), wfRockMat);
+    lRock.scale.set(1.12, 0.72, 1.05);
+    lRock.position.set(lx, ly + ls * 0.28, lz);
+    const lMoss = new THREE.Mesh(
+      new THREE.SphereGeometry(ls * 0.82, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      wfMossMat,
+    );
+    lMoss.scale.set(1.02, 0.36, 0.96);
+    lMoss.position.set(lx, ly + ls * 0.56, lz);
+    parentGroup.add(lRock, lMoss);
+    upperCircleColliders.push({ x: lx, z: lz, radius: ls * 0.85 });
+  }
+
+  const plungeZ = getSouthCliffFaceZ(-2.0, lowerWaterY) + 0.48;
+  const splashGroup = new THREE.Group();
+  splashGroup.position.set(-2.0, lowerWaterY + 0.08, plungeZ);
   const splashPuffs: THREE.Mesh[] = [];
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2;
     const puff = new THREE.Mesh(
-      new THREE.SphereGeometry(0.32 + (i % 2) * 0.1, 8, 6),
+      new THREE.SphereGeometry(0.34 + (i % 2) * 0.1, 8, 6),
       splashMat,
     );
     puff.scale.set(1.25, 0.65, 1.1);
-    puff.position.set(Math.cos(a) * 0.72, 0.04, Math.sin(a) * 0.48);
+    puff.position.set(Math.cos(a) * 0.78, 0.04, Math.sin(a) * 0.5);
     splashGroup.add(puff);
     splashPuffs.push(puff);
   }
   parentGroup.add(splashGroup);
 
-  const wfRockMat = createToonMaterial('#82888E');
-  const wfMossMat = createToonMaterial('#62AD50');
   for (const [rx, rz, rs] of [
-    [-3.4, plungeZ - 0.15, 0.8],
-    [-0.55, plungeZ - 0.2, 0.7],
+    [-3.45, plungeZ - 0.12, 0.82],
+    [-0.5, plungeZ - 0.16, 0.74],
   ] as [number, number, number][]) {
     const gy = lowerTerrainHeight(rx, rz);
     const rMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(rs, 1), wfRockMat);
@@ -818,6 +895,29 @@ export function buildUpperTownAndLandmarks(
     parentGroup.add(rMesh, mCap);
     lowerCircleColliders.push({ x: rx, z: rz, radius: rs * 0.85 });
   }
+
+  // Upper stream instream boulders + water-hitting-rock foam & wakes
+  const upperStreamRockCoords: [number, number, number][] = [
+    [-8.95, -37.2, 0.76],
+    [-8.35, -32.8, 0.64],
+    [-6.6, -27.2, 0.74],
+    [-4.65, -18.8, 0.68],
+    [-3.15, -15.4, 0.78],
+    [-1.45, -13.6, 0.62],
+  ];
+  const upperRockSpecs: StreamRockSpec[] = upperStreamRockCoords.map(([rx, rz, rs]) => {
+    const cx0 = upperStreamCenterX(rz - 0.35);
+    const cx1 = upperStreamCenterX(rz + 0.35);
+    const flowAngle = Math.atan2(cx1 - cx0, 0.7);
+    return { x: rx, z: rz, scale: rs, flowAngle };
+  });
+  const upperRockWakes = buildRiverRocksAndWakes(
+    parentGroup,
+    upperRockSpecs,
+    getUpperTerrainHeightRaw,
+    (_x, z) => getStreamSurfaceY(Math.min(z, -11.4)),
+    upperCircleColliders,
+  );
 
   // ---------------------------------------------------------------------------
   // 3. REALISTIC HANGING GIANT VINE (Standalone natural vine anchored in grass lip!)
@@ -1609,13 +1709,28 @@ export function buildUpperTownAndLandmarks(
     uReedParts.push(blade);
   }
   const uReedCoords: [number, number][] = [];
-  for (let i = 0; i < 16; i++) {
-    const rz = -38.5 + i * 1.7;
+  const uSedges: [number, number, number, number][] = [];
+  const uDuckweeds: [number, number, number][] = [];
+  const uTaros: [number, number, number][] = [];
+  const uRiverPebbles: [number, number, number][] = [];
+
+  for (let i = 0; i < 20; i++) {
+    const rz = -39.5 + i * 1.4;
     if (Math.abs(rz + 23.0) < 2.2) continue;
     const side = i % 2 === 0 ? 1 : -1;
     const cx = upperStreamCenterX(rz);
-    uReedCoords.push([cx + side * (rz < -32.0 ? 1.05 : 1.32), rz]);
+    const bankOff = rz < -32.0 ? 1.05 : 1.32;
+    uReedCoords.push([cx + side * bankOff, rz]);
+    uSedges.push([cx - side * (bankOff + 0.14), rz + 0.35, 0.9 + (i % 3) * 0.14, i * 1.2]);
+    if (i % 3 === 0) {
+      uTaros.push([cx + side * (bankOff - 0.22), rz - 0.25, 0.92 + (i % 2) * 0.18]);
+    }
+    if (i % 2 === 0 && rz < -13.0) {
+      uDuckweeds.push([cx + side * (bankOff - 0.45), rz + 0.18, 0.85 + (i % 3) * 0.18]);
+    }
+    uRiverPebbles.push([cx + (i % 2 === 0 ? -0.45 : 0.48), rz + 0.2, 0.75 + (i % 3) * 0.25]);
   }
+
   const uReedInst = new THREE.InstancedMesh(
     mergeClean(uReedParts),
     createToonMaterial('#55AA52'),
@@ -1632,6 +1747,18 @@ export function buildUpperTownAndLandmarks(
   uReedInst.instanceMatrix.needsUpdate = true;
   uReedInst.computeBoundingSphere();
   parentGroup.add(uReedInst);
+
+  populateStreamAquaticFlora(
+    parentGroup,
+    getUpperTerrainHeightRaw,
+    (_x, z) => getStreamSurfaceY(Math.min(z, -11.4)),
+    {
+      sedges: uSedges,
+      duckweeds: uDuckweeds,
+      waterTaros: uTaros,
+      riverPebbles: uRiverPebbles,
+    },
+  );
 
   // Trail lanterns aligned strictly along the grassy roadside (1.75m outside dirt path, facing inward)
   const trailLanternSpecs: [number, number, number][] = [
@@ -1758,10 +1885,17 @@ export function buildUpperTownAndLandmarks(
         portalShards[i].rotation.y = elapsed * 1.5 + i;
       }
 
+      for (let i = 0; i < crestPuffs.length; i++) {
+        const cs = 0.9 + Math.sin(elapsed * 4.2 + i * 1.1) * 0.14;
+        crestPuffs[i].scale.set(1.25 * cs, 0.48 * cs, 0.95 * cs);
+      }
+
       for (let i = 0; i < splashPuffs.length; i++) {
         const s = 0.88 + Math.sin(elapsed * 4.5 + i * 1.2) * 0.22;
         splashPuffs[i].scale.set(1.25 * s, 0.65 * s, 1.1 * s);
       }
+
+      upperRockWakes.update(elapsed);
 
       for (let i = 0; i < driftCount; i++) {
         const [bx, by, bz, ph] = driftBase[i];
