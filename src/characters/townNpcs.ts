@@ -503,8 +503,13 @@ function buildTownNpcMesh(
   torsoGroup.add(headPivot);
 
   const head = new THREE.Mesh(shared.headGeo, furMat);
-  head.scale.set(1.05, 0.96, 1.0);
-  head.position.y = 0.27;
+  if (spec.species === 'frog') {
+    head.scale.set(1.18, 0.84, 0.98);
+    head.position.y = 0.24;
+  } else {
+    head.scale.set(1.05, 0.96, 1.0);
+    head.position.y = 0.27;
+  }
   headPivot.add(head);
 
   // Species-specific muzzle / beak / snout / ears
@@ -552,28 +557,37 @@ function buildTownNpcMesh(
     crest.rotation.x = -0.25;
     headPivot.add(crest);
   } else if (spec.species === 'frog') {
-    // Big cute frog eye bumps on top of head + wide smile
+    // Cute rounded frog eye mounds smoothly seated on upper head + soft cream chin & happy smile
     for (const side of [-1, 1]) {
       const bump = new THREE.Mesh(
-        new THREE.SphereGeometry(0.115, 12, 10),
+        new THREE.SphereGeometry(0.125, 14, 12),
         furMat,
       );
-      bump.position.set(side * 0.18, 0.54, 0.14);
+      bump.scale.set(1.04, 1.0, 0.94);
+      bump.position.set(side * 0.165, 0.455, 0.115);
       headPivot.add(bump);
+
+      const nostril = new THREE.Mesh(
+        new THREE.SphereGeometry(0.012, 6, 5),
+        darkMat,
+      );
+      nostril.position.set(side * 0.036, 0.27, 0.342);
+      headPivot.add(nostril);
     }
-    const bellyFace = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 16, 12),
+    const bellyChin = new THREE.Mesh(
+      new THREE.SphereGeometry(0.21, 16, 12),
       secMat,
     );
-    bellyFace.scale.set(1.2, 0.72, 0.68);
-    bellyFace.position.set(0, 0.19, 0.22);
-    headPivot.add(bellyFace);
+    bellyChin.scale.set(1.24, 0.48, 0.72);
+    bellyChin.position.set(0, 0.128, 0.165);
+    headPivot.add(bellyChin);
+
     const smile = new THREE.Mesh(
-      new THREE.TorusGeometry(0.11, 0.012, 6, 14, Math.PI),
+      new THREE.TorusGeometry(0.088, 0.011, 6, 14, Math.PI * 0.85),
       darkMat,
     );
-    smile.rotation.z = Math.PI;
-    smile.position.set(0, 0.22, 0.34);
+    smile.rotation.z = Math.PI + Math.PI * 0.075;
+    smile.position.set(0, 0.222, 0.344);
     headPivot.add(smile);
   } else {
     // Snout + nose for cat, bear, bunny, deer, fox, dog
@@ -670,28 +684,46 @@ function buildTownNpcMesh(
   }
 
   // Expressive Eyes & Cheeks
-  const eyeY = spec.species === 'frog' ? 0.52 : 0.33;
-  const eyeZ = spec.species === 'frog' ? 0.23 : 0.32;
-  const eyeX = spec.species === 'frog' ? 0.18 : 0.135;
+  const isFrog = spec.species === 'frog';
+  const eyeY = isFrog ? 0.465 : 0.33;
+  const eyeZ = isFrog ? 0.212 : 0.32;
+  const eyeX = isFrog ? 0.165 : 0.135;
 
   for (const side of [-1, 1]) {
     const cheek = new THREE.Mesh(shared.cheekGeo, cheekMat);
-    cheek.scale.set(1.15, 0.72, 0.35);
-    cheek.position.set(side * 0.22, 0.22, 0.29);
+    cheek.scale.set(isFrog ? 1.3 : 1.15, 0.75, 0.35);
+    cheek.position.set(side * (isFrog ? 0.265 : 0.22), isFrog ? 0.225 : 0.22, isFrog ? 0.265 : 0.29);
     cheek.rotation.y = side * 0.45;
     headPivot.add(cheek);
 
     const eyeGroup = new THREE.Group();
     eyeGroup.position.set(side * eyeX, eyeY, eyeZ);
-    const eyeBall = new THREE.Mesh(shared.eyeBallGeo, darkMat);
-    const glint = new THREE.Mesh(shared.glintGeo, whiteMat);
-    glint.position.set(0.012, 0.014, 0.03);
-    eyeGroup.add(eyeBall, glint);
+    if (isFrog) {
+      const sclera = new THREE.Mesh(
+        new THREE.SphereGeometry(0.062, 12, 10),
+        whiteMat,
+      );
+      sclera.scale.set(1.0, 1.08, 0.46);
+      const pupil = new THREE.Mesh(
+        new THREE.SphereGeometry(0.039, 10, 8),
+        darkMat,
+      );
+      pupil.scale.set(1.0, 1.08, 0.52);
+      pupil.position.set(0, -0.002, 0.016);
+      const glint = new THREE.Mesh(shared.glintGeo, whiteMat);
+      glint.position.set(0.014, 0.016, 0.034);
+      eyeGroup.add(sclera, pupil, glint);
+    } else {
+      const eyeBall = new THREE.Mesh(shared.eyeBallGeo, darkMat);
+      const glint = new THREE.Mesh(shared.glintGeo, whiteMat);
+      glint.position.set(0.012, 0.014, 0.03);
+      eyeGroup.add(eyeBall, glint);
+    }
     headPivot.add(eyeGroup);
     openEyes.push(eyeGroup);
 
     const happyArc = new THREE.Mesh(shared.happyArcGeo, darkMat);
-    happyArc.position.set(side * eyeX, eyeY, eyeZ + 0.015);
+    happyArc.position.set(side * eyeX, eyeY, eyeZ + (isFrog ? 0.024 : 0.015));
     happyArc.visible = false;
     headPivot.add(happyArc);
     happyEyes.push(happyArc);
@@ -784,19 +816,21 @@ function buildTownNpcMesh(
     headPivot.add(knot);
   } else if (spec.hatKind === 'glasses') {
     const frameMat = createToonMaterial('#C99A49');
+    const rimRadius = isFrog ? 0.078 : 0.065;
+    const glassZ = eyeZ + (isFrog ? 0.044 : 0.036);
     for (const s of [-1, 1]) {
       const rim = new THREE.Mesh(
-        new THREE.TorusGeometry(0.065, 0.011, 6, 14),
+        new THREE.TorusGeometry(rimRadius, 0.011, 8, 16),
         frameMat,
       );
-      rim.position.set(s * eyeX, eyeY, eyeZ + 0.036);
+      rim.position.set(s * eyeX, eyeY, glassZ);
       headPivot.add(rim);
     }
     const bridge = new THREE.Mesh(
-      new THREE.BoxGeometry(0.11, 0.016, 0.016),
+      new THREE.BoxGeometry(isFrog ? 0.17 : 0.11, 0.016, 0.016),
       frameMat,
     );
-    bridge.position.set(0, eyeY + 0.01, eyeZ + 0.036);
+    bridge.position.set(0, eyeY + 0.008, glassZ);
     headPivot.add(bridge);
   }
 

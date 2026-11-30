@@ -20,7 +20,13 @@ import {
   SurfaceType,
 } from '../worlds/skyIslandStage';
 import { disposeSharedMaterialResources, createToonMaterial } from '../engine/materials';
-import type { CaughtFishEntry, ToolId, TownBuildingId, TownNpcSpec } from '../types/townSystem';
+import type {
+  CaughtBugEntry,
+  CaughtFishEntry,
+  ToolId,
+  TownBuildingId,
+  TownNpcSpec,
+} from '../types/townSystem';
 import { buildItem3DMesh } from '../utils/item3dPreview';
 import {
   playBobberSplashSound,
@@ -44,6 +50,7 @@ import {
   isOpenWaterPoint,
   WaterFishingSpot,
 } from '../features/fishing/waterSpotFinder';
+import { BugWorldManager } from '../features/bugs/bugManager';
 
 export type FishingPhase =
   | 'idle'
@@ -104,6 +111,14 @@ interface CharacterViewportProps {
   onCanFishChange?: (canFish: boolean) => void;
   onFishingStateChange?: (phase: FishingPhase, caught: CaughtFishEntry | null) => void;
   netCatchSignal?: number;
+  bugDismissSignal?: number;
+  onBugCaught?: (caught: CaughtBugEntry) => void;
+  onBugAlert?: (msg: string) => void;
+  heldShowcaseCritter?: {
+    kind: 'fish' | 'bug';
+    id: string;
+    carryMode: 'hand' | 'hug';
+  } | null;
 }
 
 const _moveVec = new THREE.Vector3();
@@ -173,6 +188,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onCanFishChange,
   onFishingStateChange,
   netCatchSignal = 0,
+  bugDismissSignal = 0,
+  onBugCaught,
+  onBugAlert,
+  heldShowcaseCritter = null,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [fallbackError, setFallbackError] = useState<string | null>(null);
@@ -237,6 +256,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onCanFishChangeRef.current = onCanFishChange;
   const onFishingStateChangeRef = useRef(onFishingStateChange);
   onFishingStateChangeRef.current = onFishingStateChange;
+  const onBugCaughtRef = useRef(onBugCaught);
+  onBugCaughtRef.current = onBugCaught;
+  const onBugAlertRef = useRef(onBugAlert);
+  onBugAlertRef.current = onBugAlert;
+  const heldShowcaseCritterRef = useRef(heldShowcaseCritter);
+  heldShowcaseCritterRef.current = heldShowcaseCritter;
 
   // Physics refs synced from React signals
   const pendingJumpRef = useRef<boolean>(false);
@@ -249,6 +274,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   const pendingFishingActionRef = useRef<boolean>(false);
   const pendingFishingDismissRef = useRef<boolean>(false);
   const pendingNetCatchRef = useRef<boolean>(false);
+  const pendingBugDismissRef = useRef<boolean>(false);
 
   useEffect(() => {
     const rig = rigRef.current;
@@ -359,6 +385,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   }, [netCatchSignal]);
 
   useEffect(() => {
+    if (bugDismissSignal > 0) {
+      pendingBugDismissRef.current = true;
+    }
+  }, [bugDismissSignal]);
+
+  useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
@@ -372,6 +404,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
     let jacob: JacobBearNpc | null = null;
     let pet: PetCompanion | null = null;
     let townNpcs: TownNpcManager | null = null;
+    let bugManager: BugWorldManager | null = null;
 
     const keysPressed: Record<string, boolean> = {};
     const onKeyDown = (e: KeyboardEvent) => {
@@ -757,6 +790,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       townNpcManagerRef.current = townNpcs;
       scene.add(townNpcs.root);
 
+      bugManager = new BugWorldManager(stage.getGroundHeight, stage.resolveCollision);
+      scene.add(bugManager.root);
+
       let playerY = spawn.y;
       let prevGroundY = spawn.y;
       let velY = 0;
@@ -805,6 +841,19 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let reelRingAccum = 0;
       let reelSfxAccum = 0;
       let pendingFishRoll: { def: FishDef; weightKg: number; xuValue: number } | null = null;
+
+      let activeCaughtBug: CaughtBugEntry | null = null;
+      let lastSyncedShowcaseKey = '';
+      let currentPlayerSpeed = 0;
+
+      const cancelBugShowcase = (resetCam = false) => {
+        if (!activeCaughtBug) return;
+        activeCaughtBug = null;
+        rig?.setCaughtBug(null);
+        if (resetCam) {
+          isTransitioningCamRef.current = true;
+        }
+      };
 
       const cancelFishingSession = (resetCam = false) => {
         if (fishingPhase === 'idle') return;
@@ -998,9 +1047,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         vineCooldown = Math.max(0, vineCooldown - delta);
         netCooldownTimer = Math.max(0, netCooldownTimer - delta);
 
-        // If player switched away from fishing rod mid-session, clean up smoothly
+        // If player switched away from fishing rod or net mid-session, clean up smoothly
         if (fishingPhase !== 'idle' && equippedToolIdRef.current !== 'tool_rod_wood') {
           cancelFishingSession(true);
+        }
+        if (activeCaughtBug && equippedToolIdRef.current !== 'tool_net_wood') {
+          cancelBugShowcase(true);
         }
 
         if (pendingFishingDismissRef.current) {
@@ -1010,6 +1062,28 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         }
 
+        if (pendingBugDismissRef.current) {
+          pendingBugDismissRef.current = false;
+          if (activeCaughtBug) {
+            cancelBugShowcase(true);
+          }
+        }
+
+        if (fishingPhase === 'idle' && activeCaughtBug === null) {
+          const sc = heldShowcaseCritterRef.current;
+          const nextShowcaseKey = sc ? `${sc.kind}:${sc.id}:${sc.carryMode}` : '';
+          if (nextShowcaseKey !== lastSyncedShowcaseKey) {
+            lastSyncedShowcaseKey = nextShowcaseKey;
+            if (sc) {
+              rig.setCaughtCritter(sc.kind, sc.id, sc.carryMode, true);
+            } else {
+              rig.setCaughtCritter(null, null, 'hand', false);
+            }
+          }
+        } else {
+          lastSyncedShowcaseKey = '';
+        }
+
         if (manualCamCooldown > 0 && !isUserDraggingCam) {
           manualCamCooldown = Math.max(0, manualCamCooldown - delta);
         }
@@ -1017,6 +1091,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         if (pendingResetRef.current) {
           pendingResetRef.current = false;
           cancelFishingSession(true);
+          cancelBugShowcase(true);
           const sp = stage.getSpawnPoint();
           rig.root.position.set(sp.x, sp.y, sp.z);
           rig.root.rotation.y = 0;
@@ -1075,7 +1150,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               fishCastStartX = _rodTipPos.x;
               fishCastStartY = _rodTipPos.y;
               fishCastStartZ = _rodTipPos.z;
-              pendingFishRoll = rollFishCatch(['common']);
+              pendingFishRoll = rollFishCatch();
               fishingPhase = 'casting';
               fishPhaseTimer = 0;
               rig.setCaughtFish(null);
@@ -1111,18 +1186,19 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             netCooldownTimer <= 0 &&
             swingLockTimer <= 0 &&
             fishingPhase === 'idle' &&
+            !activeCaughtBug &&
             !isClimbing &&
             !isAirborne &&
             activeSeatId === null
           ) {
             clearActiveAction();
-            netCooldownTimer = 5.0;
+            netCooldownTimer = 3.0;
             swingTargetYaw = rig.root.rotation.y;
             swingLockTimer = 0.68;
             rig.triggerNetCatch();
             playNetSwingSound();
             pendingNetDust = {
-              timer: 0.26,
+              timer: 0.19,
               x: rig.root.position.x + Math.sin(rig.root.rotation.y) * 1.05,
               y: playerY,
               z: rig.root.position.z + Math.cos(rig.root.rotation.y) * 1.05,
@@ -1334,8 +1410,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
           const moveDeadzone = holdingBugNet ? 0.04 : 0.08;
 
-          if (fishingPhase !== 'idle') {
-            // Lock movement during fishing phases; moving joystick while waiting cancels cleanly except when caught/pulling
+          if (fishingPhase !== 'idle' || activeCaughtBug !== null) {
+            // Lock movement during fishing or bug showcase
             if (
               inputLen > 0.22 &&
               (fishingPhase === 'waiting_spawn' ||
@@ -1366,6 +1442,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             inputLen = 0;
           }
 
+          currentPlayerSpeed = 0;
           if (activeSeatId !== null) {
             const seat = allSeats.find((s) => s.id === activeSeatId);
             if (seat) {
@@ -1377,7 +1454,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             inputLen = 0;
           } else {
             let moveDirZ = 0;
-            if (inputLen > moveDeadzone && swingLockTimer <= 0 && fishingPhase === 'idle') {
+            if (
+              inputLen > moveDeadzone &&
+              swingLockTimer <= 0 &&
+              fishingPhase === 'idle' &&
+              !activeCaughtBug
+            ) {
               _moveVec.normalize();
               const camYaw = Math.atan2(
                 camera.position.x - controls.target.x,
@@ -1397,6 +1479,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                   speed = THREE.MathUtils.lerp(1.95, 3.7, t);
                 }
               }
+              currentPlayerSpeed = speed;
 
               const nx =
                 rig.root.position.x + Math.sin(worldAngle) * speed * delta;
@@ -1588,6 +1671,16 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           !isClimbing && playerY >= 10.2 && playerY < 15.8,
           activeTownNpcIdRef.current ?? null,
         );
+        bugManager?.update(
+          delta,
+          elapsed,
+          rig.root.position.x,
+          playerY,
+          rig.root.position.z,
+          isClimbing ? 0 : currentPlayerSpeed,
+          camera.position.x,
+          camera.position.z,
+        );
         stage.update(elapsed, delta, playerY);
 
         // Timed blade/pickaxe contact impact -> node shake, chip burst, sound & 3D drop
@@ -1733,12 +1826,35 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         }
 
-        // Timed dust puff on Bug Net ground slam
+        // Timed dust puff + strict frontal Bug Net catch evaluation on slam impact
         if (pendingNetDust) {
           pendingNetDust.timer -= delta;
           if (pendingNetDust.timer <= 0) {
             spawnWaterSplashes(pendingNetDust.x, pendingNetDust.y, pendingNetDust.z, 7, 0.85, true);
             pendingNetDust = null;
+            if (bugManager) {
+              const evalRes = bugManager.evaluateNetCatch(
+                rig.root.position.x,
+                playerY,
+                rig.root.position.z,
+                rig.root.rotation.y,
+              );
+              if (evalRes.caught) {
+                const caughtEntry: CaughtBugEntry = {
+                  uid: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                  bugId: evalRes.caught.def.id,
+                  name: evalRes.caught.def.name,
+                  rarity: evalRes.caught.def.rarity,
+                  weightKg: evalRes.caught.weightKg,
+                  xuValue: evalRes.caught.xuValue,
+                  caughtAt: Date.now(),
+                };
+                activeCaughtBug = caughtEntry;
+                rig.setCaughtBug(caughtEntry.bugId);
+                playCatchFanfareSound();
+                onBugCaughtRef.current?.(caughtEntry);
+              }
+            }
           }
         }
 
@@ -1807,7 +1923,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               fishShadowX = sx;
               fishShadowZ = sz;
               fishShadowYaw = Math.atan2(wx - sx, wz - sz);
-              fishShadow.group.position.set(sx, wy - 0.06, sz);
+              fishShadow.group.position.set(sx, wy - 0.042, sz);
               fishShadow.group.rotation.y = fishShadowYaw;
               const sScale = pendingFishRoll?.def.shadowScale ?? 1.0;
               fishShadow.group.scale.setScalar(sScale);
@@ -1834,7 +1950,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               fishShadowStartZ + dirZ * stopRatio,
               ease,
             );
-            fishShadow.group.position.set(fishShadowX, wy - 0.06, fishShadowZ);
+            fishShadow.group.position.set(fishShadowX, wy - 0.042, fishShadowZ);
             fishShadowYaw = Math.atan2(wx - fishShadowX, wz - fishShadowZ);
             fishShadow.group.rotation.y = fishShadowYaw + Math.sin(elapsed * 8) * 0.08;
             fishShadow.tailPivot.rotation.y = Math.sin(elapsed * 12) * 0.44;
@@ -1898,14 +2014,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             );
             fishShadow.group.position.set(wx, wy - 0.06, wz);
             fishShadow.tailPivot.rotation.y = Math.sin(elapsed * 20) * 0.55;
-            if (fishPhaseTimer >= 0.45) {
-              fishingPhase = 'pulling';
-              pullElapsed = 0;
-              pullSpeedBoost = 1;
-              reelSplashAccum = 0;
-              reelRingAccum = 0;
-              reelSfxAccum = 0;
-              onFishingStateChangeRef.current?.('pulling', null);
+            const biteWindow = pendingFishRoll?.def.rarity === 'rare' ? 1.35 : 1.7;
+            if (fishPhaseTimer >= biteWindow) {
+              playReelSplashSound();
+              onBugAlertRef.current?.('Chậm tay mất rồi! Cá đã vùng chạy mất!');
+              cancelFishingSession(false);
             }
           } else if (fishingPhase === 'pulling') {
             const targetDur = pendingFishRoll?.def.pullDurationSec ?? 1.8;
@@ -1957,7 +2070,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               bobberMesh.visible = false;
               fishShadow.group.visible = false;
               fishingLine.visible = false;
-              rig.setCaughtFish(caughtEntry.fishId);
+              rig.setCaughtFish(caughtEntry.fishId, pendingFishRoll.def.carryMode);
               rig.setFishingPose('caught', 0);
               playCatchFanfareSound();
               onFishingStateChangeRef.current?.('caught', caughtEntry);
@@ -2032,15 +2145,19 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         const preset = cameraPresetRef.current;
         const focusY = isClimbing ? charPos.y : groundY;
 
-        if (fishingPhase === 'caught') {
+        if (fishingPhase === 'caught' || activeCaughtBug !== null) {
+          const isHugeHug =
+            fishingPhase === 'caught' && pendingFishRoll?.def.carryMode === 'hug';
+          const camDist = isHugeHug ? 2.9 : 2.45;
+          const camHeight = isHugeHug ? 1.24 : 1.15;
           const yaw = rig.root.rotation.y;
           const sinY = Math.sin(yaw);
           const cosY = Math.cos(yaw);
           _targetLookAt.set(charPos.x, focusY + 0.56, charPos.z);
           _targetCamPos.set(
-            charPos.x + sinY * 2.45 + cosY * 0.38,
-            focusY + 1.15,
-            charPos.z + cosY * 2.45 - sinY * 0.38,
+            charPos.x + sinY * camDist + cosY * 0.38,
+            focusY + camHeight,
+            charPos.z + cosY * camDist - sinY * 0.38,
           );
           const k = 6.2;
           camera.position.x = THREE.MathUtils.damp(camera.position.x, _targetCamPos.x, k, delta);
@@ -2497,6 +2614,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         jacob?.dispose();
         pet?.dispose();
         townNpcs?.dispose();
+        bugManager?.dispose();
         stage?.dispose();
         woodChipGeo.dispose();
         woodChipMat.dispose();

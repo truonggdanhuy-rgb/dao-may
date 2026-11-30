@@ -275,10 +275,10 @@ export function getUpperTerrainHeightRaw(x: number, z: number): number {
   const dNeMound = Math.hypot(x - 22.8, z + 49.5);
   h += (1 - smoothstep(2.0, 6.2, dNeMound)) * 0.95;
 
-  // Smooth wide river channel carve so grass edges never poke through water surface!
+  // Smooth carved river channel so grass edges stay cleanly outside water surface
   const wd = getUpperStreamDistance(x, z);
-  const carveDepth = z < -32.0 ? 0.74 : 0.7;
-  const carve = (1 - smoothstep(0.72, 2.55, wd)) * carveDepth;
+  const carveDepth = z < -32.0 ? 0.96 : 0.92;
+  const carve = (1 - smoothstep(0.52, 2.22, wd)) * carveDepth;
   h -= carve;
 
   return h;
@@ -398,7 +398,8 @@ export function buildUpperTownAndLandmarks(
   const cHillStone = new THREE.Color('#84868B');
   const cDirtPath = new THREE.Color('#DFC089');
   const cSand = new THREE.Color('#DFC893');
-  const cBed = new THREE.Color('#9B9B76');
+  const cShallowBed = new THREE.Color('#7BA69A');
+  const cBed = new THREE.Color('#3B6D75');
   const cCliffLip = new THREE.Color('#6AA554');
   const cCliffTop = new THREE.Color('#9C7859');
   const cCliffMid = new THREE.Color('#846853');
@@ -417,7 +418,6 @@ export function buildUpperTownAndLandmarks(
       const [rx, rz] = getUpperRimPoint(angle);
       const dx = rx - UPPER_CENTER_X;
       const dz = rz - UPPER_CENTER_Z;
-
       let px = rx;
       let pz = rz;
       let py = UPPER_PLATEAU_Y;
@@ -468,10 +468,13 @@ export function buildUpperTownAndLandmarks(
           tmpColor.lerp(cDirtPath, 1 - smoothstep(0.65, 1.55, combinedPathDist));
         }
 
-        if (wd < 2.2) {
-          tmpColor.lerp(cSand, 1 - smoothstep(1.2, 2.2, wd));
-          if (wd < 1.15) {
-            tmpColor.lerp(cBed, 1 - smoothstep(0.3, 1.15, wd));
+        if (wd < 2.25) {
+          tmpColor.lerp(cSand, 1 - smoothstep(1.32, 2.25, wd));
+          if (wd < 1.35) {
+            tmpColor.lerp(cShallowBed, 1 - smoothstep(0.85, 1.35, wd));
+          }
+          if (wd < 0.95) {
+            tmpColor.lerp(cBed, 1 - smoothstep(0.25, 0.95, wd));
           }
         }
 
@@ -590,7 +593,7 @@ export function buildUpperTownAndLandmarks(
     map: waterTextures.streamTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.64,
     side: THREE.FrontSide,
     depthWrite: false,
   });
@@ -599,14 +602,14 @@ export function buildUpperTownAndLandmarks(
     map: waterTextures.fallTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.86,
     side: THREE.FrontSide,
     depthWrite: false,
   });
 
-  const cFoam = new THREE.Color('#CBEFFB');
-  const cMidWater = new THREE.Color('#64C7EC');
-  const cDeepWater = new THREE.Color('#2FA7DE');
+  const cFoam = new THREE.Color('#A7E8FA');
+  const cMidWater = new THREE.Color('#47BFE6');
+  const cDeepWater = new THREE.Color('#1A8AC7');
 
   const uStartZ = -41.2;
   const uLipZ = getSouthCliffFaceZ(-2.0, UPPER_WATER_Y) + 0.14; // Pour cleanly over cliff lip
@@ -626,22 +629,22 @@ export function buildUpperTownAndLandmarks(
     const lipCurve = smoothstep(uLipZ - 0.85, uLipZ, z);
     wy -= lipCurve * 0.14;
 
-    let halfW = z < -32.5 ? 1.24 : 1.54;
+    let halfW = z < -32.5 ? 1.16 : 1.42;
     if (z > -14.2) {
       const taper = smoothstep(-14.2, uLipZ, z);
-      halfW = THREE.MathUtils.lerp(1.54, 1.22, taper);
+      halfW = THREE.MathUtils.lerp(1.42, 1.18, taper);
     }
 
     for (let c = 0; c < uCols; c++) {
       const u = (c / (uCols - 1)) * 2 - 1;
       const absU = Math.abs(u);
-      const edgeTuck = absU > 0.9 ? 0.045 : 0;
+      const edgeTuck = absU > 0.84 ? 0.08 : 0;
       uPos.push(cx + u * halfW, wy - edgeTuck, z);
       uUvs.push(c / (uCols - 1), frac * 3.2);
       tmpColor.copy(cDeepWater);
-      tmpColor.lerp(cMidWater, smoothstep(0.28, 0.72, absU));
-      // Blend crest foam right into the waterfall spillway edge
-      const foamMix = Math.max(smoothstep(0.62, 0.94, absU), lipCurve * 0.68);
+      tmpColor.lerp(cMidWater, smoothstep(0.35, 0.82, absU));
+      // Keep shoreline crisp and blend crest foam right into the waterfall spillway edge
+      const foamMix = Math.max(smoothstep(0.84, 1.0, absU) * 0.55, lipCurve * 0.68);
       tmpColor.lerp(cFoam, foamMix);
       uColsArr.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
@@ -662,7 +665,7 @@ export function buildUpperTownAndLandmarks(
   uStreamGeo.setIndex(uIdx);
   uStreamGeo.computeVertexNormals();
   const uStreamMesh = new THREE.Mesh(uStreamGeo, streamMat);
-  uStreamMesh.renderOrder = 2;
+  uStreamMesh.renderOrder = 3;
   parentGroup.add(uStreamMesh);
 
   // Mossy Rock Spring Grotto on Sakura Hill flank
@@ -1525,7 +1528,7 @@ export function buildUpperTownAndLandmarks(
   // ---------------------------------------------------------------------------
   const isBlockedForProp = (px: number, pz: number, clearTrail = 1.7) => {
     if (!isInsideUpperPlateau(px, pz, 1.9)) return true;
-    if (getUpperStreamDistance(px, pz) < 2.45) return true;
+    if (getUpperStreamDistance(px, pz) < 2.65) return true;
     if (getHillTrailDistance(px, pz).dist < clearTrail) return true;
     if (distToSegment(px, pz, VINE_X, VINE_TOP_Z, VINE_X, VINE_EXIT_Z) < 2.0) {
       return true;
@@ -1671,7 +1674,7 @@ export function buildUpperTownAndLandmarks(
       [-18.4, -20.8, 0.48, 0.98],
       [-14.2, -37.2, -0.62, 1.02],
       [14.4, -49.2, 0.35, 1.0],
-      [25.8, -28.5, 1.15, 0.95],
+      [22.4, -52.2, 0.85, 0.95],
     ],
     cairns: [
       [-7.55, -27.2, 0.95],
@@ -1736,13 +1739,13 @@ export function buildUpperTownAndLandmarks(
     });
   }
 
-  // Aquatic reeds along upper stream
+  // Aquatic reeds cleanly perched on upper outer bank (never poking inside water ribbon)
   const uReedParts: THREE.BufferGeometry[] = [];
   for (let b = 0; b < 4; b++) {
     const ba = (b / 4) * Math.PI * 2;
-    const blade = new THREE.ConeGeometry(0.036, 0.56, 4);
-    blade.translate(0, 0.28, 0);
-    blade.rotateZ(0.24);
+    const blade = new THREE.ConeGeometry(0.034, 0.52, 4);
+    blade.translate(0, 0.26, 0);
+    blade.rotateZ(0.22);
     blade.rotateY(ba);
     blade.translate(Math.cos(ba) * 0.04, 0, Math.sin(ba) * 0.04);
     uReedParts.push(blade);
@@ -1753,19 +1756,15 @@ export function buildUpperTownAndLandmarks(
   const uTaros: [number, number, number][] = [];
   const uRiverPebbles: [number, number, number][] = [];
 
-  for (let i = 0; i < 20; i++) {
-    const rz = -39.5 + i * 1.4;
-    if (Math.abs(rz + 23.0) < 2.2) continue;
+  for (let i = 0; i < 16; i++) {
+    const rz = -39.5 + i * 1.7;
+    if (Math.abs(rz + 23.0) < 2.35) continue;
     const side = i % 2 === 0 ? 1 : -1;
     const cx = upperStreamCenterX(rz);
-    const bankOff = rz < -32.0 ? 1.05 : 1.32;
+    const bankOff = rz < -32.0 ? 1.56 : 1.88;
     uReedCoords.push([cx + side * bankOff, rz]);
-    uSedges.push([cx - side * (bankOff + 0.14), rz + 0.35, 0.9 + (i % 3) * 0.14, i * 1.2]);
-    if (i % 3 === 0) {
-      uTaros.push([cx + side * (bankOff - 0.22), rz - 0.25, 0.92 + (i % 2) * 0.18]);
-    }
-    if (i % 2 === 0 && rz < -13.0) {
-      uDuckweeds.push([cx + side * (bankOff - 0.45), rz + 0.18, 0.85 + (i % 3) * 0.18]);
+    if (i % 2 === 0 && rz < -13.5) {
+      uDuckweeds.push([cx + side * 0.56, rz + 0.18, 0.85 + (i % 3) * 0.18]);
     }
     uRiverPebbles.push([cx + (i % 2 === 0 ? -0.45 : 0.48), rz + 0.2, 0.75 + (i % 3) * 0.25]);
   }
@@ -1776,7 +1775,7 @@ export function buildUpperTownAndLandmarks(
     uReedCoords.length,
   );
   uReedCoords.forEach(([ax, az], idx) => {
-    const gy = Math.min(getUpperTerrainHeightRaw(ax, az), getStreamSurfaceY(az) - 0.1);
+    const gy = getUpperTerrainHeightRaw(ax, az) - 0.02;
     dTmp.position.set(ax, gy, az);
     dTmp.rotation.set(0, idx * 1.3, 0);
     dTmp.scale.setScalar(1.0);

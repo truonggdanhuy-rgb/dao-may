@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Bug,
   Check,
   Coins,
   Egg,
   Feather,
+  Fish,
   Gift,
   Hammer,
   Heart,
@@ -97,6 +99,9 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
   const inventoryEntries = Object.entries(townState.inventory).filter(
     ([, qty]) => qty > 0,
   );
+  const critterCount = townState.fishBasket.length + townState.bugBasket.length;
+  const totalSellCount =
+    inventoryEntries.reduce((s, [, q]) => s + q, 0) + critterCount;
 
   return (
     <div
@@ -393,12 +398,14 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                     Rèn Công Cụ
                   </p>
                   <span className="rounded-md bg-[#E8F6EE] px-2 py-0.5 text-[9.5px] font-bold text-[#2B6E4A]">
-                    Rìu • Cuốc • Cần câu • Vợt
+                    Rìu • Cuốc
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-1.5">
-                  {TOOL_CATALOG.map((tool) => {
+                  {TOOL_CATALOG.filter(
+                    (t) => t.category !== 'fishing_rod' && t.category !== 'bug_net',
+                  ).map((tool) => {
                     const stack = townState.toolStacks[tool.id];
                     const ownedCount = stack?.count ?? 0;
                     const isFull = ownedCount >= MAX_TOOL_STACK;
@@ -649,7 +656,7 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                     subTab === 'tab2' ? 'bg-white text-[#2D2620] shadow-sm' : 'text-[#6B5D50]'
                   }`}
                 >
-                  Bán đồ trong túi ({inventoryEntries.reduce((s, [, q]) => s + q, 0)})
+                  Bán đồ trong túi ({totalSellCount})
                 </button>
               </div>
 
@@ -703,49 +710,148 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                 </div>
               ) : (
                 <div className="space-y-1.5">
-                  {inventoryEntries.length === 0 ? (
+                  {totalSellCount === 0 ? (
                     <p className="rounded-2xl bg-[#FAF4E8] p-4 text-center text-xs font-medium text-[#7A6350]">
-                      Túi đồ của bạn đang trống!
+                      Túi đồ, giỏ cá & côn trùng của bạn đang trống!
                     </p>
                   ) : (
-                    inventoryEntries.map(([itemId, qty]) => (
-                      <div
-                        key={itemId}
-                        className="flex items-center justify-between rounded-xl border border-[#E6DAC6] bg-[#FAF4E8] px-2.5 py-2"
-                      >
-                        <div className="flex items-center gap-2">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#FFFDF7]">
-                            <Item3DIcon itemId={itemId} className="h-8 w-8" />
-                          </div>
-                          <div>
-                            <p className="text-xs font-extrabold text-[#2D2620]">
-                              {getItemDisplayName(itemId)}
-                            </p>
-                            <p className="text-[10px] font-semibold text-[#6B5D50]">
-                              Đang có: x{qty}
-                            </p>
-                          </div>
-                        </div>
+                    <>
+                      {critterCount > 0 && (
                         <button
                           type="button"
                           onClick={() => {
+                            const gained = critterCount;
                             onUpdateTownState((prev) => ({
                               ...prev,
-                              xuMay: prev.xuMay + 1,
-                              inventory: {
-                                ...prev.inventory,
-                                [itemId]: Math.max(0, (prev.inventory[itemId] ?? 0) - 1),
-                              },
+                              xuMay: prev.xuMay + prev.fishBasket.length + prev.bugBasket.length,
+                              fishBasket: [],
+                              bugBasket: [],
                             }));
                             onWaveNpc('grocery');
-                            setFeedback(`Đã thu mua ${getItemDisplayName(itemId)}! Pip gửi bạn +1 Xu Mây nhé!`);
+                            setFeedback(
+                              `Quạc quạc! Pip đã mua hết ${gained} cá & côn trùng (+${gained} Xu Mây)!`,
+                            );
                           }}
-                          className="rounded-xl bg-[#469B6C] px-3 py-1.5 text-[11px] font-extrabold text-white active:scale-95"
+                          className="flex w-full items-center justify-between rounded-xl border border-[#469B6C] bg-[#E8F6EE] px-3 py-2 text-xs font-extrabold text-[#1E5E42] active:scale-[0.99]"
                         >
-                          Bán +1 Xu
+                          <span>Bán tất cả cá & côn trùng ({critterCount} con)</span>
+                          <span className="rounded-lg bg-[#469B6C] px-2 py-0.5 text-[11px] text-white">
+                            +{critterCount} Xu
+                          </span>
                         </button>
-                      </div>
-                    ))
+                      )}
+
+                      {inventoryEntries.map(([itemId, qty]) => (
+                        <div
+                          key={itemId}
+                          className="flex items-center justify-between rounded-xl border border-[#E6DAC6] bg-[#FAF4E8] px-2.5 py-2"
+                        >
+                          <div className="flex items-center gap-2">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#FFFDF7]">
+                              <Item3DIcon itemId={itemId} className="h-8 w-8" />
+                            </div>
+                            <div>
+                              <p className="text-xs font-extrabold text-[#2D2620]">
+                                {getItemDisplayName(itemId)}
+                              </p>
+                              <p className="text-[10px] font-semibold text-[#6B5D50]">
+                                Đang có: x{qty}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateTownState((prev) => ({
+                                ...prev,
+                                xuMay: prev.xuMay + 1,
+                                inventory: {
+                                  ...prev.inventory,
+                                  [itemId]: Math.max(0, (prev.inventory[itemId] ?? 0) - 1),
+                                },
+                              }));
+                              onWaveNpc('grocery');
+                              setFeedback(`Đã thu mua ${getItemDisplayName(itemId)}! Pip gửi bạn +1 Xu Mây nhé!`);
+                            }}
+                            className="rounded-xl bg-[#469B6C] px-3 py-1.5 text-[11px] font-extrabold text-white active:scale-95"
+                          >
+                            Bán +1 Xu
+                          </button>
+                        </div>
+                      ))}
+
+                      {[...townState.fishBasket].reverse().map((fish) => (
+                        <div
+                          key={fish.uid}
+                          className="flex items-center justify-between rounded-xl border border-[#CBE4EE] bg-[#F2FAFD] px-2.5 py-2"
+                        >
+                          <div className="flex items-center gap-2">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#FFFDF7]">
+                              <Item3DIcon itemId={fish.fishId} className="h-8 w-8" />
+                            </div>
+                            <div>
+                              <p className="text-xs font-extrabold text-[#2D2620]">
+                                {fish.name}
+                              </p>
+                              <p className="text-[10px] font-semibold text-[#5A4E43]">
+                                {fish.weightKg.toFixed(2)} kg • {fish.rarity === 'rare' ? 'Hiếm' : 'Thường'}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateTownState((prev) => ({
+                                ...prev,
+                                xuMay: prev.xuMay + 1,
+                                fishBasket: prev.fishBasket.filter((f) => f.uid !== fish.uid),
+                              }));
+                              onWaveNpc('grocery');
+                              setFeedback(`Pip đã mua ${fish.name} (${fish.weightKg.toFixed(2)} kg) với giá +1 Xu Mây!`);
+                            }}
+                            className="rounded-xl bg-[#2B82A6] px-3 py-1.5 text-[11px] font-extrabold text-white active:scale-95"
+                          >
+                            Bán +1 Xu
+                          </button>
+                        </div>
+                      ))}
+
+                      {[...townState.bugBasket].reverse().map((bug) => (
+                        <div
+                          key={bug.uid}
+                          className="flex items-center justify-between rounded-xl border border-[#C6E8D4] bg-[#F2FBF6] px-2.5 py-2"
+                        >
+                          <div className="flex items-center gap-2">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#FFFDF7]">
+                              <Item3DIcon itemId={bug.bugId} className="h-8 w-8" />
+                            </div>
+                            <div>
+                              <p className="text-xs font-extrabold text-[#2D2620]">
+                                {bug.name}
+                              </p>
+                              <p className="text-[10px] font-semibold text-[#5A4E43]">
+                                {bug.weightKg.toFixed(2)} kg • {bug.rarity === 'rare' ? 'Hiếm' : 'Thường'}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateTownState((prev) => ({
+                                ...prev,
+                                xuMay: prev.xuMay + 1,
+                                bugBasket: prev.bugBasket.filter((b) => b.uid !== bug.uid),
+                              }));
+                              onWaveNpc('grocery');
+                              setFeedback(`Pip đã mua ${bug.name} (${bug.weightKg.toFixed(2)} kg) với giá +1 Xu Mây!`);
+                            }}
+                            className="rounded-xl bg-[#2B7A57] px-3 py-1.5 text-[11px] font-extrabold text-white active:scale-95"
+                          >
+                            Bán +1 Xu
+                          </button>
+                        </div>
+                      ))}
+                    </>
                   )}
                 </div>
               )}
@@ -1106,171 +1212,313 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
             </div>
           )}
 
-          {/* 9. CỬA HÀNG SINH VẬT (TRỨNG & ẤP TRỨNG) */}
+          {/* 9. CỬA HÀNG SINH VẬT (TRỨNG & THU MUA CÁ / BỌ) */}
           {buildingId === 'creatures' && (
             <div className="space-y-3">
-              {/* Incubator Slots */}
-              <div className="rounded-2xl border border-[#BFE6E8] bg-[#EFFBFC] p-2.5">
-                <p className="mb-2 flex items-center justify-between text-[11px] font-extrabold text-[#1E5E61]">
-                  <span className="flex items-center gap-1">
-                    <Egg className="h-3.5 w-3.5 text-[#36979B]" />
-                    Lồng Ấp Sinh Vật ({townState.incubatorSlots.length}/3)
-                  </span>
-                  <span className="text-[10px] font-semibold">Tự nở dần theo thời gian</span>
-                </p>
-                {townState.incubatorSlots.length === 0 ? (
-                  <p className="py-2 text-center text-[11px] text-[#4E7A7D]">
-                    Chưa có trứng nào trong lồng ấp. Hãy mua trứng bên dưới!
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {townState.incubatorSlots.map((slot) => {
-                      const eggDef = EGG_CATALOG.find((e) => e.id === slot.eggTypeId);
-                      if (!eggDef) return null;
-                      const ready = slot.progress >= 100;
-                      return (
-                        <div
-                          key={slot.slotId}
-                          className="rounded-xl border border-[#CBEBEC] bg-white p-2"
-                        >
-                          <div className="mb-1 flex items-center justify-between gap-2">
-                            <span className="text-xs font-extrabold text-[#2D2620]">
-                              {eggDef.eggName}
-                            </span>
-                            <span className="text-[10.5px] font-bold text-[#36979B]">
-                              {Math.min(100, Math.round(slot.progress))}%
-                            </span>
-                          </div>
-                          <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2F3F4]">
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#E4F4F5] p-1">
+                <button
+                  type="button"
+                  onClick={() => setSubTab('tab1')}
+                  className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
+                    subTab === 'tab1'
+                      ? 'bg-[#FFFDF7] text-[#1E5E61] shadow-xs'
+                      : 'text-[#4E7A7D] hover:text-[#1E5E61]'
+                  }`}
+                >
+                  <Egg className="h-3.5 w-3.5 text-[#36979B]" />
+                  <span>Trứng & Lồng ấp</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubTab('tab2')}
+                  className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
+                    subTab === 'tab2'
+                      ? 'bg-[#FFFDF7] text-[#1E5E61] shadow-xs'
+                      : 'text-[#4E7A7D] hover:text-[#1E5E61]'
+                  }`}
+                >
+                  <Fish className="h-3.5 w-3.5 text-[#2B82A6]" />
+                  <span>Thu mua Cá & Bọ ({critterCount})</span>
+                </button>
+              </div>
+
+              {subTab === 'tab1' ? (
+                <>
+                  {/* Incubator Slots */}
+                  <div className="rounded-2xl border border-[#BFE6E8] bg-[#EFFBFC] p-2.5">
+                    <p className="mb-2 flex items-center justify-between text-[11px] font-extrabold text-[#1E5E61]">
+                      <span className="flex items-center gap-1">
+                        <Egg className="h-3.5 w-3.5 text-[#36979B]" />
+                        Lồng Ấp Sinh Vật ({townState.incubatorSlots.length}/3)
+                      </span>
+                      <span className="text-[10px] font-semibold">Tự nở dần theo thời gian</span>
+                    </p>
+                    {townState.incubatorSlots.length === 0 ? (
+                      <p className="py-2 text-center text-[11px] text-[#4E7A7D]">
+                        Chưa có trứng nào trong lồng ấp. Hãy mua trứng bên dưới!
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {townState.incubatorSlots.map((slot) => {
+                          const eggDef = EGG_CATALOG.find((e) => e.id === slot.eggTypeId);
+                          if (!eggDef) return null;
+                          const ready = slot.progress >= 100;
+                          return (
                             <div
-                              className="h-full rounded-full bg-[#36979B] transition-all duration-300"
-                              style={{ width: `${Math.min(100, slot.progress)}%` }}
+                              key={slot.slotId}
+                              className="rounded-xl border border-[#CBEBEC] bg-white p-2"
+                            >
+                              <div className="mb-1 flex items-center justify-between gap-2">
+                                <span className="text-xs font-extrabold text-[#2D2620]">
+                                  {eggDef.eggName}
+                                </span>
+                                <span className="text-[10.5px] font-bold text-[#36979B]">
+                                  {Math.min(100, Math.round(slot.progress))}%
+                                </span>
+                              </div>
+                              <div className="h-2 w-full overflow-hidden rounded-full bg-[#E2F3F4]">
+                                <div
+                                  className="h-full rounded-full bg-[#36979B] transition-all duration-300"
+                                  style={{ width: `${Math.min(100, slot.progress)}%` }}
+                                />
+                              </div>
+                              <div className="mt-1.5 flex justify-end gap-1.5">
+                                {!ready ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onUpdateTownState((prev) => ({
+                                        ...prev,
+                                        incubatorSlots: prev.incubatorSlots.map((s) =>
+                                          s.slotId === slot.slotId
+                                            ? { ...s, progress: Math.min(100, s.progress + 25) }
+                                            : s,
+                                        ),
+                                      }));
+                                      setFeedback('Bạn đã truyền hơi ấm cho quả trứng (+25%)!');
+                                    }}
+                                    className="rounded-lg bg-[#E0F2FE] px-2.5 py-1 text-[10.5px] font-extrabold text-[#0369A1] active:scale-95"
+                                  >
+                                    Ủ ấm (+25%)
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onUpdateTownState((prev) => ({
+                                        ...prev,
+                                        incubatorSlots: prev.incubatorSlots.filter(
+                                          (s) => s.slotId !== slot.slotId,
+                                        ),
+                                        hatchedCreatures: {
+                                          ...prev.hatchedCreatures,
+                                          [eggDef.creatureName]:
+                                            (prev.hatchedCreatures[eggDef.creatureName] ?? 0) + 1,
+                                        },
+                                      }));
+                                      onAdjustStats(0, 8);
+                                      onWaveNpc('creatures');
+                                      setFeedback(
+                                        `Kỳ diệu quá! Quả trứng nở ra bé "${eggDef.creatureName}" (${eggDef.rarityLabel})!`,
+                                      );
+                                    }}
+                                    className="rounded-lg bg-[#10B981] px-3 py-1 text-[11px] font-extrabold text-white active:scale-95"
+                                  >
+                                    Nở trứng ngay!
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Buy Mystery Eggs */}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {EGG_CATALOG.map((egg) => (
+                      <div
+                        key={egg.id}
+                        className="flex flex-col justify-between rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2.5 text-center"
+                      >
+                        <div>
+                          <div
+                            className="mx-auto mb-1.5 flex h-10 w-8 items-center justify-center rounded-[50%_50%_46%_46%] border-2 border-[#36979B]/30 shadow-inner"
+                            style={{ backgroundColor: egg.eggColor }}
+                          >
+                            <span
+                              className="h-2.5 w-2.5 rounded-full"
+                              style={{ backgroundColor: egg.spotColor }}
                             />
                           </div>
-                          <div className="mt-1.5 flex justify-end gap-1.5">
-                            {!ready ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onUpdateTownState((prev) => ({
-                                    ...prev,
-                                    incubatorSlots: prev.incubatorSlots.map((s) =>
-                                      s.slotId === slot.slotId
-                                        ? { ...s, progress: Math.min(100, s.progress + 25) }
-                                        : s,
-                                    ),
-                                  }));
-                                  setFeedback('Bạn đã truyền hơi ấm cho quả trứng (+25%)!');
-                                }}
-                                className="rounded-lg bg-[#E0F2FE] px-2.5 py-1 text-[10.5px] font-extrabold text-[#0369A1] active:scale-95"
-                              >
-                                Ủ ấm (+25%)
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  onUpdateTownState((prev) => ({
-                                    ...prev,
-                                    incubatorSlots: prev.incubatorSlots.filter(
-                                      (s) => s.slotId !== slot.slotId,
-                                    ),
-                                    hatchedCreatures: {
-                                      ...prev.hatchedCreatures,
-                                      [eggDef.creatureName]:
-                                        (prev.hatchedCreatures[eggDef.creatureName] ?? 0) + 1,
-                                    },
-                                  }));
-                                  onAdjustStats(0, 8);
-                                  onWaveNpc('creatures');
-                                  setFeedback(
-                                    `Kỳ diệu quá! Quả trứng nở ra bé "${eggDef.creatureName}" (${eggDef.rarityLabel})!`,
-                                  );
-                                }}
-                                className="rounded-lg bg-[#10B981] px-3 py-1 text-[11px] font-extrabold text-white active:scale-95"
-                              >
-                                Nở trứng ngay!
-                              </button>
-                            )}
-                          </div>
+                          <p className="text-[11px] font-extrabold text-[#2D2620]">
+                            {egg.eggName}
+                          </p>
+                          <p className="text-[10px] font-semibold text-[#6B5D50]">
+                            {egg.rarityLabel}
+                          </p>
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* Buy Mystery Eggs */}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                {EGG_CATALOG.map((egg) => (
-                  <div
-                    key={egg.id}
-                    className="flex flex-col justify-between rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2.5 text-center"
-                  >
-                    <div>
-                      <div
-                        className="mx-auto mb-1.5 flex h-10 w-8 items-center justify-center rounded-[50%_50%_46%_46%] border-2 border-[#36979B]/30 shadow-inner"
-                        style={{ backgroundColor: egg.eggColor }}
-                      >
-                        <span
-                          className="h-2.5 w-2.5 rounded-full"
-                          style={{ backgroundColor: egg.spotColor }}
-                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (townState.incubatorSlots.length >= 3) {
+                              setFeedback('Lồng ấp đã đầy (tối đa 3 trứng)! Hãy ấp nở bớt rồi mua thêm nhé.');
+                              return;
+                            }
+                            spendCoin(
+                              1,
+                              (prev) => ({
+                                ...prev,
+                                incubatorSlots: [
+                                  ...prev.incubatorSlots,
+                                  {
+                                    slotId: Date.now() + Math.floor(Math.random() * 1000),
+                                    eggTypeId: egg.id,
+                                    progress: 20,
+                                  },
+                                ],
+                              }),
+                              `Đã đặt ${egg.eggName} vào lồng ấp! Chạm "Ủ ấm" hoặc chờ một lát nhé.`,
+                            );
+                          }}
+                          className="mt-2 w-full rounded-xl bg-[#36979B] py-1.5 text-[10.5px] font-extrabold text-white active:scale-95"
+                        >
+                          Mua Trứng • 1 Xu
+                        </button>
                       </div>
-                      <p className="text-[11px] font-extrabold text-[#2D2620]">
-                        {egg.eggName}
-                      </p>
-                      <p className="text-[10px] font-semibold text-[#6B5D50]">
-                        {egg.rarityLabel}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (townState.incubatorSlots.length >= 3) {
-                          setFeedback('Lồng ấp đã đầy (tối đa 3 trứng)! Hãy ấp nở bớt rồi mua thêm nhé.');
-                          return;
-                        }
-                        spendCoin(
-                          1,
-                          (prev) => ({
-                            ...prev,
-                            incubatorSlots: [
-                              ...prev.incubatorSlots,
-                              {
-                                slotId: Date.now() + Math.floor(Math.random() * 1000),
-                                eggTypeId: egg.id,
-                                progress: 20,
-                              },
-                            ],
-                          }),
-                          `Đã đặt ${egg.eggName} vào lồng ấp! Chạm "Ủ ấm" hoặc chờ một lát nhé.`,
-                        );
-                      }}
-                      className="mt-2 w-full rounded-xl bg-[#36979B] py-1.5 text-[10.5px] font-extrabold text-white active:scale-95"
-                    >
-                      Mua Trứng • 1 Xu
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              {/* Hatched Collection */}
-              {Object.keys(townState.hatchedCreatures).length > 0 && (
-                <div className="rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2.5">
-                  <p className="mb-1.5 text-[11px] font-extrabold text-[#2D2620]">
-                    Bộ sưu tập Sinh vật đã nở
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {Object.entries(townState.hatchedCreatures).map(([name, cnt]) => (
-                      <span
-                        key={name}
-                        className="rounded-xl bg-[#D1FAE5] px-2.5 py-1 text-[10.5px] font-bold text-[#065F46]"
-                      >
-                        {name} x{cnt}
-                      </span>
                     ))}
                   </div>
+
+                  {/* Hatched Collection */}
+                  {Object.keys(townState.hatchedCreatures).length > 0 && (
+                    <div className="rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2.5">
+                      <p className="mb-1.5 text-[11px] font-extrabold text-[#2D2620]">
+                        Bộ sưu tập Sinh vật đã nở
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {Object.entries(townState.hatchedCreatures).map(([name, cnt]) => (
+                          <span
+                            key={name}
+                            className="rounded-xl bg-[#D1FAE5] px-2.5 py-1 text-[10.5px] font-bold text-[#065F46]"
+                          >
+                            {name} x{cnt}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="space-y-1.5">
+                  {critterCount === 0 ? (
+                    <div className="flex flex-col items-center rounded-2xl border border-dashed border-[#BFE6E8] bg-[#EFFBFC] px-3 py-6 text-center">
+                      <Bug className="mb-1.5 h-6 w-6 text-[#36979B]" />
+                      <p className="text-xs font-extrabold text-[#1E5E61]">
+                        Chưa có cá hoặc côn trùng nào để bán
+                      </p>
+                      <p className="mt-0.5 text-[10.5px] text-[#4E7A7D]">
+                        Hãy câu cá dưới suối hoặc dùng vợt bắt bọ rồi mang tới đây bán lấy 1 Xu Mây mỗi con nhé!
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const gained = critterCount;
+                          onUpdateTownState((prev) => ({
+                            ...prev,
+                            xuMay: prev.xuMay + prev.fishBasket.length + prev.bugBasket.length,
+                            fishBasket: [],
+                            bugBasket: [],
+                          }));
+                          onWaveNpc('creatures');
+                          setFeedback(
+                            `Ộp ộp! Nova cảm ơn bạn đã đóng góp ${gained} mẫu sinh vật nghiên cứu (+${gained} Xu Mây)!`,
+                          );
+                        }}
+                        className="flex w-full items-center justify-between rounded-xl border border-[#36979B] bg-[#EFFBFC] px-3 py-2 text-xs font-extrabold text-[#1E5E61] active:scale-[0.99]"
+                      >
+                        <span>Gửi tất cả mẫu sinh vật ({critterCount} con)</span>
+                        <span className="rounded-lg bg-[#36979B] px-2 py-0.5 text-[11px] text-white">
+                          +{critterCount} Xu
+                        </span>
+                      </button>
+
+                      {[...townState.fishBasket].reverse().map((fish) => (
+                        <div
+                          key={fish.uid}
+                          className="flex items-center justify-between rounded-xl border border-[#CBE4EE] bg-[#F2FAFD] px-2.5 py-2"
+                        >
+                          <div className="flex items-center gap-2">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#FFFDF7]">
+                              <Item3DIcon itemId={fish.fishId} className="h-8 w-8" />
+                            </div>
+                            <div>
+                              <p className="text-xs font-extrabold text-[#2D2620]">
+                                {fish.name}
+                              </p>
+                              <p className="text-[10px] font-semibold text-[#5A4E43]">
+                                {fish.weightKg.toFixed(2)} kg • {fish.rarity === 'rare' ? 'Hiếm' : 'Thường'}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateTownState((prev) => ({
+                                ...prev,
+                                xuMay: prev.xuMay + 1,
+                                fishBasket: prev.fishBasket.filter((f) => f.uid !== fish.uid),
+                              }));
+                              onWaveNpc('creatures');
+                              setFeedback(`Nova đã nhận mẫu ${fish.name} (${fish.weightKg.toFixed(2)} kg)! Gửi bạn +1 Xu Mây.`);
+                            }}
+                            className="rounded-xl bg-[#2B82A6] px-3 py-1.5 text-[11px] font-extrabold text-white active:scale-95"
+                          >
+                            Bán +1 Xu
+                          </button>
+                        </div>
+                      ))}
+
+                      {[...townState.bugBasket].reverse().map((bug) => (
+                        <div
+                          key={bug.uid}
+                          className="flex items-center justify-between rounded-xl border border-[#C6E8D4] bg-[#F2FBF6] px-2.5 py-2"
+                        >
+                          <div className="flex items-center gap-2">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#FFFDF7]">
+                              <Item3DIcon itemId={bug.bugId} className="h-8 w-8" />
+                            </div>
+                            <div>
+                              <p className="text-xs font-extrabold text-[#2D2620]">
+                                {bug.name}
+                              </p>
+                              <p className="text-[10px] font-semibold text-[#5A4E43]">
+                                {bug.weightKg.toFixed(2)} kg • {bug.rarity === 'rare' ? 'Hiếm' : 'Thường'}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateTownState((prev) => ({
+                                ...prev,
+                                xuMay: prev.xuMay + 1,
+                                bugBasket: prev.bugBasket.filter((b) => b.uid !== bug.uid),
+                              }));
+                              onWaveNpc('creatures');
+                              setFeedback(`Nova đã ghi nhận mẫu ${bug.name} (${bug.weightKg.toFixed(2)} kg)! Gửi bạn +1 Xu Mây.`);
+                            }}
+                            className="rounded-xl bg-[#2B7A57] px-3 py-1.5 text-[11px] font-extrabold text-white active:scale-95"
+                          >
+                            Bán +1 Xu
+                          </button>
+                        </div>
+                      ))}
+                    </>
+                  )}
                 </div>
               )}
             </div>

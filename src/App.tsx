@@ -13,6 +13,7 @@ import {
   ScrollText,
   Smile,
   Store,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -35,6 +36,7 @@ import type {
   PicnicSeatInfo,
 } from './worlds/skyIslandStage';
 import {
+  CaughtBugEntry,
   CaughtFishEntry,
   PET_CATALOG,
   ToolId,
@@ -43,10 +45,13 @@ import {
   TownPlayerState,
   getItemDisplayName,
   getToolDef,
+  isRepairableTool,
   loadTownPlayerState,
   saveTownPlayerState,
 } from './types/townSystem';
-import { playToolBreakSound } from './utils/soundEffects';
+import { playCraftSound, playToolBreakSound } from './utils/soundEffects';
+import { getFishDef } from './features/fishing/fishingCatalog';
+import { getBugDef } from './features/bugs/bugCatalog';
 
 function getOrInitArrivalDate(): string {
   const key = 'daomay_arrival_date';
@@ -140,11 +145,24 @@ export default function App() {
   const [canFish, setCanFish] = useState(false);
   const [fishingPhase, setFishingPhase] = useState<FishingPhase>('idle');
   const [caughtFish, setCaughtFish] = useState<CaughtFishEntry | null>(null);
+  const [caughtBug, setCaughtBug] = useState<CaughtBugEntry | null>(null);
+  const [caughtIsNewRecord, setCaughtIsNewRecord] = useState(false);
   const [fishingActionSignal, setFishingActionSignal] = useState(0);
   const [fishingDismissSignal, setFishingDismissSignal] = useState(0);
   const [netCatchSignal, setNetCatchSignal] = useState(0);
+  const [bugDismissSignal, setBugDismissSignal] = useState(0);
   const [netCooldownRemaining, setNetCooldownRemaining] = useState(0);
   const netCooldownUntilRef = useRef(0);
+  const [repairPromptToolId, setRepairPromptToolId] = useState<ToolId | null>(null);
+  const [heldShowcaseCritter, setHeldShowcaseCritter] = useState<{
+    kind: 'fish' | 'bug';
+    id: string;
+    carryMode: 'hand' | 'hug';
+  } | null>(null);
+  const [requestedPhoneScreen, setRequestedPhoneScreen] = useState<{
+    screen: 'encyclopedia';
+    seq: number;
+  } | null>(null);
   const [petMenuOpen, setPetMenuOpen] = useState(false);
   const [petJoySignal, setPetJoySignal] = useState(0);
   const [petWhistleSignal, setPetWhistleSignal] = useState(0);
@@ -198,12 +216,49 @@ export default function App() {
     }, 2600);
   }, []);
 
+  const townStateRef = useRef<TownPlayerState>(townState);
+  townStateRef.current = townState;
+  const fishingPhaseRef = useRef<FishingPhase>(fishingPhase);
+  fishingPhaseRef.current = fishingPhase;
+  const equippedToolIdRef = useRef<ToolId | null>(null);
+  equippedToolIdRef.current = townState.equippedToolId;
+  const caughtFishRef = useRef<CaughtFishEntry | null>(null);
+  caughtFishRef.current = caughtFish;
+  const caughtBugRef = useRef<CaughtBugEntry | null>(null);
+  caughtBugRef.current = caughtBug;
+  const fishRecordsRef = useRef<Record<string, number>>(townState.fishRecords);
+  fishRecordsRef.current = townState.fishRecords;
+  const bugRecordsRef = useRef<Record<string, number>>(townState.bugRecords);
+  bugRecordsRef.current = townState.bugRecords;
+  const nearbyFruitTreeRef = useRef<FruitTreeInfo | null>(null);
+  nearbyFruitTreeRef.current = nearbyFruitTree;
+  const nearbyHarvestNodeRef = useRef<HarvestNodeInfo | null>(null);
+  nearbyHarvestNodeRef.current = nearbyHarvestNode;
+
   const triggerNetCatchAction = useCallback(() => {
+    const netStack = townStateRef.current.toolStacks.tool_net_wood;
+    if (!netStack || netStack.count <= 0 || netStack.currentDurability <= 0) {
+      setRepairPromptToolId('tool_net_wood');
+      return;
+    }
     const now = Date.now();
     if (now < netCooldownUntilRef.current) return;
-    netCooldownUntilRef.current = now + 5000;
-    setNetCooldownRemaining(5);
+    setHeldShowcaseCritter(null);
+    netCooldownUntilRef.current = now + 3000;
+    setNetCooldownRemaining(3);
     setNetCatchSignal((n) => n + 1);
+  }, []);
+
+  const triggerFishingAction = useCallback(() => {
+    if (fishingPhaseRef.current === 'idle') {
+      const rodStack = townStateRef.current.toolStacks.tool_rod_wood;
+      if (!rodStack || rodStack.count <= 0 || rodStack.currentDurability <= 0) {
+        setRepairPromptToolId('tool_rod_wood');
+        return;
+      }
+    }
+    setHeldShowcaseCritter(null);
+    setFishingActionSignal((n) => n + 1);
   }, []);
 
   useEffect(() => {
@@ -218,14 +273,122 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [netCooldownRemaining]);
 
-  const equippedToolIdRef = useRef<ToolId | null>(null);
-  equippedToolIdRef.current = townState.equippedToolId;
-  const caughtFishRef = useRef<CaughtFishEntry | null>(null);
-  caughtFishRef.current = caughtFish;
-  const nearbyFruitTreeRef = useRef<FruitTreeInfo | null>(null);
-  nearbyFruitTreeRef.current = nearbyFruitTree;
-  const nearbyHarvestNodeRef = useRef<HarvestNodeInfo | null>(null);
-  nearbyHarvestNodeRef.current = nearbyHarvestNode;
+  const handleRepairTool = useCallback(
+    (toolId: ToolId) => {
+      if (!isRepairableTool(toolId)) return;
+      const def = getToolDef(toolId);
+      if (townStateRef.current.xuMay < 1) {
+        showToast('Bạn không đủ Xu Mây để sửa (cần 1 Xu Mây)!');
+        return;
+      }
+
+      setTownState((prev) => {
+        if (prev.xuMay < 1) return prev;
+        const curStack = prev.toolStacks[toolId];
+        return {
+          ...prev,
+          xuMay: prev.xuMay - 1,
+          toolStacks: {
+            ...prev.toolStacks,
+            [toolId]: {
+              count: Math.max(1, curStack?.count ?? 1),
+              currentDurability: def.maxDurability,
+            },
+          },
+        };
+      });
+
+      setRepairPromptToolId((cur) => (cur === toolId ? null : cur));
+      playCraftSound();
+      showToast(`Đã sửa xong ${def.name} (-1 Xu Mây)!`);
+    },
+    [showToast],
+  );
+
+  const consumeActiveToolDurability = useCallback(
+    (targetToolId: ToolId) => {
+      const snap = townStateRef.current;
+      const activeId = snap.equippedToolId;
+      if (activeId !== targetToolId) return;
+      const curStack = snap.toolStacks[activeId];
+      if (!curStack || curStack.count <= 0) return;
+      const def = getToolDef(activeId);
+
+      const willBreak = curStack.currentDurability <= 1;
+      const willExhaustSingle = willBreak && curStack.count === 1;
+      const repairable = isRepairableTool(activeId);
+
+      setTownState((prev) => {
+        const pActive = prev.equippedToolId;
+        if (pActive !== targetToolId) return prev;
+        const pStack = prev.toolStacks[pActive];
+        if (!pStack || pStack.count <= 0) return prev;
+        const pDef = getToolDef(pActive);
+
+        if (pStack.currentDurability > 1) {
+          return {
+            ...prev,
+            toolStacks: {
+              ...prev.toolStacks,
+              [pActive]: {
+                count: pStack.count,
+                currentDurability: pStack.currentDurability - 1,
+              },
+            },
+          };
+        }
+
+        if (pStack.count > 1) {
+          return {
+            ...prev,
+            toolStacks: {
+              ...prev.toolStacks,
+              [pActive]: {
+                count: pStack.count - 1,
+                currentDurability: pDef.maxDurability,
+              },
+            },
+          };
+        }
+
+        if (isRepairableTool(pActive)) {
+          return {
+            ...prev,
+            toolStacks: {
+              ...prev.toolStacks,
+              [pActive]: {
+                count: pStack.count,
+                currentDurability: 0,
+              },
+            },
+          };
+        }
+
+        const nextStacks = { ...prev.toolStacks };
+        delete nextStacks[pActive];
+        return {
+          ...prev,
+          toolStacks: nextStacks,
+          equippedToolId: null,
+        };
+      });
+
+      if (willBreak) {
+        playToolBreakSound();
+        if (curStack.count > 1) {
+          showToast(
+            `${def.name} đã hỏng — tự động cầm cây mới (còn x${curStack.count - 1})`,
+          );
+        } else if (willExhaustSingle && repairable) {
+          setRepairPromptToolId(activeId);
+          showToast(`${def.name} đã hỏng! Bấm sửa ngay trên màn hình với 1 Xu Mây.`);
+        } else {
+          showToast(`${def.name} đã gãy! Ghé Xưởng Rèn Bruno để rèn thêm nhé.`);
+        }
+      }
+    },
+    [showToast],
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -244,9 +407,16 @@ export default function App() {
       } else if (e.key === 'e' || e.key === 'E' || e.key === 'f' || e.key === 'F') {
         if (caughtFishRef.current) {
           setCaughtFish(null);
+          setCaughtIsNewRecord(false);
           setFishingDismissSignal((n) => n + 1);
+          consumeActiveToolDurability('tool_rod_wood');
+        } else if (caughtBugRef.current) {
+          setCaughtBug(null);
+          setCaughtIsNewRecord(false);
+          setBugDismissSignal((n) => n + 1);
+          consumeActiveToolDurability('tool_net_wood');
         } else if (equippedToolIdRef.current === 'tool_rod_wood') {
-          setFishingActionSignal((n) => n + 1);
+          triggerFishingAction();
         } else if (equippedToolIdRef.current === 'tool_net_wood') {
           triggerNetCatchAction();
         } else if (nearbyHarvestNodeRef.current) {
@@ -263,9 +433,25 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [triggerNetCatchAction]);
+  }, [consumeActiveToolDurability, triggerFishingAction, triggerNetCatchAction]);
 
   const currentOutfit = outfitsBySpecies[species];
+  const fishBasketCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const item of townState.fishBasket) {
+      counts[item.fishId] = (counts[item.fishId] ?? 0) + 1;
+    }
+    return counts;
+  }, [townState.fishBasket]);
+
+  const bugBasketCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const item of townState.bugBasket) {
+      counts[item.bugId] = (counts[item.bugId] ?? 0) + 1;
+    }
+    return counts;
+  }, [townState.bugBasket]);
+
   const activePetLabel = useMemo(() => {
     if (!townState.activePetId) return null;
     const found = PET_CATALOG.find((p) => p.id === townState.activePetId);
@@ -323,29 +509,61 @@ export default function App() {
   };
 
   const handleEquipTool = (toolId: ToolId | null) => {
+    if (toolId !== null) {
+      setHeldShowcaseCritter(null);
+    }
     if (toolId !== 'tool_rod_wood' && caughtFish) {
       setCaughtFish(null);
+      setCaughtIsNewRecord(false);
       setFishingDismissSignal((n) => n + 1);
+    }
+    if (toolId !== 'tool_net_wood' && caughtBug) {
+      setCaughtBug(null);
+      setCaughtIsNewRecord(false);
+      setBugDismissSignal((n) => n + 1);
     }
     setTownState((prev) => ({
       ...prev,
       equippedToolId: toolId,
     }));
     if (toolId === 'tool_rod_wood') {
-      showToast('Lại vùng nước thoáng rồi bấm Câu cá nhé!');
+      const curDur = townStateRef.current.toolStacks.tool_rod_wood?.currentDurability ?? 0;
+      if (curDur <= 0) {
+        setRepairPromptToolId('tool_rod_wood');
+      } else {
+        showToast('Lại vùng nước thoáng rồi bấm Câu cá nhé!');
+      }
     } else if (toolId === 'tool_net_wood') {
-      showToast('Kéo nhẹ để đi siêu chậm rón rén, bấm Bắt (hồi 5s)!');
+      const curDur = townStateRef.current.toolStacks.tool_net_wood?.currentDurability ?? 0;
+      if (curDur <= 0) {
+        setRepairPromptToolId('tool_net_wood');
+      } else {
+        showToast('Đi chậm rón rén tiếp cận chính diện bọ/ếch rồi bấm Bắt (3s)!');
+      }
     }
   };
 
   const handleFishingStateChange = useCallback(
     (phase: FishingPhase, caught: CaughtFishEntry | null) => {
       setFishingPhase(phase);
+      if (phase !== 'idle') {
+        setHeldShowcaseCritter(null);
+      }
       if (phase === 'caught' && caught) {
+        const prevBest = fishRecordsRef.current[caught.fishId] ?? 0;
+        setCaughtIsNewRecord(caught.weightKg > prevBest);
+        setCaughtBug(null);
         setCaughtFish(caught);
         setTownState((prev) => ({
           ...prev,
           fishBasket: [...prev.fishBasket, caught],
+          fishRecords: {
+            ...prev.fishRecords,
+            [caught.fishId]: Math.max(
+              prev.fishRecords[caught.fishId] ?? 0,
+              caught.weightKg,
+            ),
+          },
         }));
       } else if (phase === 'idle') {
         setCaughtFish(null);
@@ -354,69 +572,62 @@ export default function App() {
     [],
   );
 
+  const handleBugCaught = useCallback((caught: CaughtBugEntry) => {
+    setHeldShowcaseCritter(null);
+    const prevBest = bugRecordsRef.current[caught.bugId] ?? 0;
+    setCaughtIsNewRecord(caught.weightKg > prevBest);
+    setCaughtFish(null);
+    setCaughtBug(caught);
+    setTownState((prev) => ({
+      ...prev,
+      bugBasket: [...prev.bugBasket, caught],
+      bugRecords: {
+        ...prev.bugRecords,
+        [caught.bugId]: Math.max(
+          prev.bugRecords[caught.bugId] ?? 0,
+          caught.weightKg,
+        ),
+      },
+    }));
+  }, []);
+
+  const handleSelectHoldCritter = useCallback(
+    (kind: 'fish' | 'bug', id: string) => {
+      if (
+        heldShowcaseCritter &&
+        heldShowcaseCritter.kind === kind &&
+        heldShowcaseCritter.id === id
+      ) {
+        setHeldShowcaseCritter(null);
+        showToast('Đã cất sinh vật xuống.');
+        return;
+      }
+      const carryMode = kind === 'fish' ? getFishDef(id).carryMode : 'hand';
+      const label = kind === 'fish' ? getFishDef(id).name : getBugDef(id).name;
+      setHeldShowcaseCritter({ kind, id, carryMode });
+      setPhoneOpen(false);
+      showToast(`Đang cầm ${label} trên tay! Xoay góc nhìn để xem 3D.`);
+    },
+    [heldShowcaseCritter, showToast],
+  );
+
   const handleDismissCaughtFish = useCallback(() => {
     setCaughtFish(null);
+    setCaughtIsNewRecord(false);
     setFishingDismissSignal((n) => n + 1);
+    consumeActiveToolDurability('tool_rod_wood');
+  }, [consumeActiveToolDurability]);
 
-    let breakNotice: string | null = null;
-    let didBreak = false;
-
-    setTownState((prev) => {
-      const activeId = prev.equippedToolId;
-      if (activeId !== 'tool_rod_wood') return prev;
-      const curStack = prev.toolStacks[activeId];
-      if (!curStack || curStack.count <= 0) return prev;
-      const def = getToolDef(activeId);
-
-      if (curStack.currentDurability > 1) {
-        return {
-          ...prev,
-          toolStacks: {
-            ...prev.toolStacks,
-            [activeId]: {
-              count: curStack.count,
-              currentDurability: curStack.currentDurability - 1,
-            },
-          },
-        };
-      }
-
-      didBreak = true;
-      if (curStack.count > 1) {
-        const nextCount = curStack.count - 1;
-        breakNotice = `${def.name} đã hỏng — tự động cầm cây mới (còn x${nextCount})`;
-        return {
-          ...prev,
-          toolStacks: {
-            ...prev.toolStacks,
-            [activeId]: {
-              count: nextCount,
-              currentDurability: def.maxDurability,
-            },
-          },
-        };
-      }
-
-      const nextStacks = { ...prev.toolStacks };
-      delete nextStacks[activeId];
-      breakNotice = `${def.name} đã gãy! Ghé Xưởng Rèn Bruno để rèn thêm nhé.`;
-      return {
-        ...prev,
-        toolStacks: nextStacks,
-        equippedToolId: null,
-      };
-    });
-
-    if (didBreak) {
-      playToolBreakSound();
-    }
-    if (breakNotice) {
-      showToast(breakNotice);
-    }
-  }, [showToast]);
+  const handleDismissCaughtBug = useCallback(() => {
+    setCaughtBug(null);
+    setCaughtIsNewRecord(false);
+    setBugDismissSignal((n) => n + 1);
+    consumeActiveToolDurability('tool_net_wood');
+  }, [consumeActiveToolDurability]);
 
   const handleHarvestImpact = useCallback(
     (node: HarvestNodeInfo, yieldedItemId: string | null) => {
+      setHeldShowcaseCritter(null);
       if (!yieldedItemId) {
         showToast(
           node.kind === 'tree'
@@ -593,6 +804,10 @@ export default function App() {
         onCanFishChange={setCanFish}
         onFishingStateChange={handleFishingStateChange}
         netCatchSignal={netCatchSignal}
+        bugDismissSignal={bugDismissSignal}
+        onBugCaught={handleBugCaught}
+        onBugAlert={showToast}
+        heldShowcaseCritter={heldShowcaseCritter}
       />
 
       {/* Radial 3-Button Fan Menu above Pet (strictly circular icons only, zero text) */}
@@ -869,55 +1084,89 @@ export default function App() {
               setPhoneOpen(false);
               showToast('Huýt sáo gọi bé chạy lại!');
             }}
+            fishRecords={townState.fishRecords}
+            bugRecords={townState.bugRecords}
+            fishBasketCounts={fishBasketCounts}
+            bugBasketCounts={bugBasketCounts}
+            heldShowcaseCritter={heldShowcaseCritter}
+            onSelectHoldCritter={handleSelectHoldCritter}
+            requestedScreen={requestedPhoneScreen}
           />
         </div>
 
         {/* Equipped Tool Durability Mini-Pill */}
         {!phoneOpen && equippedDef && equippedStack && (
-          <button
-            type="button"
-            onClick={() => {
-              setBackpackTab('equip');
-              setBackpackOpen(true);
-            }}
-            className="flex items-center gap-2 rounded-2xl border-2 border-[#D8C7AE] bg-[#FFFDF8]/95 px-2.5 py-1.5 shadow-md transition-transform hover:scale-[1.02] active:scale-95"
-          >
-            <div className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-[#F6EFE2]">
-              <Item3DIcon itemId={equippedDef.id} className="h-7 w-7" />
-              <span className="absolute -bottom-1 -right-1 rounded bg-[#2D2620] px-1 text-[8.5px] font-extrabold text-white">
-                x{equippedStack.count}
-              </span>
-            </div>
-            <div className="flex flex-col items-start">
-              <span className="text-[10.5px] font-extrabold leading-tight text-[#2D2620]">
-                {equippedDef.shortName}
-              </span>
-              <div className="mt-1 flex items-center gap-1">
-                <div className="h-1.5 w-14 overflow-hidden rounded-full bg-[#E5DAC7]">
-                  <div
-                    className={`h-full rounded-full transition-all ${
-                      equippedStack.currentDurability / equippedDef.maxDurability > 0.35
-                        ? 'bg-[#469B6C]'
-                        : 'bg-[#E67E22]'
-                    }`}
-                    style={{
-                      width: `${Math.max(
-                        0,
-                        Math.min(
-                          100,
-                          (equippedStack.currentDurability / equippedDef.maxDurability) *
-                            100,
-                        ),
-                      )}%`,
-                    }}
-                  />
-                </div>
-                <span className="text-[9.5px] font-bold tabular-nums text-[#6B5D50]">
-                  {equippedStack.currentDurability}
+          <div className="flex flex-col items-end gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setBackpackTab('equip');
+                setBackpackOpen(true);
+              }}
+              className={`flex items-center gap-2 rounded-2xl border-2 bg-[#FFFDF8]/95 px-2.5 py-1.5 shadow-md transition-transform hover:scale-[1.02] active:scale-95 ${
+                isRepairableTool(equippedDef.id) && equippedStack.currentDurability <= 0
+                  ? 'border-[#DC2626]'
+                  : 'border-[#D8C7AE]'
+              }`}
+            >
+              <div className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-[#F6EFE2]">
+                <Item3DIcon itemId={equippedDef.id} className="h-7 w-7" />
+                <span className="absolute -bottom-1 -right-1 rounded bg-[#2D2620] px-1 text-[8.5px] font-extrabold text-white">
+                  x{equippedStack.count}
                 </span>
               </div>
-            </div>
-          </button>
+              <div className="flex flex-col items-start">
+                <span className="text-[10.5px] font-extrabold leading-tight text-[#2D2620]">
+                  {equippedDef.shortName}
+                </span>
+                <div className="mt-1 flex items-center gap-1">
+                  <div className="h-1.5 w-14 overflow-hidden rounded-full bg-[#E5DAC7]">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        equippedStack.currentDurability <= 0
+                          ? 'bg-[#DC2626]'
+                          : equippedStack.currentDurability / equippedDef.maxDurability > 0.35
+                            ? 'bg-[#469B6C]'
+                            : 'bg-[#E67E22]'
+                      }`}
+                      style={{
+                        width: `${Math.max(
+                          0,
+                          Math.min(
+                            100,
+                            (equippedStack.currentDurability / equippedDef.maxDurability) *
+                              100,
+                          ),
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                  <span
+                    className={`text-[9.5px] font-bold tabular-nums ${
+                      equippedStack.currentDurability <= 0
+                        ? 'text-[#DC2626]'
+                        : 'text-[#6B5D50]'
+                    }`}
+                  >
+                    {equippedStack.currentDurability <= 0
+                      ? 'Hỏng'
+                      : equippedStack.currentDurability}
+                  </span>
+                </div>
+              </div>
+            </button>
+
+            {isRepairableTool(equippedDef.id) && equippedStack.currentDurability <= 0 && (
+              <button
+                type="button"
+                onClick={() => handleRepairTool(equippedDef.id)}
+                className="flex items-center gap-1 rounded-xl border-2 border-[#D97706] bg-[#FEF3C7] px-2.5 py-1 text-[10.5px] font-extrabold text-[#92400E] shadow-md transition-transform hover:scale-105 active:scale-95"
+              >
+                <Wrench className="h-3 w-3" />
+                <span>Sửa • 1 Xu</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -962,11 +1211,144 @@ export default function App() {
         </div>
       )}
 
+      {/* Urgent Fishing Bite Reaction Banner */}
+      {fishingPhase === 'biting' &&
+        !caughtFish &&
+        !caughtBug &&
+        !phoneOpen &&
+        !backpackOpen &&
+        !activeTownNpcId && (
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              triggerFishingAction();
+            }}
+            className="fixed bottom-28 left-1/2 z-30 flex -translate-x-1/2 animate-bounce items-center gap-2 rounded-2xl border-2 border-[#D97706] bg-[#FEF3C7] px-4 py-2 text-sm font-extrabold text-[#92400E] shadow-xl active:scale-95"
+          >
+            <Fish className="h-4 w-4 text-[#D97706]" />
+            <span>Cá cắn câu! Bấm Kéo ngay!</span>
+          </button>
+        )}
+
+      {/* On-Screen Broken Rod / Net Repair Prompt */}
+      {repairPromptToolId &&
+        !phoneOpen &&
+        !backpackOpen &&
+        !activeTownNpcId &&
+        (() => {
+          const brokenDef = getToolDef(repairPromptToolId);
+          const canAfford = townState.xuMay >= 1;
+          return (
+            <section
+              aria-label="Sửa dụng cụ bị hỏng"
+              className="fixed bottom-24 left-1/2 z-30 w-[min(310px,calc(100vw-24px))] -translate-x-1/2 rounded-2xl border-2 border-[#D97706] bg-[#FFFDF7] p-3.5 shadow-xl sm:bottom-8"
+            >
+              <div className="flex items-start gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#E5D7C3] bg-[#F7EFE2]">
+                  <Item3DIcon itemId={repairPromptToolId} className="h-10 w-10" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="font-display text-sm font-extrabold text-[#2D2620]">
+                      {brokenDef.name} đã hỏng!
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setRepairPromptToolId(null)}
+                      aria-label="Đóng thông báo sửa"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F5EDE0] text-[#5A4E43] hover:bg-[#EAE0CE]"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <p className="mt-0.5 text-[11px] font-medium leading-snug text-[#5C4E41]">
+                    Sửa ngay trên màn hình để tiếp tục sử dụng (bạn có {townState.xuMay} Xu Mây).
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-3 flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={!canAfford}
+                  onClick={() => handleRepairTool(repairPromptToolId)}
+                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold shadow-sm transition-transform ${
+                    canAfford
+                      ? 'bg-[#D97706] text-white hover:bg-[#B45309] active:scale-95'
+                      : 'cursor-not-allowed bg-[#E5DAC7] text-[#8B7D6B]'
+                  }`}
+                >
+                  <Wrench className="h-3.5 w-3.5" />
+                  <span>Sửa ngay • 1 Xu Mây</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRepairPromptToolId(null)}
+                  className="rounded-xl border border-[#D9CCB8] bg-[#FAF4E8] px-3 py-2 text-xs font-bold text-[#4B3F35] hover:bg-[#F2E7D4] active:scale-95"
+                >
+                  Để sau
+                </button>
+              </div>
+            </section>
+          );
+        })()}
+
+      {/* Floating Held-Critter Showcase Bar (when inspecting any creature from Sổ sinh vật) */}
+      {heldShowcaseCritter &&
+        !phoneOpen &&
+        !backpackOpen &&
+        !activeTownNpcId &&
+        !caughtFish &&
+        !caughtBug &&
+        !repairPromptToolId &&
+        (() => {
+          const heldName =
+            heldShowcaseCritter.kind === 'fish'
+              ? getFishDef(heldShowcaseCritter.id).name
+              : getBugDef(heldShowcaseCritter.id).name;
+          return (
+            <div className="fixed bottom-24 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-2xl border-2 border-[#7CC79D] bg-[#FFFDF7]/95 px-3 py-1.5 shadow-lg sm:bottom-6">
+              <span className="flex items-center gap-1.5 whitespace-nowrap text-xs font-extrabold text-[#2D2620]">
+                {heldShowcaseCritter.kind === 'fish' ? (
+                  <Fish className="h-3.5 w-3.5 text-[#2B82A6]" />
+                ) : (
+                  <Bug className="h-3.5 w-3.5 text-[#2B7A57]" />
+                )}
+                <span>Đang cầm: {heldName}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setRequestedPhoneScreen((prev) => ({
+                    screen: 'encyclopedia',
+                    seq: (prev?.seq ?? 0) + 1,
+                  }));
+                  setPhoneOpen(true);
+                }}
+                className="whitespace-nowrap rounded-lg bg-[#E9F6EF] px-2 py-1 text-[11px] font-extrabold text-[#2B6E4A] hover:bg-[#D5EEDF] active:scale-95"
+              >
+                Đổi con khác
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setHeldShowcaseCritter(null);
+                  showToast('Đã cất sinh vật xuống.');
+                }}
+                className="whitespace-nowrap rounded-lg bg-[#F5EDE0] px-2 py-1 text-[11px] font-extrabold text-[#5A4E43] hover:bg-[#EAE0CE] active:scale-95"
+              >
+                Bỏ xuống
+              </button>
+            </div>
+          );
+        })()}
+
       {/* Mobile / Touch Virtual Joystick (bottom-left corner) */}
       <div className="fixed bottom-5 left-4 z-10 sm:left-6">
         <TouchJoystick
           moveInputRef={moveInputRef}
-          visible={fishingPhase !== 'caught' && !caughtFish}
+          visible={fishingPhase !== 'caught' && !caughtFish && !caughtBug}
         />
       </div>
 
@@ -1147,6 +1529,7 @@ export default function App() {
         onClose={() => setBackpackOpen(false)}
         townState={townState}
         onEquipTool={handleEquipTool}
+        onRepairTool={handleRepairTool}
       />
 
       {/* Hot Air Balloon Destination Modal (Thung lũng - Coming soon) */}
@@ -1199,11 +1582,16 @@ export default function App() {
         </div>
       )}
 
-      {/* Close-up Caught Fish Banner */}
-      <FishingCatchBanner caught={caughtFish} onConfirm={handleDismissCaughtFish} />
+      {/* Close-up Caught Fish / Bug Banner */}
+      <FishingCatchBanner
+        caught={caughtFish ?? caughtBug}
+        kind={caughtBug ? 'bug' : 'fish'}
+        isNewRecord={caughtIsNewRecord}
+        onConfirm={caughtBug ? handleDismissCaughtBug : handleDismissCaughtFish}
+      />
 
       {/* Mobile / Touch Action + Jump Buttons (bottom-right corner) */}
-      {!caughtFish && fishingPhase !== 'caught' && (
+      {!caughtFish && !caughtBug && fishingPhase !== 'caught' && (
         <div className="fixed bottom-5 right-4 z-10 flex flex-col items-center gap-2.5 sm:right-6">
           {equippedDef?.id === 'tool_rod_wood' &&
             (canFish || fishingPhase !== 'idle') &&
@@ -1214,7 +1602,7 @@ export default function App() {
                 type="button"
                 onPointerDown={(e) => {
                   e.stopPropagation();
-                  setFishingActionSignal((n) => n + 1);
+                  triggerFishingAction();
                 }}
                 aria-label="Câu cá"
                 className={`flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 shadow-md active:scale-95 ${

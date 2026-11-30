@@ -19,6 +19,7 @@ import {
   TownPlayerState,
   getItemDisplayName,
   getToolDef,
+  isRepairableTool,
 } from '../types/townSystem';
 import { Item3DIcon } from './Item3DIcon';
 
@@ -33,6 +34,7 @@ interface BackpackModalProps {
   onClose: () => void;
   townState: TownPlayerState;
   onEquipTool: (toolId: ToolId | null) => void;
+  onRepairTool?: (toolId: ToolId) => void;
 }
 
 const GATHER_IDS = new Set(['mat_wood', 'mat_stone']);
@@ -56,6 +58,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
   onClose,
   townState,
   onEquipTool,
+  onRepairTool,
 }) => {
   const [bagFilter, setBagFilter] = useState<BagCategoryFilter>('gather');
   const [equipFilter, setEquipFilter] = useState<EquipCategoryFilter>('all');
@@ -231,13 +234,51 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                     ))}
                   </div>
                 )
+              ) : bagFilter === 'bug' ? (
+                townState.bugBasket.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#CBE5D6] bg-[#F2FBF6] py-10 text-center">
+                    <Bug className="mb-1.5 h-7 w-7 text-[#6CC59A]" />
+                    <p className="text-xs font-bold text-[#3E6B54]">
+                      Chưa bắt được côn trùng
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {[...townState.bugBasket].reverse().map((bug) => (
+                      <div
+                        key={bug.uid}
+                        className="flex items-center gap-2 rounded-2xl border border-[#C6E8D4] bg-[#F2FBF6] p-2 shadow-xs"
+                      >
+                        <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#FFFDF7]">
+                          <Item3DIcon itemId={bug.bugId} className="h-10 w-10" />
+                          <span
+                            className={`absolute -bottom-1 -right-1 rounded px-1 py-0.5 text-[8.5px] font-extrabold text-white ${
+                              bug.rarity === 'rare' ? 'bg-[#D97706]' : 'bg-[#2B7A57]'
+                            }`}
+                          >
+                            {bug.rarity === 'rare' ? 'Hiếm' : 'Thường'}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1 text-left">
+                          <p className="truncate text-[11px] font-extrabold text-[#2D2620]">
+                            {bug.name}
+                          </p>
+                          <p className="text-[10px] font-bold tabular-nums text-[#5A4E43]">
+                            {bug.weightKg.toFixed(2)} kg
+                          </p>
+                          <p className="text-[10px] font-extrabold tabular-nums text-[#92400E]">
+                            {bug.xuValue} Xu
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
               ) : bagItems.length === 0 ? (
                 <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#DFD2BD] bg-[#FAF4E8] py-10 text-center">
                   <Package className="mb-1.5 h-7 w-7 text-[#C0AF98]" />
                   <p className="text-xs font-bold text-[#7A6350]">
-                    {bagFilter === 'bug'
-                      ? 'Chưa bắt được côn trùng'
-                      : 'Chưa có vật phẩm'}
+                    Chưa có vật phẩm
                   </p>
                 </div>
               ) : (
@@ -281,7 +322,11 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                         <div className="mt-1 flex items-center gap-1.5">
                           <div className="h-1.5 w-20 overflow-hidden rounded-full bg-[#DFD2BD]">
                             <div
-                              className="h-full rounded-full bg-[#469B6C] transition-all"
+                              className={`h-full rounded-full transition-all ${
+                                equippedStack.currentDurability <= 0
+                                  ? 'bg-[#DC2626]'
+                                  : 'bg-[#469B6C]'
+                              }`}
                               style={{
                                 width: `${Math.round(
                                   (equippedStack.currentDurability /
@@ -291,19 +336,40 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                               }}
                             />
                           </div>
-                          <span className="text-[10px] font-bold tabular-nums text-[#5A4E43]">
-                            {equippedStack.currentDurability}/{equippedDef.maxDurability}
+                          <span
+                            className={`text-[10px] font-bold tabular-nums ${
+                              equippedStack.currentDurability <= 0
+                                ? 'text-[#DC2626]'
+                                : 'text-[#5A4E43]'
+                            }`}
+                          >
+                            {equippedStack.currentDurability <= 0
+                              ? 'Đã hỏng'
+                              : `${equippedStack.currentDurability}/${equippedDef.maxDurability}`}
                           </span>
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onEquipTool(null)}
-                      className="shrink-0 rounded-xl bg-[#E8DBC6] px-2.5 py-1.5 text-[11px] font-extrabold text-[#4B3F35] hover:bg-[#DFCEB3] active:scale-95"
-                    >
-                      Cất
-                    </button>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {isRepairableTool(equippedDef.id) &&
+                        equippedStack.currentDurability <= 0 &&
+                        onRepairTool && (
+                          <button
+                            type="button"
+                            onClick={() => onRepairTool(equippedDef.id)}
+                            className="rounded-xl bg-[#D97706] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-xs active:scale-95"
+                          >
+                            Sửa • 1 Xu
+                          </button>
+                        )}
+                      <button
+                        type="button"
+                        onClick={() => onEquipTool(null)}
+                        className="rounded-xl bg-[#E8DBC6] px-2.5 py-1.5 text-[11px] font-extrabold text-[#4B3F35] hover:bg-[#DFCEB3] active:scale-95"
+                      >
+                        Cất
+                      </button>
+                    </div>
                   </>
                 ) : (
                   <p className="py-1 text-xs font-bold text-[#7A6350]">
@@ -380,6 +446,8 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                 {filteredTools.map((tool) => {
                   const stack = townState.toolStacks[tool.id];
                   const ownedCount = stack?.count ?? 0;
+                  const isBroken = ownedCount > 0 && stack ? stack.currentDurability <= 0 : false;
+                  const canRepair = isRepairableTool(tool.id) && isBroken;
                   const isEquipped = equippedToolId === tool.id && ownedCount > 0;
                   const durPct =
                     ownedCount > 0 && stack
@@ -390,20 +458,20 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                       : 0;
 
                   return (
-                    <button
+                    <div
                       key={tool.id}
-                      type="button"
-                      disabled={ownedCount <= 0}
                       onClick={() => {
                         if (ownedCount <= 0) return;
                         onEquipTool(isEquipped ? null : tool.id);
                       }}
-                      className={`flex flex-col items-center rounded-2xl border-2 p-2 text-center transition-all ${
-                        isEquipped
-                          ? 'border-[#469B6C] bg-[#E8F6EE] shadow-sm'
-                          : ownedCount > 0
-                            ? 'border-[#E6DAC6] bg-[#FAF4E8] hover:border-[#C99B62] active:scale-95'
-                            : 'border-[#EDE4D5] bg-[#F5EFE4] opacity-55'
+                      className={`flex cursor-pointer flex-col items-center rounded-2xl border-2 p-2 text-center transition-all ${
+                        isBroken
+                          ? 'border-[#F59E0B] bg-[#FFF8EB]'
+                          : isEquipped
+                            ? 'border-[#469B6C] bg-[#E8F6EE] shadow-sm'
+                            : ownedCount > 0
+                              ? 'border-[#E6DAC6] bg-[#FAF4E8] hover:border-[#C99B62] active:scale-95'
+                              : 'cursor-default border-[#EDE4D5] bg-[#F5EFE4] opacity-55'
                       }`}
                     >
                       <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-[#FFFDF7]">
@@ -419,7 +487,18 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                         {tool.shortName}
                       </span>
 
-                      {ownedCount > 0 && stack ? (
+                      {canRepair && onRepairTool ? (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRepairTool(tool.id);
+                          }}
+                          className="mt-1 w-full rounded-lg bg-[#D97706] py-0.5 text-[9.5px] font-extrabold text-white active:scale-95"
+                        >
+                          Sửa • 1 Xu
+                        </button>
+                      ) : ownedCount > 0 && stack ? (
                         <div className="mt-1 w-full">
                           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2D6C3]">
                             <div
@@ -435,7 +514,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                           Rèn tại Bruno
                         </span>
                       )}
-                    </button>
+                    </div>
                   );
                 })}
               </div>

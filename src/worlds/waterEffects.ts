@@ -30,29 +30,29 @@ export interface RiverWaterTextures {
 export function createRiverWaterTextures(): RiverWaterTextures {
   const size = 128;
 
-  // 1) Gentle horizontal stream & pond shimmer texture (soft & glare-free)
+  // 1) Crisp, translucent stream & pond caustic shimmer texture
   const streamCanvas = document.createElement('canvas');
   streamCanvas.width = size;
   streamCanvas.height = size;
   const sCtx = streamCanvas.getContext('2d');
   if (sCtx) {
-    sCtx.fillStyle = '#D9EDF5';
+    sCtx.fillStyle = '#E8F7FC';
     sCtx.fillRect(0, 0, size, size);
 
-    // Subtle soft flowing water ribbons (tiled seamlessly vertically)
-    for (let i = 0; i < 12; i++) {
-      const x = (i * 23) % size;
+    // Subtle soft flowing water ribbons & light caustics (tiled seamlessly vertically)
+    for (let i = 0; i < 14; i++) {
+      const x = (i * 23 + 7) % size;
       const y = (i * 37) % size;
-      const w = 10 + (i % 3) * 4;
-      const h = 28 + (i % 4) * 8;
+      const w = 7 + (i % 3) * 3;
+      const h = 24 + (i % 4) * 7;
       for (const oy of [-size, 0, size]) {
         const grad = sCtx.createLinearGradient(x, y + oy, x, y + oy + h);
         grad.addColorStop(0, 'rgba(255,255,255,0)');
-        grad.addColorStop(0.5, 'rgba(255,255,255,0.14)');
+        grad.addColorStop(0.5, 'rgba(255,255,255,0.22)');
         grad.addColorStop(1, 'rgba(255,255,255,0)');
         sCtx.fillStyle = grad;
         sCtx.beginPath();
-        sCtx.ellipse(x, y + oy + h * 0.5, w * 0.28, h * 0.5, 0, 0, Math.PI * 2);
+        sCtx.ellipse(x, y + oy + h * 0.5, w * 0.24, h * 0.5, 0, 0, Math.PI * 2);
         sCtx.fill();
       }
     }

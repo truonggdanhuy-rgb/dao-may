@@ -11,6 +11,7 @@ import {
   buildDetailedFishingRodMesh,
   buildFish3DMesh,
 } from '../features/fishing/fishingAssets';
+import { buildBugStaticMesh } from '../features/bugs/bugAssets';
 
 /**
  * Builds a clean, bold low-poly 3D Tool Group anchored at the hand grip (0,0,0),
@@ -126,6 +127,12 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
     const fish = buildFish3DMesh(itemId);
     fish.rotation.set(0.18, -Math.PI * 0.35, 0.12);
     return fish;
+  }
+
+  if (itemId.startsWith('bug_')) {
+    const bug = buildBugStaticMesh(itemId);
+    bug.rotation.set(0.28, -Math.PI * 0.28, 0.05);
+    return bug;
   }
 
   const g = new THREE.Group();

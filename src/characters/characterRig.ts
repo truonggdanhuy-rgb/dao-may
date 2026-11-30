@@ -13,6 +13,8 @@ import {
   buildFish3DMesh,
   FishingRodRigResult,
 } from '../features/fishing/fishingAssets';
+import { CatchCarryMode } from '../features/fishing/fishingCatalog';
+import { buildBugStaticMesh } from '../features/bugs/bugAssets';
 
 function disposeGroupChildren(group: THREE.Group) {
   while (group.children.length > 0) {
@@ -78,7 +80,10 @@ export class CritterCharacterRig {
   private fishingPoseElapsed = 0;
   private rodBendTarget = 0;
   private rodBendCurrent = 0;
+  private caughtKind: 'fish' | 'bug' | null = null;
   private caughtFishId: string | null = null;
+  private caughtCarryMode: CatchCarryMode = 'hand';
+  private caughtIsShowcase = false;
   private readonly _rodTipWorldPos = new THREE.Vector3();
   private readonly _rootWorldQuat = new THREE.Quaternion();
   private readonly _tipWorldQuat = new THREE.Quaternion();
@@ -1752,9 +1757,21 @@ export class CritterCharacterRig {
       this.fishingPose = 'none';
       this.rodBendTarget = 0;
       this.rodBendCurrent = 0;
-      this.setCaughtFish(null);
+      if (this.caughtKind === 'fish' && !this.caughtIsShowcase) {
+        this.setCaughtCritter(null, null);
+      }
+    }
+    if (toolId !== 'tool_net_wood' && this.caughtKind === 'bug' && !this.caughtIsShowcase) {
+      this.setCaughtCritter(null, null);
     }
     this.applyOutfit(this.outfit);
+    if (
+      this.activeToolGroup &&
+      this.caughtKind &&
+      (this.caughtIsShowcase || (this.caughtKind === 'fish' && this.caughtCarryMode === 'hug'))
+    ) {
+      this.activeToolGroup.visible = false;
+    }
   }
 
   public triggerSwing(kind: 'chop' | 'mine') {
@@ -1783,20 +1800,72 @@ export class CritterCharacterRig {
     }
   }
 
-  public setCaughtFish(fishId: string | null) {
-    if (this.caughtFishId === fishId) return;
-    this.caughtFishId = fishId;
+  public setCaughtCritter(
+    kind: 'fish' | 'bug' | null,
+    critterId: string | null,
+    carryMode: CatchCarryMode = 'hand',
+    isShowcase = false,
+  ) {
+    if (
+      this.caughtKind === kind &&
+      this.caughtFishId === critterId &&
+      this.caughtCarryMode === carryMode &&
+      this.caughtIsShowcase === isShowcase
+    ) {
+      return;
+    }
+    this.caughtKind = kind;
+    this.caughtFishId = critterId;
+    this.caughtCarryMode = carryMode;
+    this.caughtIsShowcase = Boolean(kind && critterId && isShowcase);
     disposeGroupChildren(this.caughtFishAnchor);
-    if (fishId) {
-      const fishMesh = buildFish3DMesh(fishId);
-      fishMesh.rotation.y = Math.PI * 0.5;
-      fishMesh.rotation.z = 0.14;
-      fishMesh.scale.setScalar(1.28);
-      this.caughtFishAnchor.add(fishMesh);
+
+    if (kind && critterId) {
+      const mesh =
+        kind === 'bug'
+          ? buildBugStaticMesh(critterId)
+          : buildFish3DMesh(critterId);
+
+      if (kind === 'bug') {
+        mesh.rotation.set(0.28, -Math.PI * 0.18, 0);
+        mesh.scale.multiplyScalar(1.25);
+        this.caughtFishAnchor.position.set(0, 0.34, 0.42);
+      } else if (carryMode === 'hug') {
+        // Huge aquatic catch (e.g., Pink Dolphin): stow tool & hug against chest
+        mesh.rotation.set(0.06, Math.PI * 0.44, 0.08);
+        mesh.scale.multiplyScalar(0.92);
+        this.caughtFishAnchor.position.set(0, 0.25, 0.34);
+      } else {
+        mesh.rotation.set(0, Math.PI * 0.5, 0.14);
+        mesh.scale.multiplyScalar(1.18);
+        this.caughtFishAnchor.position.set(0, 0.31, 0.44);
+      }
+
+      if (this.activeToolGroup) {
+        this.activeToolGroup.visible = !(
+          isShowcase ||
+          (kind === 'fish' && carryMode === 'hug')
+        );
+      }
+      this.caughtFishAnchor.add(mesh);
       this.caughtFishAnchor.visible = true;
     } else {
+      if (this.activeToolGroup) {
+        this.activeToolGroup.visible = true;
+      }
       this.caughtFishAnchor.visible = false;
     }
+  }
+
+  public setCaughtFish(
+    fishId: string | null,
+    carryMode: CatchCarryMode = 'hand',
+  ) {
+    this.setCaughtCritter(fishId ? 'fish' : null, fishId, carryMode);
+  }
+
+  public setCaughtBug(bugId: string | null) {
+    this.setCaughtCritter(bugId ? 'bug' : null, bugId, 'hand');
   }
 
   public getRodTipWorldPosition(out: THREE.Vector3): THREE.Vector3 {
@@ -2138,12 +2207,21 @@ export class CritterCharacterRig {
       } else if (this.fishingPose === 'caught') {
         const bounce = Math.abs(Math.sin(elapsed * 5.2));
         pelvisY = 0.36 + bounce * 0.05;
-        torsoPitch = -0.05;
-        headPitch = -0.06;
-        armCharRightX = -1.36;
-        armCharRightZ = -0.15;
-        armCharLeftX = -1.36;
-        armCharLeftZ = 0.15;
+        if (this.caughtCarryMode === 'hug') {
+          torsoPitch = -0.09;
+          headPitch = -0.04;
+          armCharRightX = -1.16;
+          armCharRightZ = 0.24;
+          armCharLeftX = -1.16;
+          armCharLeftZ = -0.24;
+        } else {
+          torsoPitch = -0.05;
+          headPitch = -0.06;
+          armCharRightX = -1.36;
+          armCharRightZ = -0.15;
+          armCharLeftX = -1.36;
+          armCharLeftZ = 0.15;
+        }
         toolTargetRotX = 0.26;
         toolTargetRotY = -0.12;
         toolTargetRotZ = 0.85;
@@ -2151,6 +2229,30 @@ export class CritterCharacterRig {
         isHappyEyes = true;
         isSmiling = true;
       }
+    } else if (this.caughtKind !== null && !this.swingKind && !isClimbing) {
+      if (!this.caughtIsShowcase) {
+        const bounce = Math.abs(Math.sin(elapsed * 5.2));
+        pelvisY = 0.36 + bounce * 0.05;
+        torsoPitch = -0.05;
+        headPitch = -0.06;
+        tailYaw = Math.sin(elapsed * 11) * 0.45;
+        isHappyEyes = true;
+        isSmiling = true;
+      }
+      if (this.caughtKind === 'fish' && this.caughtCarryMode === 'hug') {
+        armCharRightX = -1.16;
+        armCharRightZ = 0.24;
+        armCharLeftX = -1.16;
+        armCharLeftZ = -0.24;
+      } else {
+        armCharRightX = -1.34;
+        armCharRightZ = -0.15;
+        armCharLeftX = -1.34;
+        armCharLeftZ = 0.15;
+      }
+      toolTargetRotX = -0.25;
+      toolTargetRotY = 0.08;
+      toolTargetRotZ = 0.62;
     } else if (this.swingKind && !isClimbing) {
       const p = THREE.MathUtils.clamp(this.swingElapsed / this.swingDuration, 0, 1);
       if (this.swingKind === 'net-catch') {
@@ -2395,7 +2497,14 @@ export class CritterCharacterRig {
     }
 
     if (this.caughtFishAnchor.visible) {
-      this.caughtFishAnchor.position.y = 0.31 + Math.sin(elapsed * 5.2) * 0.02;
+      const baseAnchorY =
+        this.caughtCarryMode === 'hug'
+          ? 0.25
+          : this.caughtKind === 'bug'
+            ? 0.34
+            : 0.31;
+      this.caughtFishAnchor.position.y =
+        baseAnchorY + Math.sin(elapsed * 5.2) * 0.018;
     }
 
     // Keep Leaf Umbrella stem upright in world space regardless of arm/torso pitch!

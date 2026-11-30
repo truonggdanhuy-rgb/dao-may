@@ -287,7 +287,7 @@ function getHillHeight(x: number, z: number): number {
 export function getTerrainHeight(x: number, z: number): number {
   const hill = getHillHeight(x, z);
   const wd = getWaterDistance(x, z);
-  const carve = (1 - smoothstep(0.75, 2.72, wd)) * 0.88;
+  const carve = (1 - smoothstep(0.55, 2.35, wd)) * 1.14;
   const micro =
     Math.sin(x * 0.35) *
     Math.cos(z * 0.35) *
@@ -376,7 +376,8 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   const cHillGrass = new THREE.Color('#92D66A');
   const cPath = new THREE.Color('#E3C58F');
   const cSand = new THREE.Color('#DFC893');
-  const cDeepBed = new THREE.Color('#9B9B76');
+  const cShallowBed = new THREE.Color('#7BA69A');
+  const cDeepBed = new THREE.Color('#3B6D75');
   const cCliffEdge = new THREE.Color('#6AA554');
   const cUnderRock = new THREE.Color('#9B7758');
   const tmpColor = new THREE.Color();
@@ -422,15 +423,18 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
         tmpColor.copy(cGrass);
         tmpColor.lerp(cHillGrass, smoothstep(0.25, 1.25, hill));
 
-        if (wd > 1.75) {
+        if (wd > 1.85) {
           tmpColor.lerp(cPath, 1 - smoothstep(0.55, 1.22, pd));
         }
 
-        if (wd < 2.42) {
-          const shoreBlend = 1 - smoothstep(1.48, 2.42, wd);
+        if (wd < 2.38) {
+          const shoreBlend = 1 - smoothstep(1.56, 2.38, wd);
           tmpColor.lerp(cSand, shoreBlend);
-          if (wd < 1.25) {
-            tmpColor.lerp(cDeepBed, 1 - smoothstep(0.2, 1.25, wd));
+          if (wd < 1.55) {
+            tmpColor.lerp(cShallowBed, 1 - smoothstep(0.95, 1.55, wd));
+          }
+          if (wd < 1.02) {
+            tmpColor.lerp(cDeepBed, 1 - smoothstep(0.25, 1.02, wd));
           }
         }
       }
@@ -567,7 +571,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     map: waterTextures.streamTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.64,
     side: THREE.FrontSide,
     depthWrite: false,
   });
@@ -576,16 +580,16 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     map: waterTextures.fallTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.86,
     side: THREE.FrontSide,
     depthWrite: false,
   });
 
-  const cWaterFoam = new THREE.Color('#CBEFFB');
-  const cWaterEdge = new THREE.Color('#64C7EC');
-  const cWaterDeep = new THREE.Color('#309ED4');
+  const cWaterFoam = new THREE.Color('#A7E8FA');
+  const cWaterEdge = new THREE.Color('#47BFE6');
+  const cWaterDeep = new THREE.Color('#1A8AC7');
 
-  // 7-column continuous stream + pond ribbon extending slightly past shoreline under sand bank
+  // 7-column continuous stream + pond ribbon recessed cleanly inside sculpted banks
   const brookStartZ = -11.2;
   const brookEndZ = 13.75;
   const brookSegs = 44;
@@ -603,20 +607,20 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     const pondBell = pondT < 1 ? Math.pow(Math.cos(pondT * Math.PI * 0.5), 1.25) : 0;
     const lipTaper = z > 12.2 ? smoothstep(12.2, brookEndZ, z) : 0;
     const centerX = THREE.MathUtils.lerp(cx, -5.0, pondBell * 0.85);
-    const halfW = THREE.MathUtils.lerp(2.15, 1.32, lipTaper) + pondBell * 2.35;
+    const halfW = THREE.MathUtils.lerp(1.86, 1.24, lipTaper) + pondBell * 2.25;
     const lipDrop = z > 13.05 ? smoothstep(13.05, brookEndZ, z) * 0.12 : 0;
     for (let c = 0; c < brookCols; c++) {
       const u = (c / (brookCols - 1)) * 2 - 1; // -1..1
       const absU = Math.abs(u);
-      // Tuck outermost water skirt vertices gently beneath dry sand bank so shoreline is seamless
-      const edgeTuck = absU > 0.9 ? 0.055 : 0;
+      // Tuck outermost water skirt vertices cleanly beneath sculpted bank wall
+      const edgeTuck = absU > 0.84 ? 0.085 : 0;
       brookPos.push(centerX + u * halfW, WATER_Y - lipDrop - edgeTuck, z);
       brookUvs.push(c / (brookCols - 1), frac * 3.6);
       tmpColor.copy(cWaterDeep);
-      tmpColor.lerp(cWaterEdge, smoothstep(0.28, 0.72, absU));
+      tmpColor.lerp(cWaterEdge, smoothstep(0.35, 0.82, absU));
       tmpColor.lerp(
         cWaterFoam,
-        Math.max(smoothstep(0.58, 0.92, absU), lipDrop > 0 ? 0.45 * (lipDrop / 0.12) : 0),
+        Math.max(smoothstep(0.84, 1.0, absU) * 0.55, lipDrop > 0 ? 0.45 * (lipDrop / 0.12) : 0),
       );
       brookVCols.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
@@ -643,7 +647,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   brookGeo.setIndex(brookIdx);
   brookGeo.computeVertexNormals();
   const brookMesh = new THREE.Mesh(brookGeo, waterMat);
-  brookMesh.renderOrder = 2;
+  brookMesh.renderOrder = 3;
   group.add(brookMesh);
 
   // Seamless curved ribbon Waterfall spilling over the South-West cloud cliff edge
@@ -890,28 +894,25 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   const riverReedSpots: [number, number, number][] = [];
   const waterFlowerSpots: [number, number, number][] = [];
 
-  for (let i = 0; i < 24; i++) {
-    const pz = -9.2 + i * 0.92;
+  for (let i = 0; i < 18; i++) {
+    const pz = -9.2 + i * 1.15;
     // Never place aquatic plants across the bridge crossing corridor!
-    if (Math.abs(pz) < 1.95) continue;
+    if (Math.abs(pz) < 2.2) continue;
     const side = i % 2 === 0 ? 1 : -1;
     const cx = brookCenterX(pz);
-    const inPondZone = pz > 4.2 && pz < 8.4 && side < 0;
-    const offset = inPondZone ? 2.65 + rand() * 0.5 : 1.25 + rand() * 0.42;
+    const inPondZone = pz > 3.8 && pz < 8.6 && side < 0;
+    const offset = inPondZone ? 3.25 + rand() * 0.45 : 2.18 + rand() * 0.36;
     const px = cx + side * offset;
-    if (isNearLilyPad(px, pz, 0.9)) continue;
-    if (i % 3 === 0) {
-      cattailSpots.push([px, pz, 0.95 + rand() * 0.35]);
-    } else if (i % 3 === 1) {
-      riverReedSpots.push([px, pz, 0.88 + rand() * 0.4]);
+    if (isNearLilyPad(px, pz, 0.95)) continue;
+    if (i % 2 === 0) {
+      cattailSpots.push([px, pz, 0.95 + rand() * 0.3]);
     } else {
-      waterFlowerSpots.push([px, pz, 0.9 + rand() * 0.32]);
+      waterFlowerSpots.push([px, pz, 0.9 + rand() * 0.3]);
     }
   }
-  // Extra pond edge clusters strictly outside lily pads
-  cattailSpots.push([-7.15, 5.1, 1.12], [-2.55, 6.9, 1.05], [-3.8, -4.6, 1.0]);
-  riverReedSpots.push([-6.95, 7.8, 1.05], [-2.2, 4.1, 0.95], [-1.95, -6.2, 1.05]);
-  waterFlowerSpots.push([-6.5, 3.8, 1.0], [-2.7, 8.2, 1.05], [-4.8, -3.2, 0.95]);
+  // Extra pond bank clusters strictly outside water edge
+  cattailSpots.push([-7.75, 5.2, 1.08], [-1.95, 7.2, 1.0], [-5.2, -5.4, 0.98]);
+  waterFlowerSpots.push([-7.35, 3.8, 0.98], [-2.15, 8.6, 1.02], [-5.6, -3.4, 0.95]);
 
   const dummyAq = new THREE.Object3D();
   const aqLeafMat = createToonMaterial('#FFFFFF');
@@ -922,7 +923,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     new THREE.Color('#479458'),
   ];
 
-  // 1) Cattails (reeds + brown spikes)
+  // 1) Cattails on upper dry/damp bank (strictly outside water ribbon)
   const catLeafInst = new THREE.InstancedMesh(
     reedLeafGeo,
     aqLeafMat,
@@ -939,7 +940,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     cattailSpots.length,
   );
   cattailSpots.forEach(([ax, az, as], idx) => {
-    const gy = Math.min(getTerrainHeight(ax, az), WATER_Y - 0.12);
+    const gy = getTerrainHeight(ax, az) - 0.02;
     dummyAq.position.set(ax, gy, az);
     dummyAq.rotation.set(0, idx * 1.1, 0);
     dummyAq.scale.setScalar(as);
@@ -956,27 +957,10 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     group.add(inst);
   });
 
-  // 2) Emerging River Reed Grass Clusters
-  const riverReedInst = new THREE.InstancedMesh(
-    reedLeafGeo,
-    aqLeafMat,
-    riverReedSpots.length,
-  );
-  riverReedSpots.forEach(([ax, az, as], idx) => {
-    const gy = Math.min(getTerrainHeight(ax, az), WATER_Y - 0.14);
-    dummyAq.position.set(ax, gy, az);
-    dummyAq.rotation.set(0, idx * 1.65, 0);
-    dummyAq.scale.set(as * 1.15, as * 0.92, as * 1.15);
-    dummyAq.updateMatrix();
-    riverReedInst.setMatrixAt(idx, dummyAq.matrix);
-    riverReedInst.setColorAt(idx, greenReedPalette[(idx + 1) % greenReedPalette.length]);
-  });
-  riverReedInst.instanceMatrix.needsUpdate = true;
-  if (riverReedInst.instanceColor) riverReedInst.instanceColor.needsUpdate = true;
-  riverReedInst.computeBoundingSphere();
-  group.add(riverReedInst);
+  // 2) Keep open water surface crisp without grass tufts poking through
+  void riverReedSpots;
 
-  // 3) Marsh Marigold / Water Iris Clusters (broad leaves + bright water blossoms)
+  // 3) Marsh Marigold / Water Iris Clusters along outer bank
   const marshLeafParts: THREE.BufferGeometry[] = [];
   for (let l = 0; l < 4; l++) {
     const la = (l / 4) * Math.PI * 2 + 0.3;
@@ -1020,7 +1004,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     new THREE.Color('#FFF4D2'), // Cream water blossom
   ];
   waterFlowerSpots.forEach(([ax, az, as], idx) => {
-    const gy = Math.min(getTerrainHeight(ax, az), WATER_Y - 0.12);
+    const gy = getTerrainHeight(ax, az) - 0.02;
     dummyAq.position.set(ax, gy, az);
     dummyAq.rotation.set(0, idx * 0.9, 0);
     dummyAq.scale.setScalar(as);
@@ -1039,34 +1023,25 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     group.add(inst);
   });
 
-  // 4) Additional Riverside Arching Sedges, Floating Water Clover, Arrowhead Taro & River Pebbles
+  // 4) Floating Water Clover & Submerged River Pebbles (no spiky grass clipping into water)
   const lowerSedges: [number, number, number, number][] = [];
   const lowerDuckweeds: [number, number, number][] = [];
   const lowerTaros: [number, number, number][] = [];
   const lowerRiverPebbles: [number, number, number][] = [];
-  for (let i = 0; i < 24; i++) {
-    const pz = -9.6 + i * 0.94;
-    if (Math.abs(pz) < 2.15) continue;
+  for (let i = 0; i < 20; i++) {
+    const pz = -9.6 + i * 1.1;
+    if (Math.abs(pz) < 2.25) continue;
     const side = i % 2 === 0 ? 1 : -1;
     const cx = brookCenterX(pz);
-    const inPondZone = pz > 4.2 && pz < 8.4 && side < 0;
-    const bankDist = inPondZone ? 2.68 : 1.44;
-    const sx = cx + side * (bankDist + 0.15);
-    if (!isNearLilyPad(sx, pz, 0.95)) {
-      lowerSedges.push([sx, pz, 0.92 + (i % 3) * 0.14, i * 1.1]);
-    }
-    const tx = cx - side * (bankDist - 0.22);
-    if (i % 2 === 0 && !isNearLilyPad(tx, pz + 0.25, 0.95)) {
-      lowerTaros.push([tx, pz + 0.25, 0.88 + (i % 3) * 0.16]);
-    }
-    const dx = cx + side * (bankDist - 0.55);
+    const inPondZone = pz > 4.0 && pz < 8.6 && side < 0;
+    const dx = cx + side * (inPondZone ? 1.85 : 0.92);
     if (i % 3 === 0 && !isNearLilyPad(dx, pz + 0.14, 0.95)) {
-      lowerDuckweeds.push([dx, pz + 0.14, 0.9 + (i % 2) * 0.25]);
+      lowerDuckweeds.push([dx, pz + 0.14, 0.85 + (i % 2) * 0.22]);
     }
-    lowerRiverPebbles.push([cx + (i % 2 === 0 ? -0.52 : 0.56), pz + 0.18, 0.72 + (i % 3) * 0.22]);
+    lowerRiverPebbles.push([cx + (i % 2 === 0 ? -0.48 : 0.52), pz + 0.18, 0.72 + (i % 3) * 0.22]);
   }
-  if (!isNearLilyPad(-3.75, 5.2, 0.9)) {
-    lowerDuckweeds.push([-3.75, 5.2, 0.95]);
+  if (!isNearLilyPad(-3.85, 5.2, 0.9)) {
+    lowerDuckweeds.push([-3.85, 5.2, 0.9]);
   }
   populateStreamAquaticFlora(
     group,
@@ -1317,7 +1292,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   ];
 
   const isLowerMeadowBlocked = (px: number, pz: number, pathClear = 1.15) => {
-    if (getWaterDistance(px, pz) < 2.15) return true;
+    if (getWaterDistance(px, pz) < 2.65) return true;
     if (getPathDistance(px, pz) < pathClear) return true;
     if (Math.abs(px - BRIDGE_CENTER_X) < 3.0 && Math.abs(pz) < 1.6) return true;
     if (Math.hypot(px - 6.6, pz + 5.6) < 2.35) return true; // Keep Hot Air Balloon pad clear

@@ -1,5 +1,6 @@
 import { PropOption } from '../types/character';
 import { FISH_CATALOG, FishRarity } from '../features/fishing/fishingCatalog';
+import { BUG_CATALOG, BugRarity } from '../features/bugs/bugCatalog';
 
 export type TownBuildingId =
   | 'mayor'
@@ -181,7 +182,7 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
     apronColor: '#8B4F2E',
     hatKind: 'forge-bandana',
     greeting:
-      'Khà khà! Lò rèn luôn đỏ lửa! Mang gỗ và đá tới đây để chú Bruno rèn Rìu, Cuốc, Cần Câu và Vợt bền bỉ cho hành trình khám phá Đảo Mây nhé!',
+      'Khà khà! Lò rèn luôn đỏ lửa! Mang gỗ và đá tới đây để chú Bruno rèn Rìu và Cuốc thật bền cho hành trình khám phá Đảo Mây nhé!',
   },
   {
     id: 'restaurant',
@@ -377,9 +378,13 @@ export function getToolDef(toolId: ToolId): ToolDef {
   return TOOL_CATALOG.find((t) => t.id === toolId) ?? TOOL_CATALOG[0];
 }
 
+export function isRepairableTool(toolId: ToolId): boolean {
+  return toolId === 'tool_rod_wood' || toolId === 'tool_net_wood';
+}
+
 export interface ToolStackEntry {
   count: number; // 1..99
-  currentDurability: number; // 1..maxDurability for the active tool on top of the stack
+  currentDurability: number; // 0..maxDurability (0 = broken, repairable for rod & net)
 }
 
 export interface GroceryItemDef {
@@ -609,6 +614,16 @@ export interface CaughtFishEntry {
   caughtAt: number;
 }
 
+export interface CaughtBugEntry {
+  uid: string;
+  bugId: string;
+  name: string;
+  rarity: BugRarity;
+  weightKg: number;
+  xuValue: number;
+  caughtAt: number;
+}
+
 export interface TownPlayerState {
   xuMay: number;
   townName: string;
@@ -625,6 +640,9 @@ export interface TownPlayerState {
   starterMouseGranted?: boolean;
   starterFishingBugToolsGranted?: boolean;
   fishBasket: CaughtFishEntry[];
+  bugBasket: CaughtBugEntry[];
+  fishRecords: Record<string, number>;
+  bugRecords: Record<string, number>;
   incubatorSlots: IncubatorSlot[];
   hatchedCreatures: Record<string, number>;
   unlockedHats: string[];
@@ -638,6 +656,8 @@ export function getItemDisplayName(itemId: string): string {
   if (tool) return tool.name;
   const fish = FISH_CATALOG.find((f) => f.id === itemId);
   if (fish) return fish.name;
+  const bug = BUG_CATALOG.find((b) => b.id === itemId);
+  if (bug) return bug.name;
   const g = GROCERY_CATALOG.find((i) => i.id === itemId);
   if (g) return g.name;
   const b = BLACKSMITH_CATALOG.find((i) => i.id === itemId);
@@ -654,9 +674,25 @@ export function getDefaultToolStacks(): Partial<Record<ToolId, ToolStackEntry>> 
   };
 }
 
+export function getDefaultFishRecords(): Record<string, number> {
+  const records: Record<string, number> = {};
+  for (const f of FISH_CATALOG) {
+    records[f.id] = f.minWeightKg;
+  }
+  return records;
+}
+
+export function getDefaultBugRecords(): Record<string, number> {
+  const records: Record<string, number> = {};
+  for (const b of BUG_CATALOG) {
+    records[b.id] = b.minWeightKg;
+  }
+  return records;
+}
+
 export function getDefaultTownPlayerState(): TownPlayerState {
   return {
-    xuMay: 20,
+    xuMay: 100,
     townName: 'Thị Trấn Đảo Mây',
     lastDailyGiftDate: null,
     inventory: {
@@ -674,6 +710,9 @@ export function getDefaultTownPlayerState(): TownPlayerState {
     starterMouseGranted: true,
     starterFishingBugToolsGranted: true,
     fishBasket: [],
+    bugBasket: [],
+    fishRecords: getDefaultFishRecords(),
+    bugRecords: getDefaultBugRecords(),
     incubatorSlots: [],
     hatchedCreatures: {},
     unlockedHats: ['none', 'pot-hat', 'straw-hat', 'beret'],
@@ -694,13 +733,11 @@ export function loadTownPlayerState(): TownPlayerState {
     const migratedToolStacks: Partial<Record<ToolId, ToolStackEntry>> =
       hasToolStacksField ? { ...parsed.toolStacks } : getDefaultToolStacks();
 
-    if (!parsed.starterFishingBugToolsGranted) {
-      if (!migratedToolStacks.tool_rod_wood) {
-        migratedToolStacks.tool_rod_wood = { count: 1, currentDurability: 20 };
-      }
-      if (!migratedToolStacks.tool_net_wood) {
-        migratedToolStacks.tool_net_wood = { count: 1, currentDurability: 20 };
-      }
+    if (!migratedToolStacks.tool_rod_wood || migratedToolStacks.tool_rod_wood.count <= 0) {
+      migratedToolStacks.tool_rod_wood = { count: 1, currentDurability: 20 };
+    }
+    if (!migratedToolStacks.tool_net_wood || migratedToolStacks.tool_net_wood.count <= 0) {
+      migratedToolStacks.tool_net_wood = { count: 1, currentDurability: 20 };
     }
 
     const validPetIds = new Set(PET_CATALOG.map((p) => p.id));
@@ -730,6 +767,27 @@ export function loadTownPlayerState(): TownPlayerState {
         ? 'pet_mouse'
         : sanitizedActive;
 
+    const loadedFishBasket = Array.isArray(parsed.fishBasket) ? parsed.fishBasket : [];
+    const loadedBugBasket = Array.isArray(parsed.bugBasket) ? parsed.bugBasket : [];
+    const mergedFishRecords: Record<string, number> = {
+      ...getDefaultFishRecords(),
+      ...(parsed.fishRecords ?? {}),
+    };
+    for (const f of loadedFishBasket) {
+      if (f && f.fishId && typeof f.weightKg === 'number') {
+        mergedFishRecords[f.fishId] = Math.max(mergedFishRecords[f.fishId] ?? 0, f.weightKg);
+      }
+    }
+    const mergedBugRecords: Record<string, number> = {
+      ...getDefaultBugRecords(),
+      ...(parsed.bugRecords ?? {}),
+    };
+    for (const b of loadedBugBasket) {
+      if (b && b.bugId && typeof b.weightKg === 'number') {
+        mergedBugRecords[b.bugId] = Math.max(mergedBugRecords[b.bugId] ?? 0, b.weightKg);
+      }
+    }
+
     return {
       ...def,
       ...parsed,
@@ -745,7 +803,10 @@ export function loadTownPlayerState(): TownPlayerState {
       activePetId,
       starterMouseGranted: true,
       starterFishingBugToolsGranted: true,
-      fishBasket: Array.isArray(parsed.fishBasket) ? parsed.fishBasket : [],
+      fishBasket: loadedFishBasket,
+      bugBasket: loadedBugBasket,
+      fishRecords: mergedFishRecords,
+      bugRecords: mergedBugRecords,
       incubatorSlots: Array.isArray(parsed.incubatorSlots) ? parsed.incubatorSlots : [],
       unlockedHats: Array.isArray(parsed.unlockedHats) ? parsed.unlockedHats : def.unlockedHats,
       unlockedProps: Array.isArray(parsed.unlockedProps)
