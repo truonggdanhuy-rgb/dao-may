@@ -11,7 +11,6 @@ import {
   Droplets,
   Egg,
   Fish,
-  Flower2,
   Hand,
   LayoutGrid,
   Milk,
@@ -49,11 +48,10 @@ import {
   ValleyAnimalKind,
   ValleyAnimalModal,
 } from './components/ValleyAnimalModal';
+import { ValleyArtisanModal } from './components/ValleyArtisanModal';
 import { ValleyFarmerModal } from './components/ValleyFarmerModal';
-import {
-  KitchenHubTab,
-  ValleyKitchenModal,
-} from './components/ValleyKitchenModal';
+import { ValleyFeedMillModal } from './components/ValleyFeedMillModal';
+import { ValleyKitchenModal } from './components/ValleyKitchenModal';
 import { FishingCatchBanner } from './features/fishing/FishingCatchBanner';
 import type {
   FruitTreeInfo,
@@ -85,7 +83,6 @@ import { getFishDef } from './features/fishing/fishingCatalog';
 import { getBugDef } from './features/bugs/bugCatalog';
 import {
   ANIMAL_SICK_CHANCE,
-  ARTISAN_RECIPES,
   AnimalGroupKey,
   ArtisanRecipeDef,
   COW_MILK_COOLDOWN_MS,
@@ -94,20 +91,25 @@ import {
   CROP_CATALOG,
   CropDef,
   CropMutationVariant,
+  FEED_MILL_RECIPES,
   FERTILIZER_SPEED_MULTIPLIER,
   FLOWER_ITEM_IDS,
   FarmPlotState,
+  FeedMillRecipeDef,
   HIVE_HONEY_COOLDOWN_MS,
   KitchenRecipeDef,
   MAX_ARTISAN_SLOTS,
+  MAX_FEED_MILL_SLOTS,
   MAX_SIMULTANEOUS_COOK_SLOTS,
   SHEEP_WOOL_COOLDOWN_MS,
   VALLEY_GRID_COLS,
   VALLEY_GRID_ROWS,
   ValleySupplyDef,
+  computeMutatedCropXuValue,
   getArtisanRecipe,
   getCropById,
   getCropBySeedId,
+  getFeedMillRecipe,
   getKitchenRecipe,
   getPlotId,
   resolveFlowerHybrid,
@@ -235,8 +237,8 @@ export default function App() {
   const [travelMsg, setTravelMsg] = useState<string | null>(null);
   const [valleyModalOpen, setValleyModalOpen] = useState(false);
   const [kitchenModalOpen, setKitchenModalOpen] = useState(false);
-  const [kitchenInitialTab, setKitchenInitialTab] =
-    useState<KitchenHubTab>('cook');
+  const [artisanModalOpen, setArtisanModalOpen] = useState(false);
+  const [feedMillModalOpen, setFeedMillModalOpen] = useState(false);
   const [farmerModalOpen, setFarmerModalOpen] = useState(false);
   const [activeAnimalModal, setActiveAnimalModal] =
     useState<ValleyAnimalKind | null>(null);
@@ -265,6 +267,7 @@ export default function App() {
     nearSheep: false,
     nearHive: false,
     nearArtisan: false,
+    nearFeedMill: false,
   });
   const [nearbyFarmPlot, setNearbyFarmPlot] = useState<FarmPlotState | null>(null);
   const [selectedSeedId, setSelectedSeedId] = useState<string>('seed_strawberry');
@@ -347,6 +350,7 @@ export default function App() {
   const valleySheepLabelRef = useRef<HTMLDivElement | null>(null);
   const valleyHiveLabelRef = useRef<HTMLDivElement | null>(null);
   const valleyArtisanLabelRef = useRef<HTMLDivElement | null>(null);
+  const valleyFeedMillLabelRef = useRef<HTMLDivElement | null>(null);
   const valleyWellCanLabelRef = useRef<HTMLDivElement | null>(null);
   const petMenuAnchorRef = useRef<HTMLDivElement | null>(null);
   const seatButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -401,13 +405,16 @@ export default function App() {
     worldMap === 'valley' ||
     farmerModalOpen ||
     kitchenModalOpen ||
+    artisanModalOpen ||
+    feedMillModalOpen ||
     Boolean(activeAnimalModal) ||
     townState.coopEggCount < COOP_MAX_EGGS ||
     townState.cowMilkReadyAt > valleyTimeNow ||
     townState.sheepWoolReadyAt > valleyTimeNow ||
     townState.hiveHoneyReadyAt > valleyTimeNow ||
     townState.kitchenSlots.length > 0 ||
-    townState.artisanSlots.length > 0;
+    townState.artisanSlots.length > 0 ||
+    townState.feedMillSlots.length > 0;
 
   useEffect(() => {
     if (!hasPlantedCrops && !needsLivestockTick) return;
@@ -1058,6 +1065,10 @@ export default function App() {
       setKitchenModalOpen(false);
       setFarmerModalOpen(false);
       setActiveAnimalModal(null);
+      setKitchenModalOpen(false);
+      setArtisanModalOpen(false);
+      setFeedMillModalOpen(false);
+      setFarmerModalOpen(false);
       setHoldingWateringCan(false);
       setNearWellCan(false);
       setFarmTrayMode(null);
@@ -1097,11 +1108,6 @@ export default function App() {
     [townState.inventory],
   );
 
-  const activePlantSeed = useMemo(() => {
-    const exact = ownedSeedList.find((c) => c.seedId === selectedSeedId);
-    return exact ?? ownedSeedList[0] ?? null;
-  }, [ownedSeedList, selectedSeedId]);
-
   const hasGrassPlot = useMemo(
     () => Object.values(townState.farmPlots).some((p) => p.stage === 'grass'),
     [townState.farmPlots],
@@ -1127,6 +1133,7 @@ export default function App() {
     Math.ceil((townState.hiveHoneyReadyAt - valleyTimeNow) / 1000),
   );
   const artisanActive = townState.artisanSlots.length > 0;
+  const feedMillActive = townState.feedMillSlots.length > 0;
 
   const holdingWateringCanRef = useRef(holdingWateringCan);
   holdingWateringCanRef.current = holdingWateringCan;
@@ -1382,6 +1389,11 @@ export default function App() {
         const def = getCropById(target.cropId);
         if (!def) return;
         const outcome = rollCropHarvestOutcome(def, target.mutation);
+        const mutatedVariant =
+          outcome.variant !== 'normal' ? outcome.variant : null;
+        const xuValue = mutatedVariant
+          ? computeMutatedCropXuValue(def, mutatedVariant, outcome.weightKg)
+          : 0;
         setTownState((prev) => {
           const cur = prev.farmPlots[plotId];
           if (!cur || cur.stage !== 'ready' || !cur.cropId) return prev;
@@ -1392,16 +1404,37 @@ export default function App() {
             hasGold: false,
             hasRainbow: false,
           };
+          const normalQty = mutatedVariant
+            ? Math.max(0, def.harvestQty - 1)
+            : def.harvestQty;
           const nextInventory: Record<string, number> = {
             ...prev.inventory,
-            [def.harvestItemId]: (prev.inventory[def.harvestItemId] ?? 0) + def.harvestQty,
           };
+          if (normalQty > 0) {
+            nextInventory[def.harvestItemId] =
+              (nextInventory[def.harvestItemId] ?? 0) + normalQty;
+          }
           if (def.isFlower) {
             nextInventory[def.seedId] = (nextInventory[def.seedId] ?? 0) + 1;
           }
+          const nextMutatedBasket = mutatedVariant
+            ? [
+                ...prev.mutatedCropBasket,
+                {
+                  uid: `mut_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                  cropId: def.id,
+                  name: def.harvestName,
+                  variant: mutatedVariant,
+                  weightKg: outcome.weightKg,
+                  xuValue,
+                  harvestedAt: Date.now(),
+                },
+              ]
+            : prev.mutatedCropBasket;
           return {
             ...prev,
             inventory: nextInventory,
+            mutatedCropBasket: nextMutatedBasket,
             cropRecords: {
               ...prev.cropRecords,
               [def.id]: {
@@ -1436,16 +1469,20 @@ export default function App() {
         }
         const tag =
           outcome.variant === 'rainbow'
-            ? ' • Cầu vồng!'
+            ? ' • Đột biến Cầu Vồng!'
             : outcome.variant === 'gold'
-              ? ' • Vàng hiếm!'
+              ? ' • Đột biến Vàng Hiếm!'
               : outcome.variant === 'giant'
-                ? ' • Khổng lồ!'
+                ? ' • Đột biến Khổng Lồ!'
                 : '';
         showToast(
-          `+${def.harvestQty} ${def.harvestName} (${outcome.weightKg} kg${tag})${
-            def.isFlower ? ' +1 hạt' : ''
-          }`,
+          mutatedVariant
+            ? `Thu 1 ${def.harvestName} (${outcome.weightKg} kg${tag} — Bán cho Bác Tom +${xuValue} Xu)${
+                def.isFlower ? ' +1 hạt' : ''
+              }`
+            : `+${def.harvestQty} ${def.harvestName} (${outcome.weightKg} kg)${
+                def.isFlower ? ' +1 hạt' : ''
+              }`,
         );
       }
     },
@@ -1666,7 +1703,7 @@ export default function App() {
       setHappiness((h) => Math.min(100, h + hGain));
       playCraftSound();
       showToast(
-        `Thưởng thức ${recipe?.name ?? getItemDisplayName(dishId)} (+${eGain} SK, +${hGain} Vui)!`,
+        `Thưởng thức ${recipe?.name ?? getItemDisplayName(dishId)} thật ngon!`,
       );
     },
     [heldShowcaseCritter, showToast],
@@ -1744,26 +1781,109 @@ export default function App() {
     [showToast],
   );
 
-  const handleCraftFeedFromCrop = useCallback(
-    (cropItemId: string) => {
-      if ((townStateRef.current.inventory[cropItemId] ?? 0) < 2) {
-        showToast('Cần 2 nông sản để chế thức ăn!');
+  const handleSellMutatedCrop = useCallback(
+    (uid: string) => {
+      const target = townStateRef.current.mutatedCropBasket.find(
+        (m) => m.uid === uid,
+      );
+      if (!target) return;
+      setTownState((prev) => {
+        const entry = prev.mutatedCropBasket.find((m) => m.uid === uid);
+        if (!entry) return prev;
+        return {
+          ...prev,
+          xuMay: prev.xuMay + entry.xuValue,
+          mutatedCropBasket: prev.mutatedCropBasket.filter((m) => m.uid !== uid),
+        };
+      });
+      playCraftSound();
+      showToast(
+        `Đã bán ${target.name} đột biến (+${target.xuValue} Xu Mây)!`,
+      );
+    },
+    [showToast],
+  );
+
+  const handleSellAllMutatedCrops = useCallback(() => {
+    const list = townStateRef.current.mutatedCropBasket;
+    if (list.length === 0) return;
+    const totalXu = list.reduce((sum, entry) => sum + entry.xuValue, 0);
+    setTownState((prev) => {
+      if (prev.mutatedCropBasket.length === 0) return prev;
+      const sumXu = prev.mutatedCropBasket.reduce((sum, e) => sum + e.xuValue, 0);
+      return {
+        ...prev,
+        xuMay: prev.xuMay + sumXu,
+        mutatedCropBasket: [],
+      };
+    });
+    playCraftSound();
+    showToast(`Đã bán ${list.length} nông sản đột biến (+${totalXu} Xu Mây)!`);
+  }, [showToast]);
+
+  const handleStartFeedMillSlot = useCallback(
+    (recipe: FeedMillRecipeDef) => {
+      const snap = townStateRef.current;
+      if (snap.feedMillSlots.length >= MAX_FEED_MILL_SLOTS) {
+        showToast(`Máy thức ăn đã đầy (${MAX_FEED_MILL_SLOTS} ô)!`);
         return;
       }
+      const needQty = 2;
+      if ((snap.inventory[recipe.cropItemId] ?? 0) < needQty) {
+        showToast('Chưa đủ nông sản để xay thức ăn!');
+        return;
+      }
+      const now = Date.now();
       setTownState((prev) => {
-        const have = prev.inventory[cropItemId] ?? 0;
-        if (have < 2) return prev;
+        if (prev.feedMillSlots.length >= MAX_FEED_MILL_SLOTS) return prev;
+        const have = prev.inventory[recipe.cropItemId] ?? 0;
+        if (have < needQty) return prev;
         return {
           ...prev,
           inventory: {
             ...prev.inventory,
-            [cropItemId]: have - 2,
-            item_animal_feed: (prev.inventory.item_animal_feed ?? 0) + 2,
+            [recipe.cropItemId]: have - needQty,
+          },
+          feedMillSlots: [
+            ...prev.feedMillSlots,
+            {
+              slotIndex: prev.feedMillSlots.length,
+              recipeId: recipe.id,
+              startedAt: now,
+              finishAt: now + recipe.processSeconds * 1000,
+            },
+          ],
+        };
+      });
+      setValleyTimeNow(now);
+      playCraftSound();
+      showToast(`Đang xay ${recipe.name} (${recipe.processSeconds}s)...`);
+    },
+    [showToast],
+  );
+
+  const handleCollectFeedMillSlot = useCallback(
+    (slotIndex: number) => {
+      const slot = townStateRef.current.feedMillSlots[slotIndex];
+      if (!slot || Date.now() < slot.finishAt) return;
+      const recipe = getFeedMillRecipe(slot.recipeId);
+      const qty = recipe?.yieldQty ?? FEED_MILL_RECIPES[0].yieldQty;
+      setTownState((prev) => {
+        const target = prev.feedMillSlots[slotIndex];
+        if (!target || Date.now() < target.finishAt) return prev;
+        const rec = getFeedMillRecipe(target.recipeId);
+        const addQty = rec?.yieldQty ?? 3;
+        return {
+          ...prev,
+          feedMillSlots: prev.feedMillSlots.filter((_, idx) => idx !== slotIndex),
+          inventory: {
+            ...prev.inventory,
+            item_animal_feed: (prev.inventory.item_animal_feed ?? 0) + addQty,
           },
         };
       });
-      playCraftSound();
-      showToast(`+2 Thức ăn chăn nuôi (từ ${getItemDisplayName(cropItemId)})!`);
+      playLivestockCollectSound();
+      showToast(`+${qty} Thức ăn chăn nuôi!`);
     },
     [showToast],
   );
@@ -2056,28 +2176,26 @@ export default function App() {
     [showToast],
   );
 
-  const handleEatArtisan = useCallback(
-    (artId: string) => {
-      const count = townStateRef.current.inventory[artId] ?? 0;
+  const handleEatFruit = useCallback(
+    (itemId: string) => {
+      if (itemId !== 'ing_apple' && itemId !== 'ing_berry') return;
+      const count = townStateRef.current.inventory[itemId] ?? 0;
       if (count <= 0) return;
-      const art = getArtisanRecipe(artId);
-      const eGain = art?.energyGain ?? 16;
-      const hGain = art?.happinessGain ?? 16;
       setTownState((prev) => {
-        const cur = prev.inventory[artId] ?? 0;
+        const cur = prev.inventory[itemId] ?? 0;
         if (cur <= 0) return prev;
         return {
           ...prev,
           inventory: {
             ...prev.inventory,
-            [artId]: cur - 1,
+            [itemId]: cur - 1,
           },
         };
       });
-      setEnergy((e) => Math.min(100, e + eGain));
-      setHappiness((h) => Math.min(100, h + hGain));
+      setEnergy((e) => Math.min(100, e + 10));
+      setHappiness((h) => Math.min(100, h + 8));
       playCraftSound();
-      showToast(`Thưởng thức ${art?.name ?? getItemDisplayName(artId)} (+${eGain} SK, +${hGain} Vui)!`);
+      showToast(`Thưởng thức ${getItemDisplayName(itemId)} tươi ngon!`);
     },
     [showToast],
   );
@@ -2192,6 +2310,7 @@ export default function App() {
         sheepWoolReady={sheepWoolReady && !(townState.animalCare?.sheep?.sick)}
         hiveHoneyReady={hiveHoneyReady}
         artisanActive={artisanActive}
+        feedMillActive={feedMillActive}
         animalCare={townState.animalCare}
         onNearbyFarmPlotChange={setNearbyFarmPlot}
         onTapFarmPlot={handleTapFarmPlot}
@@ -2205,19 +2324,23 @@ export default function App() {
         valleySheepLabelRef={valleySheepLabelRef}
         valleyHiveLabelRef={valleyHiveLabelRef}
         valleyArtisanLabelRef={valleyArtisanLabelRef}
+        valleyFeedMillLabelRef={valleyFeedMillLabelRef}
         valleyWellCanLabelRef={valleyWellCanLabelRef}
         onValleyProximityChange={setValleyProx}
         onInteractKitchen={() => {
           setPetMenuOpen(false);
           setFarmerModalOpen(false);
+          setArtisanModalOpen(false);
+          setFeedMillModalOpen(false);
           setActiveAnimalModal(null);
           setFarmTrayMode(null);
-          setKitchenInitialTab('cook');
           setKitchenModalOpen(true);
         }}
         onInteractFarmer={() => {
           setPetMenuOpen(false);
           setKitchenModalOpen(false);
+          setArtisanModalOpen(false);
+          setFeedMillModalOpen(false);
           setActiveAnimalModal(null);
           setFarmTrayMode(null);
           setFarmerModalOpen(true);
@@ -2244,11 +2367,21 @@ export default function App() {
         }}
         onInteractArtisan={() => {
           setPetMenuOpen(false);
+          setKitchenModalOpen(false);
+          setFeedMillModalOpen(false);
           setFarmerModalOpen(false);
           setActiveAnimalModal(null);
           setFarmTrayMode(null);
-          setKitchenInitialTab('artisan');
-          setKitchenModalOpen(true);
+          setArtisanModalOpen(true);
+        }}
+        onInteractFeedMill={() => {
+          setPetMenuOpen(false);
+          setKitchenModalOpen(false);
+          setArtisanModalOpen(false);
+          setFarmerModalOpen(false);
+          setActiveAnimalModal(null);
+          setFarmTrayMode(null);
+          setFeedMillModalOpen(true);
         }}
       />
 
@@ -2379,11 +2512,23 @@ export default function App() {
             ref={valleyKitchenLabelRef}
             style={{
               opacity:
-                valleyProx.nearKitchen && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                valleyProx.nearKitchen &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 1
                   : 0,
               pointerEvents:
-                valleyProx.nearKitchen && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                valleyProx.nearKitchen &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 'auto'
                   : 'none',
             }}
@@ -2393,7 +2538,6 @@ export default function App() {
               type="button"
               onPointerDown={(e) => {
                 e.stopPropagation();
-                setKitchenInitialTab('cook');
                 setKitchenModalOpen(true);
               }}
               className="flex items-center gap-1.5 rounded-xl border-2 border-[#C25E3A] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
@@ -2409,11 +2553,23 @@ export default function App() {
             ref={valleyFarmerLabelRef}
             style={{
               opacity:
-                valleyProx.nearFarmer && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                valleyProx.nearFarmer &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 1
                   : 0,
               pointerEvents:
-                valleyProx.nearFarmer && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                valleyProx.nearFarmer &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 'auto'
                   : 'none',
             }}
@@ -2438,11 +2594,23 @@ export default function App() {
             ref={valleyCowLabelRef}
             style={{
               opacity:
-                valleyProx.nearCow && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                valleyProx.nearCow &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 1
                   : 0,
               pointerEvents:
-                valleyProx.nearCow && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                valleyProx.nearCow &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 'auto'
                   : 'none',
             }}
@@ -2471,11 +2639,23 @@ export default function App() {
             ref={valleyCoopLabelRef}
             style={{
               opacity:
-                valleyProx.nearCoop && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                valleyProx.nearCoop &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 1
                   : 0,
               pointerEvents:
-                valleyProx.nearCoop && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                valleyProx.nearCoop &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 'auto'
                   : 'none',
             }}
@@ -2504,11 +2684,23 @@ export default function App() {
             ref={valleySheepLabelRef}
             style={{
               opacity:
-                valleyProx.nearSheep && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                valleyProx.nearSheep &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 1
                   : 0,
               pointerEvents:
-                valleyProx.nearSheep && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                valleyProx.nearSheep &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 'auto'
                   : 'none',
             }}
@@ -2537,11 +2729,23 @@ export default function App() {
             ref={valleyHiveLabelRef}
             style={{
               opacity:
-                valleyProx.nearHive && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                valleyProx.nearHive &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 1
                   : 0,
               pointerEvents:
-                valleyProx.nearHive && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                valleyProx.nearHive &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 'auto'
                   : 'none',
             }}
@@ -2566,11 +2770,23 @@ export default function App() {
             ref={valleyArtisanLabelRef}
             style={{
               opacity:
-                valleyProx.nearArtisan && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                valleyProx.nearArtisan &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 1
                   : 0,
               pointerEvents:
-                valleyProx.nearArtisan && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                valleyProx.nearArtisan &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 'auto'
                   : 'none',
             }}
@@ -2580,14 +2796,54 @@ export default function App() {
               type="button"
               onPointerDown={(e) => {
                 e.stopPropagation();
-                setKitchenInitialTab('artisan');
-                setKitchenModalOpen(true);
+                setArtisanModalOpen(true);
               }}
               className="flex items-center gap-1.5 rounded-xl border-2 border-[#9353B8] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
             >
               <Cog className="h-3.5 w-3.5 text-[#9353B8]" />
               <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
-                Chế Biến tại Bếp ({townState.artisanSlots.length}/3)
+                Xưởng Chế Biến ({townState.artisanSlots.length}/3)
+              </span>
+            </button>
+          </div>
+
+          <div
+            ref={valleyFeedMillLabelRef}
+            style={{
+              opacity:
+                valleyProx.nearFeedMill &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
+                  ? 1
+                  : 0,
+              pointerEvents:
+                valleyProx.nearFeedMill &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
+                  ? 'auto'
+                  : 'none',
+            }}
+            className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+          >
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                setFeedMillModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 rounded-xl border-2 border-[#4E9653] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
+            >
+              <Wheat className="h-3.5 w-3.5 text-[#4E9653]" />
+              <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
+                Máy Thức Ăn ({townState.feedMillSlots.length}/3)
               </span>
             </button>
           </div>
@@ -2596,11 +2852,23 @@ export default function App() {
             ref={valleyWellCanLabelRef}
             style={{
               opacity:
-                nearWellCan && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                nearWellCan &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 1
                   : 0,
               pointerEvents:
-                nearWellCan && !phoneOpen && !kitchenModalOpen && !farmerModalOpen && !activeAnimalModal
+                nearWellCan &&
+                !phoneOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
                   ? 'auto'
                   : 'none',
             }}
@@ -3269,13 +3537,12 @@ export default function App() {
         onRepairTool={handleRepairTool}
         onHoldDish={handleHoldDish}
         onEatDish={handleEatDish}
-        onEatArtisan={handleEatArtisan}
+        onEatFruit={handleEatFruit}
       />
 
-      {/* Valley Kitchen (Cook + Artisan + Feed), Bác Tom Shop & Direct Animal Care Modals */}
+      {/* Standalone Valley Architecture Modals: Kitchen, Artisan, Feed Mill, Bác Tom Shop */}
       <ValleyKitchenModal
         open={kitchenModalOpen && !phoneOpen}
-        initialTab={kitchenInitialTab}
         onClose={() => setKitchenModalOpen(false)}
         townState={townState}
         valleyTimeNow={valleyTimeNow}
@@ -3283,10 +3550,24 @@ export default function App() {
         onCollectCookSlot={handleCollectCookSlot}
         onHoldDish={handleHoldDish}
         onEatDish={handleEatDish}
+      />
+
+      <ValleyArtisanModal
+        open={artisanModalOpen && !phoneOpen}
+        onClose={() => setArtisanModalOpen(false)}
+        townState={townState}
+        valleyTimeNow={valleyTimeNow}
         onStartArtisanSlot={handleStartArtisanSlot}
         onCollectArtisanSlot={handleCollectArtisanSlot}
-        onEatArtisan={handleEatArtisan}
-        onCraftFeedFromCrop={handleCraftFeedFromCrop}
+      />
+
+      <ValleyFeedMillModal
+        open={feedMillModalOpen && !phoneOpen}
+        onClose={() => setFeedMillModalOpen(false)}
+        townState={townState}
+        valleyTimeNow={valleyTimeNow}
+        onStartFeedMillSlot={handleStartFeedMillSlot}
+        onCollectFeedMillSlot={handleCollectFeedMillSlot}
       />
 
       <ValleyFarmerModal
@@ -3295,6 +3576,8 @@ export default function App() {
         townState={townState}
         onBuySeedPack={handleBuySeedPack}
         onBuyValleySupply={handleBuyValleySupply}
+        onSellMutatedCrop={handleSellMutatedCrop}
+        onSellAllMutatedCrops={handleSellAllMutatedCrops}
       />
 
       <ValleyAnimalModal
@@ -3319,60 +3602,115 @@ export default function App() {
       {/* Hot Air Balloon Destination Modal (Đảo Mây <-> Thung Lũng Nông Trại) */}
       {valleyModalOpen && !phoneOpen && (
         <div
-          className="fixed inset-0 z-30 flex items-center justify-center bg-black/35 p-4"
+          className="fixed inset-0 z-30 flex items-center justify-center bg-[#1E2B38]/40 p-4"
           onPointerDown={() => setValleyModalOpen(false)}
         >
           <section
             aria-label="Chuyến bay khinh khí cầu"
             onPointerDown={(e) => e.stopPropagation()}
-            className="w-full max-w-[330px] rounded-2xl border-2 border-[#E07A42] bg-[#FFFDF7] p-4 shadow-xl"
+            className="w-full max-w-[380px] overflow-hidden rounded-3xl border-[3px] border-[#E07A42] bg-[#FFFDF7] shadow-2xl"
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#FDE8DC] text-[#D95B2B]">
-                  <Navigation className="h-4 w-4" />
-                </span>
-                <h2 className="font-display text-base font-extrabold text-[#2D2620]">
-                  {worldMap === 'valley' ? 'Bay về Đảo Mây' : 'Thung Lũng Nông Trại'}
-                </h2>
-              </div>
+            {/* Illustrated Sky & Balloon Header */}
+            <div
+              className="relative overflow-hidden px-4 pt-4 pb-3"
+              style={{
+                background:
+                  worldMap === 'valley'
+                    ? 'linear-gradient(180deg, #98D7FF 0%, #DFF3FF 100%)'
+                    : 'linear-gradient(180deg, #BAE6FD 0%, #E7F7EE 100%)',
+              }}
+            >
               <button
                 type="button"
                 onClick={() => setValleyModalOpen(false)}
                 aria-label="Đóng"
-                className="flex h-7 w-7 items-center justify-center rounded-full bg-[#F5EDE0] text-[#5A4E43] hover:bg-[#EAE0CE]"
+                className="absolute top-3 right-3 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-white/85 text-[#5A4E43] shadow-xs hover:bg-white active:scale-95"
               >
                 <X className="h-4 w-4" />
               </button>
+
+              <div className="flex items-center gap-3.5">
+                {/* Inline Cozy Hot Air Balloon SVG */}
+                <div className="animate-balloon-sway flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-white/80 bg-white/75 shadow-sm">
+                  <svg viewBox="0 0 64 64" className="h-12 w-12" aria-hidden="true">
+                    <ellipse cx="32" cy="24" rx="18" ry="20" fill="#F97316" />
+                    <path
+                      d="M32 4C24 4 21 14 21 24c0 9 4 17 11 19 7-2 11-10 11-19C43 14 40 4 32 4z"
+                      fill="#FDBA74"
+                    />
+                    <path
+                      d="M32 4c-4 0-5 10-5 20s1 17 5 19c4-2 5-9 5-19S36 4 32 4z"
+                      fill="#EA580C"
+                    />
+                    <line x1="25" y1="43" x2="27" y2="50" stroke="#7C4B2C" strokeWidth="2" />
+                    <line x1="39" y1="43" x2="37" y2="50" stroke="#7C4B2C" strokeWidth="2" />
+                    <rect x="24" y="50" width="16" height="9" rx="2.5" fill="#B45309" />
+                    <rect x="23" y="49" width="18" height="3" rx="1.5" fill="#D97706" />
+                  </svg>
+                </div>
+
+                <div className="min-w-0 pr-6">
+                  <span className="inline-block rounded-full bg-white/85 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide text-[#C25E3A] shadow-2xs">
+                    TRẠM KHINH KHÍ CẦU
+                  </span>
+                  <h2 className="mt-1 font-display text-lg font-extrabold leading-tight text-[#24303C]">
+                    {worldMap === 'valley' ? 'Đảo Mây Thị Trấn' : 'Thung Lũng Nông Trại'}
+                  </h2>
+                  <p className="mt-0.5 text-[11px] font-bold text-[#485E72]">
+                    {worldMap === 'valley'
+                      ? 'Trở về quảng trường nhộn nhịp'
+                      : 'Nông trại xanh mát dưới chân đảo'}
+                  </p>
+                </div>
+              </div>
             </div>
 
-            <div className="mt-3 rounded-xl bg-[#FAF2E6] px-3 py-2.5 text-center">
-              <p className="text-xs font-semibold text-[#5C4B3B]">
+            <div className="space-y-3 p-4">
+              {/* Route Visualizer */}
+              <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#EFE2CE] bg-[#FAF3E6] px-3 py-2 text-[11px] font-extrabold text-[#3B3128]">
+                <span className="rounded-lg bg-white px-2.5 py-1 shadow-2xs">
+                  {worldMap === 'valley' ? 'Thung Lũng' : 'Đảo Mây'}
+                </span>
+                <span className="flex items-center gap-1 text-[#E07A42]">
+                  <span className="h-0.5 w-4 rounded-full bg-[#FDBA74]" />
+                  <Navigation className="h-3.5 w-3.5 rotate-45" />
+                  <span className="h-0.5 w-4 rounded-full bg-[#FDBA74]" />
+                </span>
+                <span className="rounded-lg bg-[#FFF0E6] px-2.5 py-1 text-[#C25E3A] shadow-2xs">
+                  {worldMap === 'valley' ? 'Đảo Mây' : 'Thung Lũng'}
+                </span>
+              </div>
+
+              {/* Destination highlights */}
+              <p className="rounded-xl bg-[#F7F1E8] px-3 py-2 text-[11.5px] font-semibold leading-relaxed text-[#5C4B3B]">
                 {worldMap === 'valley'
-                  ? 'Khinh khí cầu đưa bạn trở về thị trấn Đảo Mây.'
-                  : 'Đi khinh khí cầu sang Thung Lũng Nông Trại?'}
+                  ? 'Quảng trường 9 cửa hàng dân làng, xưởng rèn Bruno, tiệm thời trang & bãi biển câu cá đang chờ bạn.'
+                  : '48 ô đất trồng rau & lai tạo hoa quý, chuồng bò gà cừu lấy sữa trứng len, tổ ong và căn bếp ấm cúng.'}
               </p>
-            </div>
 
-            <div className="mt-3 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  handleTravelToMap(worldMap === 'valley' ? 'island' : 'valley')
-                }
-                className="flex-1 rounded-xl bg-[#E07A42] py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#C9642E] active:scale-95"
-              >
-                {worldMap === 'valley'
-                  ? 'Bay về Đảo Mây'
-                  : 'Bay sang Thung Lũng'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setValleyModalOpen(false)}
-                className="rounded-xl border border-[#DFD2BD] bg-[#FAF4E8] px-3 py-2.5 text-xs font-bold text-[#5A4E43] active:scale-95"
-              >
-                Ở lại
-              </button>
+              <div className="flex items-center gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleTravelToMap(worldMap === 'valley' ? 'island' : 'valley')
+                  }
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#E07A42] py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#C9642E] active:scale-95"
+                >
+                  <Navigation className="h-3.5 w-3.5" />
+                  <span>
+                    {worldMap === 'valley'
+                      ? 'Cất cánh về Đảo Mây'
+                      : 'Cất cánh sang Thung Lũng'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setValleyModalOpen(false)}
+                  className="rounded-2xl border border-[#DFD2BD] bg-[#FAF4E8] px-4 py-2.5 text-xs font-bold text-[#5A4E43] hover:bg-[#F1E8D8] active:scale-95"
+                >
+                  Ở lại
+                </button>
+              </div>
             </div>
           </section>
         </div>
@@ -3385,6 +3723,8 @@ export default function App() {
         !phoneOpen &&
         !backpackOpen &&
         !kitchenModalOpen &&
+        !artisanModalOpen &&
+        !feedMillModalOpen &&
         !farmerModalOpen &&
         !activeAnimalModal &&
         !heldShowcaseCritter &&
@@ -3410,7 +3750,7 @@ export default function App() {
               nearbyFarmPlot.watered ? ' · Đã tưới' : ''
             }${nearbyFarmPlot.fertilized ? ' · Bón phân' : ''}`;
           } else if (nearbyFarmPlot.stage === 'ready' && def) {
-            statusText = `${def.harvestName} chín rồi! Chạm cây dùng Lưỡi hái`;
+            statusText = `${def.harvestName} chín rồi! Chạm cây để kéo Lưỡi hái`;
           }
           return (
             <div className="pointer-events-none fixed bottom-24 left-1/2 z-10 -translate-x-1/2 rounded-full border-2 border-[#A8D5BA] bg-[#FFFDF7] px-3 py-1 text-[11px] font-extrabold text-[#2B5D3F] shadow-md sm:bottom-6">
@@ -3425,6 +3765,8 @@ export default function App() {
         !phoneOpen &&
         !backpackOpen &&
         !kitchenModalOpen &&
+        !artisanModalOpen &&
+        !feedMillModalOpen &&
         !farmerModalOpen &&
         !activeAnimalModal && (
           <div className="fixed bottom-4 left-1/2 z-30 w-[min(450px,calc(100vw-24px))] -translate-x-1/2 rounded-3xl border-[3px] border-[#4E9653] bg-[#FFFDF7] p-2.5 shadow-2xl">
@@ -3491,7 +3833,9 @@ export default function App() {
                         className={`flex w-20 shrink-0 cursor-grab touch-none select-none flex-col items-center rounded-2xl border-2 p-1.5 transition-transform ${
                           isDragging
                             ? 'scale-95 border-[#4E9653] bg-[#EAF7EC] opacity-60'
-                            : 'border-[#E2D4BD] bg-[#FAF4E8] hover:border-[#4E9653]'
+                            : selectedSeedId === crop.seedId
+                              ? 'border-[#4E9653] bg-[#F2FBF4]'
+                              : 'border-[#E2D4BD] bg-[#FAF4E8] hover:border-[#4E9653]'
                         }`}
                       >
                         <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-[#FFFDF7]">
@@ -3645,79 +3989,6 @@ export default function App() {
       {/* Mobile / Touch Action + Jump Buttons (bottom-right corner) */}
       {!caughtFish && !caughtBug && fishingPhase !== 'caught' && (
         <div className="fixed bottom-5 right-4 z-10 flex flex-col items-end gap-2.5 sm:right-6">
-          {/* Valley Seed Switcher Pill when standing on a tilled plot */}
-          {worldMap === 'valley' &&
-            nearbyFarmPlot?.stage === 'tilled' &&
-            activePlantSeed &&
-            !farmTrayMode &&
-            !phoneOpen &&
-            !backpackOpen &&
-            !kitchenModalOpen &&
-            !farmerModalOpen &&
-            !activeAnimalModal && (
-              <div className="flex items-center gap-2">
-                {ownedSeedList.length > 1 && (
-                  <button
-                    type="button"
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      const idx = ownedSeedList.findIndex(
-                        (c) => c.seedId === activePlantSeed.seedId,
-                      );
-                      const next = ownedSeedList[(idx + 1) % ownedSeedList.length];
-                      setSelectedSeedId(next.seedId);
-                    }}
-                    className="flex items-center gap-1.5 rounded-2xl border-2 border-[#7CC79D] bg-[#FFFDF7]/95 px-2.5 py-1.5 text-[10.5px] font-extrabold text-[#2B6E4A] shadow-md active:scale-95"
-                  >
-                    <Wheat className="h-3.5 w-3.5 text-[#4E9653]" />
-                    <span>
-                      {activePlantSeed.seedName} (x
-                      {townState.inventory[activePlantSeed.seedId] ?? 0})
-                    </span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onPointerDown={(e) => {
-                    e.stopPropagation();
-                    triggerFarmAction('plant', activePlantSeed.seedId);
-                  }}
-                  aria-label="Gieo hạt"
-                  className="flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 border-[#4E9653] bg-[#EFFAF0] text-[#286B2D] shadow-md active:scale-95 active:bg-[#4E9653] active:text-white"
-                >
-                  <Sprout className="h-5 w-5" />
-                  <span className="mt-0.5 text-[9.5px] font-extrabold leading-none">
-                    Gieo hạt
-                  </span>
-                </button>
-              </div>
-            )}
-
-          {/* Valley Harvest Ready Crop Button */}
-          {worldMap === 'valley' &&
-            nearbyFarmPlot?.stage === 'ready' &&
-            !farmTrayMode &&
-            !phoneOpen &&
-            !backpackOpen &&
-            !kitchenModalOpen &&
-            !farmerModalOpen &&
-            !activeAnimalModal && (
-              <button
-                type="button"
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  triggerFarmAction('harvest');
-                }}
-                aria-label="Thu hoạch"
-                className="flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 border-[#D97706] bg-[#FEF3C7] text-[#92400E] shadow-md animate-pulse active:scale-95"
-              >
-                <Wheat className="h-5 w-5" />
-                <span className="mt-0.5 text-[9px] font-extrabold leading-none">
-                  Thu hoạch
-                </span>
-              </button>
-            )}
-
           {/* Valley Hoe Single Tile + Hoe ALL Tiles ("Cuốc mọi ô") */}
           {worldMap === 'valley' &&
             (equippedDef?.id === 'tool_hoe_wood' ||
@@ -3726,6 +3997,8 @@ export default function App() {
             !phoneOpen &&
             !backpackOpen &&
             !kitchenModalOpen &&
+            !artisanModalOpen &&
+            !feedMillModalOpen &&
             !farmerModalOpen &&
             !activeAnimalModal && (
               <div className="flex items-center gap-2">
@@ -3776,6 +4049,8 @@ export default function App() {
             !phoneOpen &&
             !backpackOpen &&
             !kitchenModalOpen &&
+            !artisanModalOpen &&
+            !feedMillModalOpen &&
             !farmerModalOpen &&
             !activeAnimalModal && (
               <button
@@ -3804,6 +4079,8 @@ export default function App() {
             !phoneOpen &&
             !backpackOpen &&
             !kitchenModalOpen &&
+            !artisanModalOpen &&
+            !feedMillModalOpen &&
             !farmerModalOpen &&
             !activeAnimalModal && (
               <button
@@ -3828,6 +4105,8 @@ export default function App() {
             !phoneOpen &&
             !backpackOpen &&
             !kitchenModalOpen &&
+            !artisanModalOpen &&
+            !feedMillModalOpen &&
             !farmerModalOpen &&
             !activeAnimalModal &&
             !activeTownNpcId && (
@@ -3862,6 +4141,8 @@ export default function App() {
             !phoneOpen &&
             !backpackOpen &&
             !kitchenModalOpen &&
+            !artisanModalOpen &&
+            !feedMillModalOpen &&
             !farmerModalOpen &&
             !activeAnimalModal &&
             !activeTownNpcId &&
@@ -3975,13 +4256,46 @@ export default function App() {
 
       {/* Pastel Cloud Balloon Transition Curtain */}
       {travelMsg && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#D7F2FF] p-6 text-center transition-opacity">
-          <div className="flex h-16 w-16 animate-bounce items-center justify-center rounded-3xl border-2 border-[#E07A42] bg-[#FFFDF7] text-[#E07A42] shadow-lg">
-            <Cloud className="h-8 w-8" />
+        <div
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center overflow-hidden p-6 text-center"
+          style={{
+            background:
+              'linear-gradient(180deg, #9AD8FF 0%, #D9F2FF 55%, #FFF8EC 100%)',
+          }}
+        >
+          {/* Floating clouds */}
+          <div className="animate-cloud-drift pointer-events-none flex w-full max-w-[420px] items-center justify-between px-4 opacity-90">
+            <Cloud className="h-12 w-12 fill-white text-white drop-shadow-sm" />
+            <Cloud className="h-9 w-9 fill-white text-white drop-shadow-sm" />
           </div>
-          <p className="mt-4 font-display text-base font-extrabold text-[#2D2620]">
-            {travelMsg}
-          </p>
+
+          {/* Center Swaying Hot Air Balloon */}
+          <div className="animate-balloon-sway relative my-2 flex h-28 w-28 items-center justify-center rounded-full border-4 border-white/80 bg-white/55 shadow-xl">
+            <svg viewBox="0 0 64 64" className="h-20 w-20" aria-hidden="true">
+              <ellipse cx="32" cy="24" rx="19" ry="21" fill="#F97316" />
+              <path
+                d="M32 3C24 3 20 13 20 24c0 9 5 18 12 20 7-2 12-11 12-20C44 13 40 3 32 3z"
+                fill="#FDBA74"
+              />
+              <path
+                d="M32 3c-4 0-5 10-5 21s1 18 5 20c4-2 5-9 5-20S36 3 32 3z"
+                fill="#EA580C"
+              />
+              <line x1="25" y1="44" x2="27" y2="51" stroke="#7C4B2C" strokeWidth="2.2" />
+              <line x1="39" y1="44" x2="37" y2="51" stroke="#7C4B2C" strokeWidth="2.2" />
+              <rect x="23" y="51" width="18" height="9" rx="2.5" fill="#B45309" />
+              <rect x="22" y="50" width="20" height="3" rx="1.5" fill="#D97706" />
+            </svg>
+          </div>
+
+          <div className="mt-3 w-full max-w-[300px] rounded-3xl border-2 border-white/90 bg-[#FFFDF8] px-5 py-3.5 shadow-lg">
+            <p className="font-display text-sm font-extrabold text-[#2D2620]">
+              {travelMsg}
+            </p>
+            <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-[#EFE3D2]">
+              <div className="animate-flight-progress h-full w-full rounded-full bg-[#E07A42]" />
+            </div>
+          </div>
         </div>
       )}
     </main>

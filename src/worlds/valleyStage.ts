@@ -26,6 +26,7 @@ import {
   buildCropStageMesh,
   buildDairyCowRig,
   buildFarmHenRig,
+  buildFeedMillProp,
   buildFluffySheepRig,
   buildWateringCanMesh,
 } from '../features/farming/farmingAssets';
@@ -71,6 +72,8 @@ export interface ValleyStage {
   getHiveRayTargets: () => THREE.Object3D[];
   getArtisanAnchor: () => ValleyInteractAnchor;
   getArtisanRayTargets: () => THREE.Object3D[];
+  getFeedMillAnchor: () => ValleyInteractAnchor;
+  getFeedMillRayTargets: () => THREE.Object3D[];
   getWellCanAnchor: () => ValleyInteractAnchor;
   getWellCanRayTargets: () => THREE.Object3D[];
   setWellWateringCanVisible: (visible: boolean) => void;
@@ -88,6 +91,7 @@ export interface ValleyStage {
     honeyReady?: boolean,
     artisanActive?: boolean,
     animalCare?: Record<AnimalGroupKey, AnimalCareEntry>,
+    feedMillActive?: boolean,
   ) => void;
   evaluateValleyNetCatch: (
     px: number,
@@ -531,25 +535,25 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
 
     // A. MAIN HOUSE WING (local x in [-1.4, +1.4], z in [-1.0, +1.0])
     const housePlinth = new THREE.Mesh(
-      new THREE.BoxGeometry(3.08, 0.28, 2.28),
+      new THREE.BoxGeometry(3.16, 0.36, 2.34),
       stoneDarkMat,
     );
-    housePlinth.position.set(0, 0.14, 0);
+    housePlinth.position.set(0, 0.18, 0);
     const frontPorchDeck = new THREE.Mesh(
-      new THREE.BoxGeometry(1.36, 0.16, 0.56),
+      new THREE.BoxGeometry(1.42, 0.22, 0.58),
       plankWoodMat,
     );
-    frontPorchDeck.position.set(-0.38, 0.12, 1.32);
+    frontPorchDeck.position.set(-0.38, 0.15, 1.32);
     const frontStep = new THREE.Mesh(
-      new THREE.BoxGeometry(1.06, 0.1, 0.34),
+      new THREE.BoxGeometry(1.12, 0.12, 0.36),
       stoneMat,
     );
-    frontStep.position.set(-0.38, 0.05, 1.68);
+    frontStep.position.set(-0.38, 0.06, 1.70);
     homestead.add(housePlinth, frontPorchDeck, frontStep);
 
-    // Main plaster walls (2.76 x 1.66 x 1.98 -> faces at x=±1.38, z=±0.99, top y=1.94)
+    // Main plaster walls (2.76 x 1.66 x 1.98 -> seated firmly on elevated stone plinth)
     const walls = new THREE.Mesh(new THREE.BoxGeometry(2.76, 1.66, 1.98), wallMat);
-    walls.position.set(0, 1.11, 0);
+    walls.position.set(0, 1.19, 0);
     homestead.add(walls);
     kitchenRayTargets.push(walls);
 
@@ -560,7 +564,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
           new THREE.BoxGeometry(0.18, 1.72, 0.18),
           timberMat,
         );
-        post.position.set(px, 1.12, pz);
+        post.position.set(px, 1.20, pz);
         homestead.add(post);
       }
     }
@@ -568,17 +572,17 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       new THREE.BoxGeometry(2.96, 0.14, 0.16),
       timberMat,
     );
-    eavesBeamF.position.set(0, 1.96, 0.98);
+    eavesBeamF.position.set(0, 2.04, 0.98);
     const eavesBeamB = eavesBeamF.clone();
     eavesBeamB.position.z = -0.98;
     const dadoBandF = new THREE.Mesh(
       new THREE.BoxGeometry(2.84, 0.1, 0.12),
       trimMat,
     );
-    dadoBandF.position.set(0, 0.72, 0.98);
+    dadoBandF.position.set(0, 0.80, 0.98);
     homestead.add(eavesBeamF, eavesBeamB, dadoBandF);
 
-    // Gable Wall Extrusion (sits neatly from y=1.94..2.98 inside eaves)
+    // Gable Wall Extrusion
     const gableShape = new THREE.Shape();
     gableShape.moveTo(-1.38, 0);
     gableShape.lineTo(1.38, 0);
@@ -590,10 +594,10 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     });
     gableGeo.translate(0, 0, -0.99);
     const gableBody = new THREE.Mesh(gableGeo, wallMat);
-    gableBody.position.y = 1.94;
+    gableBody.position.y = 2.02;
     homestead.add(gableBody);
 
-    // Two-Slope Solid Gable Roof (clean thick slabs + stepped gable ridge & front dormer, ZERO coplanar overlap!)
+    // Two-Slope Solid Gable Roof
     const roofPitch = Math.atan2(1.04, 1.38);
     const slopeLen = Math.hypot(1.38, 1.04) + 0.36;
     for (const side of [-1, 1]) {
@@ -601,12 +605,11 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
         new THREE.BoxGeometry(slopeLen, 0.14, 2.44),
         roofMat,
       );
-      slope.position.set(side * 0.78, 2.42, 0);
+      slope.position.set(side * 0.78, 2.50, 0);
       slope.rotation.z = -side * roofPitch;
       homestead.add(slope);
       kitchenRayTargets.push(slope);
 
-      // Stepped shingle tile ledge cleanly elevated ABOVE roof surface along its normal
       const nx = side * Math.sin(roofPitch);
       const ny = Math.cos(roofPitch);
       const tileLedge = new THREE.Mesh(
@@ -615,19 +618,18 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       );
       tileLedge.position.set(
         side * 0.62 + nx * 0.075,
-        2.54 + ny * 0.075,
+        2.62 + ny * 0.075,
         0,
       );
       tileLedge.rotation.z = -side * roofPitch;
       homestead.add(tileLedge);
 
-      // Front & Back gable fascia rafters cleanly outside gable face (z = ±1.14)
       for (const gz of [-1.14, 1.14]) {
         const rafter = new THREE.Mesh(
           new THREE.BoxGeometry(slopeLen + 0.04, 0.11, 0.1),
           timberMat,
         );
-        rafter.position.set(side * 0.78, 2.38, gz);
+        rafter.position.set(side * 0.78, 2.46, gz);
         rafter.rotation.z = -side * roofPitch;
         homestead.add(rafter);
       }
@@ -637,77 +639,77 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       new THREE.BoxGeometry(0.28, 0.18, 2.52),
       timberMat,
     );
-    ridgeCap.position.set(0, 3.04, 0);
+    ridgeCap.position.set(0, 3.12, 0);
     homestead.add(ridgeCap);
 
-    // Cute attic window in front gable triangle (protruding cleanly from z = 0.99)
+    // Cute attic window in front gable triangle
     const atticFrame = new THREE.Mesh(
       new THREE.CylinderGeometry(0.24, 0.24, 0.12, 14),
       timberMat,
     );
     atticFrame.rotation.x = Math.PI / 2;
-    atticFrame.position.set(0, 2.36, 1.0);
+    atticFrame.position.set(0, 2.44, 1.0);
     const atticGlass = new THREE.Mesh(
       new THREE.CylinderGeometry(0.16, 0.16, 0.14, 14),
       glowWinMat,
     );
     atticGlass.rotation.x = Math.PI / 2;
-    atticGlass.position.set(0, 2.36, 1.02);
+    atticGlass.position.set(0, 2.44, 1.02);
     homestead.add(atticFrame, atticGlass);
 
     // Tall Cozy Stone & Brick Chimney
     const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.48, 1.38, 0.48), stoneMat);
-    chimney.position.set(-0.88, 2.86, -0.34);
+    chimney.position.set(-0.88, 2.94, -0.34);
     const chimneyCap = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.14, 0.58), brickMat);
-    chimneyCap.position.set(-0.88, 3.58, -0.34);
+    chimneyCap.position.set(-0.88, 3.66, -0.34);
     homestead.add(chimney, chimneyCap);
 
     const smokeMat = createToonMaterial('#FFFFFF', { transparent: true, opacity: 0.72 });
     for (let i = 0; i < 4; i++) {
       const puff = new THREE.Mesh(new THREE.SphereGeometry(0.14 + i * 0.025, 8, 6), smokeMat);
-      puff.position.set(houseX - 0.88, houseGy + 3.72 + i * 0.34, houseZ - 0.34);
+      puff.position.set(houseX - 0.88, houseGy + 3.80 + i * 0.34, houseZ - 0.34);
       group.add(puff);
       smokePuffs.push({ mesh: puff, offset: i * 0.25 });
     }
 
-    // Arched Oak Front Door + Awning + Lantern (each layer offset by >= 0.04m!)
+    // Arched Oak Front Door + Awning + Lantern
     const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.84, 1.24, 0.12), trimMat);
-    doorFrame.position.set(-0.38, 0.88, 1.02);
+    doorFrame.position.set(-0.38, 0.96, 1.02);
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.16, 0.12), timberMat);
-    door.position.set(-0.38, 0.86, 1.06);
+    door.position.set(-0.38, 0.94, 1.06);
     const doorArch = new THREE.Mesh(
       new THREE.CylinderGeometry(0.34, 0.34, 0.12, 12, 1, false, 0, Math.PI),
       timberMat,
     );
     doorArch.rotation.x = Math.PI / 2;
     doorArch.rotation.z = Math.PI / 2;
-    doorArch.position.set(-0.38, 1.44, 1.06);
+    doorArch.position.set(-0.38, 1.52, 1.06);
     const doorKnob = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), brassMat);
-    doorKnob.position.set(-0.18, 0.82, 1.15);
+    doorKnob.position.set(-0.18, 0.90, 1.15);
     const doorCanopy = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.1, 0.54), roofMat);
-    doorCanopy.position.set(-0.38, 1.72, 1.28);
+    doorCanopy.position.set(-0.38, 1.80, 1.28);
     doorCanopy.rotation.x = 0.28;
     const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), glowWinMat);
-    lantern.position.set(0.14, 1.5, 1.2);
+    lantern.position.set(0.14, 1.58, 1.2);
     homestead.add(doorFrame, door, doorArch, doorKnob, doorCanopy, lantern);
     kitchenRayTargets.push(door, doorFrame);
 
     // Front Paned Window + Wooden Shutters + Flowerbox
     const winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.58, 0.1), timberMat);
-    winFrame.position.set(0.66, 1.22, 1.01);
+    winFrame.position.set(0.66, 1.30, 1.01);
     const winGlass = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.44, 0.1), glowWinMat);
-    winGlass.position.set(0.66, 1.22, 1.05);
+    winGlass.position.set(0.66, 1.30, 1.05);
     const mullionV = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.46, 0.1), timberMat);
-    mullionV.position.set(0.66, 1.22, 1.08);
+    mullionV.position.set(0.66, 1.30, 1.08);
     const mullionH = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.055, 0.1), timberMat);
-    mullionH.position.set(0.66, 1.22, 1.08);
+    mullionH.position.set(0.66, 1.30, 1.08);
     for (const sx of [0.24, 1.08]) {
       const shutter = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.54, 0.08), shutterMat);
-      shutter.position.set(sx, 1.22, 1.03);
+      shutter.position.set(sx, 1.30, 1.03);
       homestead.add(shutter);
     }
     const boxPlanter = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.16, 0.24), trimMat);
-    boxPlanter.position.set(0.66, 0.84, 1.14);
+    boxPlanter.position.set(0.66, 0.92, 1.14);
     const bloomMatA = createToonMaterial('#F472B6');
     const bloomMatB = createToonMaterial('#FACC15');
     for (let bi = 0; bi < 4; bi++) {
@@ -715,69 +717,69 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
         new THREE.SphereGeometry(0.062, 7, 6),
         bi % 2 === 0 ? bloomMatA : bloomMatB,
       );
-      bloom.position.set(0.41 + bi * 0.16, 0.96, 1.16);
+      bloom.position.set(0.41 + bi * 0.16, 1.04, 1.16);
       homestead.add(bloom);
     }
     homestead.add(winFrame, winGlass, mullionV, mullionH, boxPlanter);
 
-    // B. SEAMLESSLY ATTACHED KITCHEN & BAKERY WING (local x in [+1.35, +3.35], z in [-0.88, +1.05])
+    // B. SEAMLESSLY ATTACHED KITCHEN & BAKERY WING (elevated stone plinth + timber deck, ZERO Z-fighting!)
     const kitchenPlinth = new THREE.Mesh(
-      new THREE.BoxGeometry(2.14, 0.22, 2.02),
+      new THREE.BoxGeometry(2.18, 0.34, 2.06),
       stoneDarkMat,
     );
-    kitchenPlinth.position.set(2.38, 0.11, 0.1);
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.1, 1.9), plankWoodMat);
-    deck.position.set(2.38, 0.27, 0.1);
-    // Connecting back stone & timber half-wall cleanly joined to House right wall
+    kitchenPlinth.position.set(2.38, 0.17, 0.1);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.1, 1.94), plankWoodMat);
+    deck.position.set(2.38, 0.39, 0.1);
+    // Connecting back plaster half-wall stops strictly at x=3.23 so kitchenCornerPost (x=3.34, width=0.22 -> minX=3.23) never overlaps!
     const kitchenBackWall = new THREE.Mesh(
-      new THREE.BoxGeometry(2.02, 1.54, 0.18),
+      new THREE.BoxGeometry(1.78, 1.54, 0.16),
       wallMat,
     );
-    kitchenBackWall.position.set(2.36, 1.08, -0.78);
+    kitchenBackWall.position.set(2.34, 1.21, -0.78);
     const kitchenCornerPost = new THREE.Mesh(
-      new THREE.BoxGeometry(0.18, 1.72, 0.18),
+      new THREE.BoxGeometry(0.22, 1.82, 0.22),
       timberMat,
     );
-    kitchenCornerPost.position.set(3.34, 1.12, -0.78);
+    kitchenCornerPost.position.set(3.34, 1.24, -0.78);
     homestead.add(kitchenPlinth, deck, kitchenBackWall, kitchenCornerPost);
-    kitchenRayTargets.push(deck, kitchenBackWall);
+    kitchenRayTargets.push(deck, kitchenBackWall, kitchenCornerPost);
 
     // Domed Brick Bread/Pizza Oven + Stone Hearth Stove
     const stoveBase = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.72, 0.84), stoneMat);
-    stoveBase.position.set(1.94, 0.68, -0.18);
+    stoveBase.position.set(1.94, 0.80, -0.18);
     const ovenDome = new THREE.Mesh(
       new THREE.SphereGeometry(0.43, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
       brickMat,
     );
-    ovenDome.position.set(1.94, 1.04, -0.2);
+    ovenDome.position.set(1.94, 1.16, -0.2);
     const stoveFlue = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.96, 10), brickMat);
-    stoveFlue.position.set(1.94, 1.72, -0.4);
+    stoveFlue.position.set(1.94, 1.84, -0.4);
     const fireHole = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.24, 0.1), flameMat);
-    fireHole.position.set(1.94, 0.54, 0.24);
+    fireHole.position.set(1.94, 0.66, 0.24);
     const ovenMouth = new THREE.Mesh(
       new THREE.CylinderGeometry(0.15, 0.15, 0.12, 10, 1, false, 0, Math.PI),
       flameMat,
     );
     ovenMouth.rotation.x = Math.PI / 2;
     ovenMouth.rotation.z = Math.PI / 2;
-    ovenMouth.position.set(1.94, 1.06, 0.18);
+    ovenMouth.position.set(1.94, 1.18, 0.18);
     homestead.add(stoveBase, ovenDome, stoveFlue, fireHole, ovenMouth);
     kitchenRayTargets.push(stoveBase, ovenDome, stoveFlue);
 
     // Simmering Copper Stew Pot on Side Burner
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.19, 0.22, 14), potIronMat);
-    pot.position.set(2.26, 1.14, 0.06);
+    pot.position.set(2.26, 1.26, 0.06);
     const soup = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.04, 14), soupMat);
-    soup.position.set(2.26, 1.24, 0.06);
+    soup.position.set(2.26, 1.36, 0.06);
     const ladle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.32, 6), timberMat);
-    ladle.position.set(2.33, 1.34, 0.06);
+    ladle.position.set(2.33, 1.46, 0.06);
     ladle.rotation.z = -0.35;
     homestead.add(pot, soup, ladle);
     kitchenRayTargets.push(pot);
 
     for (let i = 0; i < 3; i++) {
       const sp = new THREE.Mesh(new THREE.SphereGeometry(0.085, 7, 5), smokeMat);
-      sp.position.set(houseX + 2.26, houseGy + 1.42 + i * 0.22, houseZ + 0.06);
+      sp.position.set(houseX + 2.26, houseGy + 1.54 + i * 0.22, houseZ + 0.06);
       group.add(sp);
       steamPuffs.push({ mesh: sp, offset: i * 0.33 });
     }
@@ -786,89 +788,88 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     for (let li = 0; li < 3; li++) {
       const log = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.34, 7), timberMat);
       log.rotation.x = Math.PI / 2;
-      log.position.set(1.56, 0.38 + Math.floor(li / 2) * 0.1, 0.42 + (li % 2) * 0.12);
+      log.position.set(1.56, 0.50 + Math.floor(li / 2) * 0.1, 0.42 + (li % 2) * 0.12);
       homestead.add(log);
     }
 
     // Baker Prep Counter with Cutting Board, Dough Bowl, Rolling Pin, Fresh Loaf & Spice Shelf
     const counter = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.68, 0.68), plankWoodMat);
-    counter.position.set(2.92, 0.66, 0.06);
+    counter.position.set(2.92, 0.78, 0.06);
     const counterTop = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.07, 0.74), wallMat);
-    counterTop.position.set(2.92, 1.03, 0.06);
+    counterTop.position.set(2.92, 1.15, 0.06);
     const board = new THREE.Mesh(
       new THREE.BoxGeometry(0.38, 0.04, 0.28),
       createToonMaterial('#FDE68A'),
     );
-    board.position.set(2.74, 1.08, 0.10);
+    board.position.set(2.74, 1.20, 0.10);
     const loaf = new THREE.Mesh(
       new THREE.CapsuleGeometry(0.068, 0.13, 5, 8),
       createToonMaterial('#D97706'),
     );
     loaf.rotation.z = Math.PI / 2;
-    loaf.position.set(2.74, 1.14, 0.10);
-    // Ceramic mixing bowl + rolling pin
+    loaf.position.set(2.74, 1.26, 0.10);
     const mixBowl = new THREE.Mesh(
       new THREE.CylinderGeometry(0.11, 0.07, 0.09, 12),
       createToonMaterial('#BAE6FD'),
     );
-    mixBowl.position.set(3.16, 1.11, 0.22);
+    mixBowl.position.set(3.16, 1.23, 0.22);
     const rollingPin = new THREE.Mesh(
       new THREE.CylinderGeometry(0.024, 0.024, 0.28, 8),
       trimMat,
     );
     rollingPin.rotation.z = Math.PI / 2;
     rollingPin.rotation.y = 0.35;
-    rollingPin.position.set(3.14, 1.09, -0.06);
+    rollingPin.position.set(3.14, 1.21, -0.06);
     const flourBag = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.2, 8), wallMat);
-    flourBag.position.set(3.22, 1.16, -0.2);
+    flourBag.position.set(3.22, 1.28, -0.2);
 
-    // Hearth Cast-Iron Skillet with Sunny-Side Egg beside Copper Stew Pot
+    // Hearth Cast-Iron Skillet with Sunny-Side Egg
     const skillet = new THREE.Mesh(
       new THREE.CylinderGeometry(0.16, 0.14, 0.045, 12),
       potIronMat,
     );
-    skillet.position.set(1.66, 1.085, 0.08);
+    skillet.position.set(1.66, 1.205, 0.08);
     const skilletHandle = new THREE.Mesh(
       new THREE.BoxGeometry(0.036, 0.025, 0.18),
       potIronMat,
     );
-    skilletHandle.position.set(1.66, 1.10, 0.29);
+    skilletHandle.position.set(1.66, 1.22, 0.29);
     const eggWhite = new THREE.Mesh(
       new THREE.CylinderGeometry(0.085, 0.09, 0.015, 10),
       createToonMaterial('#FFFFFF'),
     );
-    eggWhite.position.set(1.66, 1.11, 0.08);
+    eggWhite.position.set(1.66, 1.23, 0.08);
     const eggYolk = new THREE.Mesh(
       new THREE.SphereGeometry(0.038, 8, 6),
       brassMat,
     );
     eggYolk.scale.set(1, 0.55, 1);
-    eggYolk.position.set(1.66, 1.12, 0.08);
+    eggYolk.position.set(1.66, 1.24, 0.08);
 
-    // Herb Planter Box on front Kitchen Deck step + Wood Brick Arch around Firehole
+    // Herb Planter Box on front Kitchen Deck
     const kitchenPlanter = new THREE.Mesh(
       new THREE.BoxGeometry(0.74, 0.18, 0.26),
       trimMat,
     );
-    kitchenPlanter.position.set(2.94, 0.39, 0.92);
+    kitchenPlanter.position.set(2.94, 0.51, 0.92);
     for (let hi = 0; hi < 3; hi++) {
       const herb = new THREE.Mesh(
         new THREE.SphereGeometry(0.085, 7, 6),
         createToonMaterial(hi === 1 ? '#4ADE80' : '#22C55E'),
       );
-      herb.position.set(2.74 + hi * 0.2, 0.52, 0.92);
+      herb.position.set(2.74 + hi * 0.2, 0.64, 0.92);
       homestead.add(herb);
     }
 
     // Spice Shelf + Hanging Copper Pans cleanly offset in front of Kitchen Back Wall
     const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.22), trimMat);
-    shelf.position.set(2.8, 1.48, -0.58);
+    shelf.position.set(2.8, 1.56, -0.58);
     const jarA = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8), roofMat);
-    jarA.position.set(2.58, 1.57, -0.58);
+    jarA.position.set(2.58, 1.65, -0.58);
     const jarB = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8), brassMat);
-    jarB.position.set(2.8, 1.57, -0.58);
+    jarB.position.set(2.8, 1.65, -0.58);
     const jarC = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8), shutterMat);
-    jarC.position.set(3.02, 1.57, -0.58);
+    jarC.position.set(3.02, 1.65, -0.58);
 
     const copperMat = createToonMaterial('#E07A42');
     for (const [px, pr] of [
@@ -880,9 +881,9 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
         copperMat,
       );
       panHang.rotation.x = Math.PI / 2;
-      panHang.position.set(px, 1.24, -0.65);
+      panHang.position.set(px, 1.32, -0.65);
       const panHandle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.16, 0.03), potIronMat);
-      panHandle.position.set(px, 1.38, -0.65);
+      panHandle.position.set(px, 1.46, -0.65);
       homestead.add(panHang, panHandle);
     }
 
@@ -907,19 +908,18 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     kitchenRayTargets.push(counter, counterTop, loaf, skillet);
 
     // Kitchen Veranda Timber Post & Sloped Roof cleanly attached OUTSIDE House corner (NO Z-fighting overlap!)
-    const porchPostR = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.082, 1.58, 8), timberMat);
-    porchPostR.position.set(3.34, 1.06, 0.96);
+    const porchPostR = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.082, 1.64, 8), timberMat);
+    porchPostR.position.set(3.34, 1.16, 0.96);
     const porchBracketL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.1, 0.1), timberMat);
-    porchBracketL.position.set(1.62, 1.78, 0.96);
+    porchBracketL.position.set(1.62, 1.88, 0.96);
     porchBracketL.rotation.z = -0.35;
     const porchBeam = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.11, 0.13), timberMat);
-    porchBeam.position.set(2.47, 1.84, 0.96);
-    // Roof starts strictly at x=1.48 (clear of house gable/eaves) and slopes gracefully down forward
+    porchBeam.position.set(2.47, 1.94, 0.96);
     const porchRoof = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.12, 2.08), roofMat);
-    porchRoof.position.set(2.50, 1.98, 0.14);
+    porchRoof.position.set(2.50, 2.08, 0.14);
     porchRoof.rotation.x = 0.19;
     const porchFascia = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.08, 0.08), trimMat);
-    porchFascia.position.set(2.50, 1.80, 1.15);
+    porchFascia.position.set(2.50, 1.90, 1.15);
     homestead.add(porchPostR, porchBracketL, porchBeam, porchRoof, porchFascia);
     kitchenRayTargets.push(porchRoof);
 
@@ -1270,50 +1270,65 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     group.add(cow1.root, cow2.root, milkBeacon);
     cowRayTargets.push(...cow1.rayTargets, ...cow2.rayTargets);
 
-    // Detailed Open Hay Shelter & Water Trough (zero fences!)
+    // Detailed Elevated Hay Shelter & Water Trough
     const shelterX = 8.15;
     const shelterZ = 0.4;
     const gy = getValleyTerrainHeight(shelterX, shelterZ);
     const shelter = new THREE.Group();
     shelter.position.set(shelterX, gy, shelterZ);
     const shelterPlinth = new THREE.Mesh(
-      new THREE.BoxGeometry(1.42, 0.08, 1.12),
+      new THREE.BoxGeometry(1.52, 0.16, 1.22),
       createToonMaterial('#94A3B8'),
     );
-    shelterPlinth.position.y = 0.04;
+    shelterPlinth.position.y = 0.08;
     shelter.add(shelterPlinth);
-    for (const sx of [-0.56, 0.56]) {
-      for (const sz of [-0.4, 0.4]) {
+    for (const sx of [-0.58, 0.58]) {
+      for (const sz of [-0.42, 0.42]) {
         const post = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.05, 0.06, 1.15, 8),
+          new THREE.CylinderGeometry(0.055, 0.065, 1.22, 8),
           railWoodMat,
         );
-        post.position.set(sx, 0.62, sz);
+        post.position.set(sx, 0.68, sz);
         shelter.add(post);
       }
     }
-    const shelterRoof = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.1, 1.24), plankWoodMat);
-    shelterRoof.position.set(0, 1.22, 0);
-    shelterRoof.rotation.x = 0.16;
-    shelter.add(shelterRoof);
-
-    const hay = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.28, 0.28, 0.48, 10),
-      createToonMaterial('#EAB308'),
+    const shelterRoof = new THREE.Mesh(
+      new THREE.BoxGeometry(1.66, 0.11, 1.34),
+      createToonMaterial('#C26B4A'),
     );
-    hay.rotation.z = Math.PI / 2;
-    hay.position.set(0, 0.34, -0.06);
+    shelterRoof.position.set(0, 1.30, 0);
+    shelterRoof.rotation.x = 0.16;
+    const shelterFascia = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.07, 0.07), railWoodMat);
+    shelterFascia.position.set(0, 1.18, 0.65);
+    shelter.add(shelterRoof, shelterFascia);
+
+    const hayMat = createToonMaterial('#EAB308');
+    for (const [hx, hy, hz] of [
+      [-0.24, 0.36, -0.06],
+      [0.24, 0.36, -0.06],
+      [0, 0.64, -0.1],
+    ]) {
+      const hay = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.44, 10), hayMat);
+      hay.rotation.z = Math.PI / 2;
+      hay.position.set(hx, hy, hz);
+      shelter.add(hay);
+    }
+    const troughBase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.56, 0.1, 0.96),
+      createToonMaterial('#94A3B8'),
+    );
+    troughBase.position.set(-1.15, 0.05, 0.22);
     const trough = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.22, 0.82),
+      new THREE.BoxGeometry(0.44, 0.24, 0.84),
       createToonMaterial('#8E5938'),
     );
-    trough.position.set(-1.15, 0.12, 0.22);
+    trough.position.set(-1.15, 0.18, 0.22);
     const troughWater = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.06, 0.72),
+      new THREE.BoxGeometry(0.34, 0.06, 0.74),
       createToonMaterial('#38BDF8'),
     );
-    troughWater.position.set(-1.15, 0.22, 0.22);
-    shelter.add(hay, trough, troughWater);
+    troughWater.position.set(-1.15, 0.28, 0.22);
+    shelter.add(troughBase, trough, troughWater);
     group.add(shelter);
     boxColliders.push({
       minX: shelterX - 1.4,
@@ -1430,18 +1445,24 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     const coopTrim = createToonMaterial('#9A5B32');
     const coopRoofMat = createToonMaterial('#E05344');
 
-    // Raised timber stilt deck + wooden ramp with cleats
+    // Stone foundation pad + elevated timber stilt deck + framed walls
+    const coopStonePad = new THREE.Mesh(
+      new THREE.BoxGeometry(1.56, 0.12, 1.34),
+      createToonMaterial('#94A3B8'),
+    );
+    coopStonePad.position.set(0, 0.06, 0);
+    coopGroup.add(coopStonePad);
     for (const lx of [-0.52, 0.52]) {
       for (const lz of [-0.44, 0.44]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.3, 0.1), coopTrim);
-        leg.position.set(lx, 0.15, lz);
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.3, 0.11), coopTrim);
+        leg.position.set(lx, 0.21, lz);
         coopGroup.add(leg);
       }
     }
-    const coopDeck = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.08, 1.16), coopTrim);
-    coopDeck.position.set(0, 0.31, 0);
+    const coopDeck = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.09, 1.18), coopTrim);
+    coopDeck.position.set(0, 0.37, 0);
     const coopBody = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.78, 0.98), wallCream);
-    coopBody.position.set(0, 0.74, 0);
+    coopBody.position.set(0, 0.80, 0);
     coopGroup.add(coopDeck, coopBody);
     coopRayTargets.push(coopBody, coopDeck);
 
@@ -1572,6 +1593,27 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     maxZ: artisanZ + 0.84,
   });
 
+  // Standalone Animal Feed Mill ("Máy Làm Thức Ăn Chăn Nuôi") beside Southern Walkway!
+  const feedMillX = 3.95;
+  const feedMillZ = 5.15;
+  const feedMillGy = getValleyTerrainHeight(feedMillX, feedMillZ);
+  const feedMill = buildFeedMillProp();
+  feedMill.root.position.set(feedMillX, feedMillGy, feedMillZ);
+  feedMill.root.rotation.y = Math.PI;
+  const feedMillBeacon = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.14, 0),
+    createToonMaterial('#86EFAC', { emissive: '#22C55E', emissiveIntensity: 0.55 }),
+  );
+  feedMillBeacon.position.set(feedMillX, feedMillGy + 1.75, feedMillZ);
+  feedMillBeacon.visible = false;
+  group.add(feedMill.root, feedMillBeacon);
+  boxColliders.push({
+    minX: feedMillX - 1.08,
+    maxX: feedMillX + 1.08,
+    minZ: feedMillZ - 0.80,
+    maxZ: feedMillZ + 0.80,
+  });
+
   // Detailed Cobble Well near South Path + Wooden Stool Holding the World Watering Can!
   const wellCanRayTargets: THREE.Object3D[] = [];
   const wellCanX = -1.90;
@@ -1585,11 +1627,18 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     const well = new THREE.Group();
     well.position.set(wx, gy, wz);
 
+    const wellApron = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.76, 0.82, 0.1, 14),
+      createToonMaterial('#CBD5E1'),
+    );
+    wellApron.position.y = 0.05;
+    well.add(wellApron);
+
     const stoneRing = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.46, 0.52, 0.5, 14),
+      new THREE.CylinderGeometry(0.46, 0.52, 0.52, 14),
       createToonMaterial('#94A3B8'),
     );
-    stoneRing.position.y = 0.25;
+    stoneRing.position.y = 0.30;
     const copingRim = new THREE.Mesh(
       new THREE.TorusGeometry(0.42, 0.075, 8, 16),
       createToonMaterial('#64748B'),
@@ -1696,7 +1745,6 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       soilRidges: THREE.Mesh[];
       fertSpecks: THREE.Group;
       cropAnchor: THREE.Group;
-      readyStar: THREE.Mesh;
       visualKey: string;
     }
   >();
@@ -1714,11 +1762,64 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
   const fieldMinZ = FARM_ORIGIN_Z - FARM_TILE_SIZE * 0.55;
   const fieldMaxZ = FARM_ORIGIN_Z + (VALLEY_GRID_ROWS - 0.45) * FARM_TILE_SIZE;
 
-  const readyStarMat = createToonMaterial('#FDE047', {
-    emissive: '#F59E0B',
-    emissiveIntensity: 0.48,
-  });
   const fertSpeckMat = createToonMaterial('#A3E635');
+
+  // Neat wooden garden curb border & 4 corner lantern posts around the 8x6 garden field
+  {
+    const curbMinX = fieldMinX - 0.14;
+    const curbMaxX = fieldMaxX + 0.14;
+    const curbMinZ = fieldMinZ - 0.14;
+    const curbMaxZ = fieldMaxZ + 0.14;
+    const curbCenterX = (curbMinX + curbMaxX) / 2;
+    const curbCenterZ = (curbMinZ + curbMaxZ) / 2;
+    const spanX = curbMaxX - curbMinX;
+    const spanZ = curbMaxZ - curbMinZ;
+    const lanternGlowMat = createToonMaterial('#FEF08A', {
+      emissive: '#F59E0B',
+      emissiveIntensity: 0.55,
+    });
+
+    const addCurbBar = (cx: number, cz: number, lenX: number, lenZ: number) => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(lenX, 0.08, lenZ),
+        plankWoodMat,
+      );
+      m.position.set(cx, getValleyTerrainHeight(cx, cz) + 0.04, cz);
+      group.add(m);
+    };
+    addCurbBar(curbCenterX, curbMinZ, spanX, 0.11);
+    addCurbBar(curbCenterX, curbMaxZ, spanX, 0.11);
+    addCurbBar(curbMaxX, curbCenterZ, 0.11, spanZ);
+    // West border split cleanly around courtyard path entrance
+    addCurbBar(curbMinX, (curbMinZ + -0.35) / 2, 0.11, -0.35 - curbMinZ);
+    addCurbBar(curbMinX, (1.35 + curbMaxZ) / 2, 0.11, curbMaxZ - 1.35);
+
+    for (const [lx, lz] of [
+      [curbMinX, curbMinZ],
+      [curbMaxX, curbMinZ],
+      [curbMinX, curbMaxZ],
+      [curbMaxX, curbMaxZ],
+    ]) {
+      const lgy = getValleyTerrainHeight(lx, lz);
+      const post = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.62, 0.14),
+        railWoodMat,
+      );
+      post.position.set(lx, lgy + 0.31, lz);
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.085, 8, 6),
+        lanternGlowMat,
+      );
+      bulb.position.set(lx, lgy + 0.67, lz);
+      const cap = new THREE.Mesh(
+        new THREE.ConeGeometry(0.14, 0.1, 4),
+        railWoodMat,
+      );
+      cap.rotation.y = Math.PI / 4;
+      cap.position.set(lx, lgy + 0.77, lz);
+      group.add(post, bulb, cap);
+    }
+  }
 
   for (let row = 0; row < VALLEY_GRID_ROWS; row++) {
     for (let col = 0; col < VALLEY_GRID_COLS; col++) {
@@ -1743,14 +1844,14 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       }
       root.add(grassMarkers);
 
-      // Elevated thick soil bed cleanly above y=0 (bottom = 0.015, top = 0.085 -> zero terrain Z-fight!)
+      // Raised rich soil bed cleanly above y=0
       const soilGroup = new THREE.Group();
       soilGroup.visible = false;
       const soilBed = new THREE.Mesh(
-        new THREE.BoxGeometry(0.78, 0.07, 0.78),
+        new THREE.BoxGeometry(0.78, 0.09, 0.78),
         drySoilMat,
       );
-      soilBed.position.y = 0.05;
+      soilBed.position.y = 0.055;
       soilGroup.add(soilBed);
 
       const soilRidges: THREE.Mesh[] = [];
@@ -1761,7 +1862,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
         );
         ridge.rotation.z = Math.PI / 2;
         ridge.scale.set(1, 1, 0.55);
-        ridge.position.set(0, 0.085, rz);
+        ridge.position.set(0, 0.095, rz);
         soilGroup.add(ridge);
         soilRidges.push(ridge);
       }
@@ -1775,23 +1876,15 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
         [0.22, -0.2],
       ]) {
         const sp = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 5), fertSpeckMat);
-        sp.position.set(fx, 0.115, fz);
+        sp.position.set(fx, 0.125, fz);
         fertSpecks.add(sp);
       }
       soilGroup.add(fertSpecks);
       root.add(soilGroup);
 
       const cropAnchor = new THREE.Group();
-      cropAnchor.position.y = 0.105;
+      cropAnchor.position.y = 0.12;
       root.add(cropAnchor);
-
-      const readyStar = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.1, 0),
-        readyStarMat,
-      );
-      readyStar.position.y = 0.78;
-      readyStar.visible = false;
-      root.add(readyStar);
 
       // Flat invisible raycast plane for reliable Hay Day tap/drag plot selection
       const hitPlane = new THREE.Mesh(
@@ -1799,7 +1892,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
         farmHitMat,
       );
       hitPlane.rotation.x = -Math.PI / 2;
-      hitPlane.position.y = 0.11;
+      hitPlane.position.y = 0.125;
       hitPlane.userData.farmPlotId = plotId;
       root.add(hitPlane);
       farmPlotRayTargets.push(hitPlane);
@@ -1818,13 +1911,12 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
         soilRidges,
         fertSpecks,
         cropAnchor,
-        readyStar,
         visualKey: 'grass|none|0|0|0|normal',
       });
     }
   }
 
-  // Highlight reticle frame cleanly outside soil bed perimeter (±0.425m, y=0.075) -> zero intersection!
+  // Highlight reticle frame cleanly outside soil bed perimeter
   const highlightGroup = new THREE.Group();
   const hlMat = createToonMaterial('#FEF08A', {
     emissive: '#FACC15',
@@ -1834,9 +1926,9 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
   });
   for (const side of [-0.425, 0.425]) {
     const barZ = new THREE.Mesh(new THREE.BoxGeometry(0.89, 0.04, 0.055), hlMat);
-    barZ.position.set(0, 0.075, side);
+    barZ.position.set(0, 0.085, side);
     const barX = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.04, 0.89), hlMat);
-    barX.position.set(side, 0.075, 0);
+    barX.position.set(side, 0.085, 0);
     highlightGroup.add(barZ, barX);
   }
   highlightGroup.visible = false;
@@ -2263,7 +2355,6 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
           const mesh = buildCropStageMesh(st.cropId, cropStage, mutation);
           slot.cropAnchor.add(mesh);
         }
-        slot.readyStar.visible = st.stage === 'ready';
       }
     }
 
@@ -2327,6 +2418,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
   let woolReadyFlag = false;
   let honeyReadyFlag = false;
   let artisanActiveFlag = false;
+  let feedMillActiveFlag = false;
   let careSnapshot: Record<AnimalGroupKey, AnimalCareEntry> = {
     cow: { fed: true, sick: false },
     coop: { fed: true, sick: false },
@@ -2340,11 +2432,13 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     honeyReady = false,
     artisanActive = false,
     animalCare?: Record<AnimalGroupKey, AnimalCareEntry>,
+    feedMillActive = false,
   ) => {
     milkReadyFlag = milkReady;
     woolReadyFlag = woolReady;
     honeyReadyFlag = honeyReady;
     artisanActiveFlag = artisanActive;
+    feedMillActiveFlag = feedMillActive;
     if (animalCare) {
       careSnapshot = animalCare;
     }
@@ -2368,6 +2462,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
 
     honeyBeacon.visible = honeyReady;
     artisanBeacon.visible = artisanActive;
+    feedMillBeacon.visible = feedMillActive;
     for (let i = 0; i < coopEggMeshes.length; i++) {
       coopEggMeshes[i].visible = i < coopEggCount;
     }
@@ -2441,6 +2536,14 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       groundZ: artisanZ,
     }),
     getArtisanRayTargets: () => artisanStation.rayTargets,
+    getFeedMillAnchor: () => ({
+      x: feedMillX,
+      y: feedMillGy + 2.0,
+      z: feedMillZ,
+      groundX: feedMillX,
+      groundZ: feedMillZ,
+    }),
+    getFeedMillRayTargets: () => feedMill.rayTargets,
     getWellCanAnchor: () => ({
       x: wellCanX,
       y: wellCanGy + 0.92,
@@ -2475,6 +2578,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       balloon.update(elapsed);
       beehiveTree.update(elapsed, honeyReadyFlag);
       artisanStation.update(elapsed, artisanActiveFlag);
+      feedMill.update(elapsed, feedMillActiveFlag);
 
       // Free-roaming gentle meadow wander AI with pairwise separation & obstacle repulsion
       for (let i = 0; i < roamingAnimals.length; i++) {
@@ -2564,8 +2668,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
           }
         }
 
-        const hop = a.isMoving ? Math.abs(Math.sin(elapsed * 8.5 + i)) * 0.025 : 0;
-        a.root.position.set(a.x, getValleyTerrainHeight(a.x, a.z) + hop, a.z);
+        a.root.position.set(a.x, getValleyTerrainHeight(a.x, a.z), a.z);
         a.root.rotation.y = a.yaw;
         a.updateRig(elapsed, dt, a.isMoving);
       }
@@ -2665,22 +2768,19 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
         artisanBeacon.rotation.y = elapsed * 2.6;
         artisanBeacon.position.y = artisanGy + 1.78 + Math.sin(elapsed * 3.8) * 0.08;
       }
-
-      for (const slot of plotSlotMap.values()) {
-        if (slot.readyStar.visible) {
-          slot.readyStar.rotation.y = elapsed * 2.4;
-          slot.readyStar.position.y = 0.78 + Math.sin(elapsed * 4 + slot.col) * 0.07;
-        }
+      if (feedMillBeacon.visible) {
+        feedMillBeacon.rotation.y = elapsed * 2.6;
+        feedMillBeacon.position.y = feedMillGy + 1.75 + Math.sin(elapsed * 3.8 + 0.8) * 0.08;
       }
 
       for (const sp of smokePuffs) {
         const cycle = (elapsed * 0.28 + sp.offset) % 1;
-        sp.mesh.position.y = houseGy + 3.68 + cycle * 1.25;
+        sp.mesh.position.y = houseGy + 3.76 + cycle * 1.25;
         sp.mesh.scale.setScalar(0.65 + cycle * 0.85);
       }
       for (const st of steamPuffs) {
         const cycle = (elapsed * 0.55 + st.offset) % 1;
-        st.mesh.position.y = houseGy + 1.38 + cycle * 0.62;
+        st.mesh.position.y = houseGy + 1.50 + cycle * 0.62;
         st.mesh.scale.setScalar(0.55 + Math.sin(cycle * Math.PI) * 0.45);
       }
     },

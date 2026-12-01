@@ -1706,11 +1706,12 @@ export function buildGenshinUpperTown(
     batch.toon('#FBBF24', new THREE.TorusGeometry(0.14, 0.035, 6, 10), m, 0.26, 2.78, 2.1);
   }
 
-  // [3] XƯỞNG RÈN (Open Blacksmith Forge — Walk-in Blast Furnace, Anvil, Counter & Weapon Rack)
+  // [3] XƯỞNG RÈN (Detailed Blacksmith Forge — Brick Arch Furnace, Leather Bellows, Sculpted Anvil, Tool Rack & Quench Tub)
   const forgeSpec = TOWN_SHOP_PLACEMENTS.blacksmith;
   const forgeX = forgeSpec.x;
   const forgeZ = forgeSpec.z;
   let hearthEmberMesh: THREE.Mesh;
+  let hearthFlameMesh: THREE.Mesh;
   const forgeSmokePuffs: THREE.Mesh[] = [];
   {
     const rotY = forgeSpec.rotY;
@@ -1727,51 +1728,138 @@ export function buildGenshinUpperTown(
       hasChimney: false,
       backDoorX: 0.7,
     });
-    // Heavy Stone Blast Furnace & Tall Brick Chimney cleanly tucked inside Left-Back Corner
-    batch.toon('#767A82', new THREE.BoxGeometry(1.32, 2.1, 1.22), m, -1.5, 1.1, -0.95);
-    batch.toon('#5E6269', new THREE.BoxGeometry(0.95, 3.4, 0.95), m, -2.55, 3.4, -0.95);
-    batch.toon('#474B52', new THREE.BoxGeometry(1.12, 0.18, 1.12), m, -2.55, 5.1, -0.95);
-    addLocalBoxCollider(upperCircleColliders, forgeX, forgeZ, rotY, -1.5, -0.95, 1.32, 1.22);
 
-    // Forge Counter cleanly in front of Bruno (0.65, -0.92)
+    // 1) Multi-tier Stone & Brick Blast Furnace tucked neatly in Left-Back Corner (-1.5, -0.95)
+    // Stepped stone foundation hearth pad + dark hearth apron
+    batch.toon('#767A82', new THREE.BoxGeometry(1.48, 0.16, 1.38), m, -1.5, 0.155, -0.92);
+    batch.toon('#5E626A', new THREE.BoxGeometry(1.28, 1.88, 1.16), m, -1.5, 1.16, -0.96);
+    // Iron corner reinforcement straps around furnace body
+    for (const fy of [0.68, 1.48, 1.98]) {
+      batch.toon('#3A3F47', new THREE.BoxGeometry(1.34, 0.08, 1.22), m, -1.5, fy, -0.96);
+    }
+    // Red terracotta brick firebox arch & recessed dark firebox facing +Z
+    batch.toon('#9E4230', new THREE.BoxGeometry(0.96, 0.92, 0.18), m, -1.5, 0.68, -0.36);
+    batch.toon('#231E1D', new THREE.BoxGeometry(0.66, 0.62, 0.16), m, -1.5, 0.56, -0.32);
+    // Brick arch voussoir cap stones across firebox opening
+    for (let v = -2; v <= 2; v++) {
+      const a = v * 0.28;
+      batch.toon(
+        v === 0 ? '#C45B44' : '#B24C37',
+        new THREE.BoxGeometry(0.18, 0.14, 0.2),
+        m,
+        -1.5 + Math.sin(a) * 0.34,
+        0.86 + Math.cos(a) * 0.14,
+        -0.31,
+        0,
+        0,
+        -a,
+      );
+    }
+    // Iron firebox grate bars & projecting stone hearth sill with tongs resting
+    for (const gx of [-1.72, -1.58, -1.42, -1.28]) {
+      batch.toon('#3A3F47', new THREE.CylinderGeometry(0.018, 0.018, 0.44, 6), m, gx, 0.46, -0.25);
+    }
+    batch.toon('#8D939C', new THREE.BoxGeometry(0.98, 0.12, 0.36), m, -1.5, 0.25, -0.22);
+
+    // Flared iron smoke hood above furnace leading out to exterior brick-trimmed chimney
+    batch.toon('#474D56', new THREE.CylinderGeometry(0.42, 0.68, 0.52, 4), m, -1.5, 2.28, -0.96, 0, Math.PI / 4, 0);
+    batch.toon('#6C7078', new THREE.BoxGeometry(0.96, 3.38, 0.96), m, -2.55, 3.38, -0.95);
+    // Chimney terracotta collar + stone cap + twin terracotta flue pots
+    batch.toon('#9E4230', new THREE.BoxGeometry(1.06, 0.28, 1.06), m, -2.55, 4.92, -0.95);
+    batch.toon('#454950', new THREE.BoxGeometry(1.16, 0.16, 1.16), m, -2.55, 5.14, -0.95);
+    for (const cz of [-1.14, -0.76]) {
+      batch.toon('#B2513B', new THREE.CylinderGeometry(0.15, 0.18, 0.34, 8), m, -2.55, 5.36, cz);
+    }
+
+    // Mounted Oak & Leather Bellows beside furnace feeding air nozzle into firebox
+    batch.toon('#7A4D2E', new THREE.BoxGeometry(0.44, 0.36, 0.52), m, -0.68, 0.44, -1.04);
+    batch.toon('#8B4A2E', new THREE.CylinderGeometry(0.18, 0.24, 0.36, 8), m, -0.68, 0.72, -1.04, 0.18, 0, 0.22);
+    batch.toon('#5E371E', new THREE.BoxGeometry(0.42, 0.06, 0.44), m, -0.66, 0.9, -1.04, 0, 0, 0.22);
+    batch.toon('#3F444E', new THREE.CylinderGeometry(0.055, 0.055, 0.36, 8), m, -0.88, 0.58, -1.04, 0, 0, Math.PI / 2);
+
+    addLocalBoxCollider(upperCircleColliders, forgeX, forgeZ, rotY, -1.5, -0.95, 1.48, 1.32);
+
+    // 2) Forge Counter in front of Bruno (0.65, -0.34) with Iron Ingots, Cloud Crystal & Brass Lantern
     addInteriorCounter(batch, upperCircleColliders, forgeX, forgeZ, rotY, m, 0.65, -0.34, 1.55, 0.58, '#525862', '#8D95A2');
-    batch.toon('#CBD5E1', new THREE.BoxGeometry(0.28, 0.08, 0.14), m, 0.4, 0.74, -0.34);
-    batch.toon('#38BDF8', new THREE.OctahedronGeometry(0.11, 0), m, 0.92, 0.78, -0.34);
+    // Stacked iron ingots + brass pedestal Cloud Crystal + warm counter lantern
+    batch.toon('#CBD5E1', new THREE.BoxGeometry(0.26, 0.075, 0.13), m, 0.26, 0.735, -0.34, 0, 0.15, 0);
+    batch.toon('#94A3B8', new THREE.BoxGeometry(0.26, 0.075, 0.13), m, 0.42, 0.735, -0.26, 0, -0.2, 0);
+    batch.toon('#E2E8F0', new THREE.BoxGeometry(0.24, 0.07, 0.12), m, 0.34, 0.805, -0.3, 0, 0.06, 0);
+    batch.toon('#D9A441', new THREE.CylinderGeometry(0.11, 0.13, 0.04, 8), m, 0.94, 0.71, -0.35);
+    batch.emissive('#7DD3FC', '#38BDF8', 0.55, new THREE.OctahedronGeometry(0.11, 0), m, 0.94, 0.83, -0.35);
+    batch.toon('#3F454F', new THREE.BoxGeometry(0.14, 0.03, 0.14), m, 1.24, 0.71, -0.28);
+    batch.emissive('#FFE89E', '#FFAE33', 0.72, new THREE.CylinderGeometry(0.055, 0.055, 0.13, 6), m, 1.24, 0.79, -0.28);
+    batch.toon('#3F454F', new THREE.ConeGeometry(0.09, 0.07, 6), m, 1.24, 0.88, -0.28);
 
-    // Heavy Iron Anvil on Oak Block cleanly inside Front-Left/Center
-    batch.toon('#7D5132', new THREE.CylinderGeometry(0.3, 0.34, 0.52, 10), m, -0.75, 0.32, 0.55);
-    batch.toon('#3F454F', new THREE.BoxGeometry(0.58, 0.24, 0.3), m, -0.75, 0.7, 0.55);
-    batch.toon('#3F454F', new THREE.ConeGeometry(0.13, 0.3, 6), m, -0.38, 0.72, 0.55, 0, 0, -Math.PI / 2);
-    batch.toon('#8A5A3B', new THREE.CylinderGeometry(0.03, 0.03, 0.42, 6), m, -0.84, 0.86, 0.55, 0, 0.3, Math.PI / 2);
-    batch.toon('#94A3B8', new THREE.BoxGeometry(0.14, 0.1, 0.18), m, -0.68, 0.87, 0.5, 0, 0.3, 0);
-    addLocalBoxCollider(upperCircleColliders, forgeX, forgeZ, rotY, -0.75, 0.55, 0.8, 0.65);
+    // 3) Sculpted Heavy Iron Anvil on Iron-Hooped Oak Block (-0.75, 0.55) with Glowing Billet & Hammer
+    batch.toon('#7D5132', new THREE.CylinderGeometry(0.31, 0.36, 0.5, 12), m, -0.75, 0.32, 0.55);
+    batch.toon('#3A3F47', new THREE.TorusGeometry(0.325, 0.022, 6, 14), m, -0.75, 0.44, 0.55, Math.PI / 2, 0, 0);
+    batch.toon('#3F454F', new THREE.BoxGeometry(0.46, 0.07, 0.34), m, -0.75, 0.59, 0.55);
+    batch.toon('#353A43', new THREE.BoxGeometry(0.26, 0.14, 0.22), m, -0.75, 0.68, 0.55);
+    batch.toon('#474D58', new THREE.BoxGeometry(0.62, 0.14, 0.28), m, -0.72, 0.79, 0.55);
+    batch.toon('#474D58', new THREE.ConeGeometry(0.115, 0.32, 8), m, -0.34, 0.8, 0.55, 0, 0, -Math.PI / 2);
+    // Red-hot forging billet + hammer resting atop the anvil
+    batch.emissive('#FF8C24', '#FF4D00', 0.85, new THREE.BoxGeometry(0.22, 0.04, 0.08), m, -0.76, 0.88, 0.58, 0, 0.24, 0);
+    batch.toon('#8A5A3B', new THREE.CylinderGeometry(0.025, 0.028, 0.38, 6), m, -0.66, 0.88, 0.46, 0, -0.35, Math.PI / 2);
+    batch.toon('#94A3B8', new THREE.BoxGeometry(0.13, 0.09, 0.15), m, -0.52, 0.89, 0.5, 0, -0.35, 0);
+    addLocalBoxCollider(upperCircleColliders, forgeX, forgeZ, rotY, -0.75, 0.55, 0.84, 0.68);
 
-    // Weapon & Pickaxe Rack along Right Interior Wall + Oak Quench Barrel
-    batch.toon('#6C4A33', new THREE.BoxGeometry(0.18, 1.4, 1.2), m, 2.02, 0.76, -0.25);
-    batch.toon('#CBD5E1', new THREE.BoxGeometry(0.06, 0.96, 0.1), m, 1.88, 0.92, -0.48);
-    batch.toon('#CBD5E1', new THREE.BoxGeometry(0.06, 0.96, 0.1), m, 1.88, 0.92, 0.02);
-    addOakBarrel(batch, m, 1.65, 0.075, 0.88, 0.9);
-    addLocalBoxCollider(upperCircleColliders, forgeX, forgeZ, rotY, 1.65, 0.88, 0.54, 0.54);
+    // 4) Detailed Tool & Armament Rack along Right Wall + Water Quench Barrel
+    batch.toon('#6C4A33', new THREE.BoxGeometry(0.16, 1.5, 1.32), m, 2.02, 0.82, -0.22);
+    batch.toon('#8A5A3B', new THREE.BoxGeometry(0.22, 0.08, 1.36), m, 1.98, 1.54, -0.22);
+    // Hung Stone Pickaxe on rack
+    batch.toon('#8A5A3B', new THREE.CylinderGeometry(0.022, 0.024, 0.78, 6), m, 1.88, 0.94, -0.58);
+    batch.toon('#94A3B8', new THREE.BoxGeometry(0.06, 0.1, 0.42), m, 1.88, 1.24, -0.58);
+    // Hung Broadsword on rack
+    batch.toon('#CBD5E1', new THREE.BoxGeometry(0.035, 0.76, 0.09), m, 1.88, 0.92, -0.18);
+    batch.toon('#D9A441', new THREE.BoxGeometry(0.05, 0.06, 0.24), m, 1.88, 1.24, -0.18);
+    batch.toon('#7A4D2E', new THREE.CylinderGeometry(0.024, 0.024, 0.18, 6), m, 1.88, 1.34, -0.18);
+    // Decorative Forge Shield on rack
+    batch.toon('#474D57', new THREE.CylinderGeometry(0.26, 0.26, 0.05, 12), m, 1.88, 1.02, 0.24, 0, 0, Math.PI / 2);
+    batch.toon('#D9A441', new THREE.SphereGeometry(0.07, 8, 6), m, 1.85, 1.02, 0.24);
 
-    // Crossed Hammer Signboard proud of 2nd-story beam (z = 2.02)
-    batch.toon('#525862', new THREE.BoxGeometry(1.12, 0.56, 0.08), m, 0, 2.8, 2.02);
-    batch.toon('#F59E0B', new THREE.BoxGeometry(0.42, 0.12, 0.05), m, 0, 2.8, 2.08, 0, 0, 0.65);
-    batch.toon('#F59E0B', new THREE.BoxGeometry(0.42, 0.12, 0.05), m, 0, 2.8, 2.08, 0, 0, -0.65);
+    // Oak Quench Barrel with shimmering blue cooling water
+    addOakBarrel(batch, m, 1.65, 0.075, 0.88, 0.92);
+    batch.lambert('#38BDF8', new THREE.CylinderGeometry(0.185, 0.185, 0.025, 12), m, 1.65, 0.58, 0.88);
+    addLocalBoxCollider(upperCircleColliders, forgeX, forgeZ, rotY, 1.65, 0.88, 0.56, 0.56);
+
+    // Glowing Coal Crate outside front-left pier for extra forge personality
+    batch.toon('#7A4D2E', new THREE.BoxGeometry(0.56, 0.34, 0.46), m, -1.78, 0.245, 1.98);
+    batch.toon('#27272A', new THREE.DodecahedronGeometry(0.12, 0), m, -1.86, 0.44, 1.96);
+    batch.toon('#3F3F46', new THREE.DodecahedronGeometry(0.11, 0), m, -1.68, 0.44, 2.02);
+    batch.emissive('#FF7B1C', '#F97316', 0.45, new THREE.DodecahedronGeometry(0.09, 0), m, -1.76, 0.48, 1.94);
+    addLocalBoxCollider(upperCircleColliders, forgeX, forgeZ, rotY, -1.78, 1.98, 0.58, 0.48);
+
+    // 5) Ornate Hanging Hammer & Anvil Signboard proud of 2nd-story beam (z = 2.02)
+    batch.toon('#525862', new THREE.BoxGeometry(1.26, 0.62, 0.08), m, 0, 2.8, 2.02);
+    batch.toon('#D9A441', new THREE.BoxGeometry(1.32, 0.06, 0.1), m, 0, 3.12, 2.02);
+    batch.toon('#D9A441', new THREE.BoxGeometry(1.32, 0.06, 0.1), m, 0, 2.48, 2.02);
+    batch.toon('#F59E0B', new THREE.BoxGeometry(0.42, 0.12, 0.05), m, 0, 2.82, 2.08, 0, 0, 0.65);
+    batch.toon('#F59E0B', new THREE.BoxGeometry(0.42, 0.12, 0.05), m, 0, 2.82, 2.08, 0, 0, -0.65);
+    batch.toon('#CBD5E1', new THREE.BoxGeometry(0.28, 0.1, 0.05), m, 0, 2.66, 2.08);
 
     const fm = makeMatrix(forgeX, y0, forgeZ, rotY, 1);
-    const emberPos = new THREE.Vector3(-1.5, 0.75, -0.3).applyMatrix4(fm);
+    const emberPos = new THREE.Vector3(-1.5, 0.42, -0.32).applyMatrix4(fm);
     hearthEmberMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.32, 8, 6),
-      createToonMaterial('#FFA226', { emissive: '#FF5412', emissiveIntensity: 0.8 }),
+      new THREE.SphereGeometry(0.26, 8, 6),
+      createToonMaterial('#FFA226', { emissive: '#FF5412', emissiveIntensity: 0.9 }),
     );
-    hearthEmberMesh.scale.set(1.2, 0.65, 0.85);
+    hearthEmberMesh.scale.set(1.25, 0.6, 0.8);
     hearthEmberMesh.position.copy(emberPos);
     parentGroup.add(hearthEmberMesh);
 
-    const smokeOrigin = new THREE.Vector3(-2.55, 5.25, -0.95).applyMatrix4(fm);
-    const smokeMat = createToonMaterial('#E2E8F0', { transparent: true, opacity: 0.65 });
+    const flamePos = new THREE.Vector3(-1.5, 0.62, -0.34).applyMatrix4(fm);
+    hearthFlameMesh = new THREE.Mesh(
+      new THREE.ConeGeometry(0.18, 0.36, 7),
+      createToonMaterial('#FDE047', { emissive: '#FF6B1A', emissiveIntensity: 0.95 }),
+    );
+    hearthFlameMesh.position.copy(flamePos);
+    parentGroup.add(hearthFlameMesh);
+
+    const smokeOrigin = new THREE.Vector3(-2.55, 5.56, -0.95).applyMatrix4(fm);
+    const smokeMat = createToonMaterial('#E2E8F0', { transparent: true, opacity: 0.62 });
     for (let i = 0; i < 3; i++) {
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.22 + i * 0.04, 7, 5), smokeMat);
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.24 + i * 0.04, 7, 5), smokeMat);
       puff.userData.basePos = smokeOrigin.clone();
       puff.userData.phase = i * 2.1;
       parentGroup.add(puff);
@@ -2516,7 +2604,10 @@ export function buildGenshinUpperTown(
       floatingCreatureEgg.rotation.y = elapsed * 0.7;
 
       const emberScale = 1 + Math.sin(elapsed * 7.5) * 0.1;
-      hearthEmberMesh.scale.set(1.2 * emberScale, 0.65 * emberScale, 0.85 * emberScale);
+      hearthEmberMesh.scale.set(1.25 * emberScale, 0.6 * emberScale, 0.8 * emberScale);
+      const flameBob = 1 + Math.sin(elapsed * 11.2 + 0.8) * 0.18;
+      hearthFlameMesh.scale.set(0.95 + Math.cos(elapsed * 8.4) * 0.1, flameBob, 0.95);
+      hearthFlameMesh.rotation.y = elapsed * 1.4;
 
       for (let i = 0; i < forgeSmokePuffs.length; i++) {
         const puff = forgeSmokePuffs[i];

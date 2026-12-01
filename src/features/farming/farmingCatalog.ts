@@ -334,6 +334,7 @@ export function rollCropHarvestOutcome(
 export interface KitchenRecipeDef {
   id: string; // e.g. 'dish_strawberry_cake'
   name: string;
+  category?: 'savory' | 'sweet';
   cookSeconds: number;
   ingredients: { itemId: string; qty: number }[];
   energyGain: number;
@@ -344,7 +345,8 @@ export interface KitchenRecipeDef {
 export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
   {
     id: 'dish_tomato_egg',
-    name: 'Chảo Trứng Cà Chua',
+    name: 'Đĩa Trứng Cà Chua',
+    category: 'savory',
     cookSeconds: 8,
     ingredients: [
       { itemId: 'ing_egg', qty: 1 },
@@ -357,6 +359,7 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
   {
     id: 'dish_strawberry_cake',
     name: 'Bánh Kem Dâu Mây',
+    category: 'sweet',
     cookSeconds: 10,
     ingredients: [
       { itemId: 'ing_strawberry', qty: 1 },
@@ -368,8 +371,66 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     color: '#EC4899',
   },
   {
+    id: 'dish_honey_pancake',
+    name: 'Bánh Kếch Mật Ong',
+    category: 'sweet',
+    cookSeconds: 9,
+    ingredients: [
+      { itemId: 'ing_flour', qty: 1 },
+      { itemId: 'ing_milk', qty: 1 },
+      { itemId: 'ing_honey', qty: 1 },
+    ],
+    energyGain: 24,
+    happinessGain: 28,
+    color: '#F59E0B',
+  },
+  {
+    id: 'dish_berry_crepe',
+    name: 'Bánh Crepe Quả Mọng',
+    category: 'sweet',
+    cookSeconds: 9,
+    ingredients: [
+      { itemId: 'ing_flour', qty: 1 },
+      { itemId: 'ing_egg', qty: 1 },
+      { itemId: 'ing_berry', qty: 1 },
+    ],
+    energyGain: 22,
+    happinessGain: 27,
+    color: '#818CF8',
+  },
+  {
+    id: 'dish_strawberry_parfait',
+    name: 'Kem Ly Dâu Tây Mây',
+    category: 'sweet',
+    cookSeconds: 8,
+    ingredients: [
+      { itemId: 'ing_strawberry', qty: 1 },
+      { itemId: 'ing_milk', qty: 1 },
+      { itemId: 'ing_honey', qty: 1 },
+    ],
+    energyGain: 20,
+    happinessGain: 30,
+    color: '#F472B6',
+  },
+  {
+    id: 'dish_floral_macaron',
+    name: 'Đĩa Macaron Hoa Ngọt',
+    category: 'sweet',
+    cookSeconds: 10,
+    ingredients: [
+      { itemId: 'ing_flour', qty: 1 },
+      { itemId: 'ing_egg', qty: 1 },
+      { itemId: 'ing_strawberry', qty: 1 },
+      { itemId: 'ing_honey', qty: 1 },
+    ],
+    energyGain: 26,
+    happinessGain: 32,
+    color: '#EC4899',
+  },
+  {
     id: 'dish_pumpkin_soup',
     name: 'Súp Bí Ngô Kem Sữa',
+    category: 'savory',
     cookSeconds: 10,
     ingredients: [
       { itemId: 'ing_pumpkin', qty: 1 },
@@ -382,6 +443,7 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
   {
     id: 'dish_butter_corn',
     name: 'Bắp Nướng Bơ Mật',
+    category: 'savory',
     cookSeconds: 8,
     ingredients: [
       { itemId: 'ing_corn', qty: 1 },
@@ -394,6 +456,7 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
   {
     id: 'dish_carrot_cookies',
     name: 'Bánh Quy Cà Rốt',
+    category: 'sweet',
     cookSeconds: 9,
     ingredients: [
       { itemId: 'ing_carrot', qty: 1 },
@@ -407,6 +470,7 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
   {
     id: 'dish_custard_pudding',
     name: 'Pudding Trứng Sữa',
+    category: 'sweet',
     cookSeconds: 8,
     ingredients: [
       { itemId: 'ing_egg', qty: 1 },
@@ -419,6 +483,7 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
   {
     id: 'dish_farm_salad',
     name: 'Salad Cầu Vồng Vườn',
+    category: 'savory',
     cookSeconds: 8,
     ingredients: [
       { itemId: 'ing_carrot', qty: 1 },
@@ -432,6 +497,7 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
   {
     id: 'dish_apple_pie',
     name: 'Bánh Pie Táo Thung Lũng',
+    category: 'sweet',
     cookSeconds: 11,
     ingredients: [
       { itemId: 'ing_apple', qty: 1 },
@@ -445,6 +511,7 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
   {
     id: 'dish_cheese_toast',
     name: 'Bánh Mì Nướng Phô Mai',
+    category: 'savory',
     cookSeconds: 10,
     ingredients: [
       { itemId: 'art_butter_bread', qty: 1 },
@@ -457,6 +524,7 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
   {
     id: 'dish_jam_tea_set',
     name: 'Set Trà Hoa & Mứt Dâu',
+    category: 'sweet',
     cookSeconds: 10,
     ingredients: [
       { itemId: 'art_flower_tea', qty: 1 },
@@ -700,6 +768,108 @@ export const VALLEY_INGREDIENT_DEFS: {
   })),
 ];
 
+export interface MutatedCropEntry {
+  uid: string;
+  cropId: string;
+  name: string;
+  variant: Exclude<CropMutationVariant, 'normal'>;
+  weightKg: number;
+  xuValue: number;
+  harvestedAt: number;
+}
+
+/**
+ * Balanced Xu Mây pricing for mutated crops sold at Bác Tom's stall:
+ * rewards gardening slightly while keeping bug-catching & fishing meaningful.
+ * Giant mutations scale upward strictly with weightKg.
+ */
+export function computeMutatedCropXuValue(
+  crop: CropDef,
+  variant: CropMutationVariant,
+  weightKg: number,
+): number {
+  if (variant === 'normal') return 0;
+  const isPremiumSeed = Boolean(crop.seedCostXu || crop.hybridOnly);
+  if (variant === 'gold') {
+    return isPremiumSeed ? 2 : 1;
+  }
+  if (variant === 'rainbow') {
+    return isPremiumSeed ? 3 : 2;
+  }
+  // 'giant': scales upward cleanly with weightKg
+  const minGiant = crop.minWeightKg * 2.8;
+  const maxGiant = crop.maxWeightKg * 3.95;
+  const ratio =
+    maxGiant > minGiant
+      ? Math.max(0, Math.min(1, (weightKg - minGiant) / (maxGiant - minGiant)))
+      : 0.5;
+  if (crop.id === 'pumpkin') {
+    if (weightKg >= 20) return 4;
+    if (weightKg >= 14) return 3;
+    return 2;
+  }
+  if (isPremiumSeed) {
+    return ratio >= 0.52 ? 3 : 2;
+  }
+  return ratio >= 0.48 ? 2 : 1;
+}
+
+export interface FeedMillRecipeDef {
+  id: string;
+  cropItemId: string;
+  name: string;
+  yieldQty: number;
+  processSeconds: number;
+  color: string;
+}
+
+export const FEED_MILL_RECIPES: FeedMillRecipeDef[] = [
+  {
+    id: 'feed_wheat',
+    cropItemId: 'ing_flour',
+    name: 'Cám Lúa Mì',
+    yieldQty: 3,
+    processSeconds: 8,
+    color: '#EAB308',
+  },
+  {
+    id: 'feed_carrot',
+    cropItemId: 'ing_carrot',
+    name: 'Viên Cà Rốt',
+    yieldQty: 3,
+    processSeconds: 8,
+    color: '#F97316',
+  },
+  {
+    id: 'feed_tomato',
+    cropItemId: 'ing_tomato',
+    name: 'Cám Cà Chua',
+    yieldQty: 3,
+    processSeconds: 8,
+    color: '#EF4444',
+  },
+  {
+    id: 'feed_corn',
+    cropItemId: 'ing_corn',
+    name: 'Bắp Nghiền Bổ Dưỡng',
+    yieldQty: 4,
+    processSeconds: 9,
+    color: '#FACC15',
+  },
+  {
+    id: 'feed_pumpkin',
+    cropItemId: 'ing_pumpkin',
+    name: 'Bánh Nén Bí Ngô',
+    yieldQty: 5,
+    processSeconds: 10,
+    color: '#EA580C',
+  },
+];
+
+export function getFeedMillRecipe(id: string): FeedMillRecipeDef | undefined {
+  return FEED_MILL_RECIPES.find((r) => r.id === id);
+}
+
 export const COW_MILK_COOLDOWN_MS = 40_000;
 export const COOP_EGG_COOLDOWN_MS = 32_000;
 export const COOP_MAX_EGGS = 3;
@@ -707,3 +877,4 @@ export const SHEEP_WOOL_COOLDOWN_MS = 45_000;
 export const HIVE_HONEY_COOLDOWN_MS = 36_000;
 export const MAX_SIMULTANEOUS_COOK_SLOTS = 3;
 export const MAX_ARTISAN_SLOTS = 3;
+export const MAX_FEED_MILL_SLOTS = 3;

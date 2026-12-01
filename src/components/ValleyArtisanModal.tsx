@@ -1,14 +1,5 @@
 import React from 'react';
-import {
-  Check,
-  Clock,
-  Cog,
-  Heart,
-  Sparkles,
-  UtensilsCrossed,
-  X,
-  Zap,
-} from 'lucide-react';
+import { Check, Clock, Cog, Sparkles, X } from 'lucide-react';
 import {
   ARTISAN_RECIPES,
   ArtisanRecipeDef,
@@ -26,7 +17,6 @@ interface ValleyArtisanModalProps {
   valleyTimeNow: number;
   onStartArtisanSlot: (recipe: ArtisanRecipeDef) => void;
   onCollectArtisanSlot: (slotIndex: number) => void;
-  onEatArtisan: (artId: string) => void;
 }
 
 export const ValleyArtisanModal: React.FC<ValleyArtisanModalProps> = ({
@@ -36,7 +26,6 @@ export const ValleyArtisanModal: React.FC<ValleyArtisanModalProps> = ({
   valleyTimeNow,
   onStartArtisanSlot,
   onCollectArtisanSlot,
-  onEatArtisan,
 }) => {
   if (!open) return null;
 
@@ -196,12 +185,6 @@ export const ValleyArtisanModal: React.FC<ValleyArtisanModalProps> = ({
                         <Clock className="h-2.5 w-2.5" />
                         {recipe.processSeconds}s
                       </span>
-                      <span className="inline-flex items-center gap-0.5 rounded-md bg-[#E8F6EE] px-1.5 py-0.5 text-[9.5px] font-extrabold text-[#2B7A57]">
-                        <Zap className="h-2.5 w-2.5" />+{recipe.energyGain}
-                      </span>
-                      <span className="inline-flex items-center gap-0.5 rounded-md bg-[#FCE7F3] px-1.5 py-0.5 text-[9.5px] font-extrabold text-[#BE185D]">
-                        <Heart className="h-2.5 w-2.5" />+{recipe.happinessGain}
-                      </span>
                     </div>
                   </div>
 
@@ -250,17 +233,6 @@ export const ValleyArtisanModal: React.FC<ValleyArtisanModalProps> = ({
                           : `Chế biến (${recipe.processSeconds}s)`}
                       </span>
                     </button>
-
-                    {ownedCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => onEatArtisan(recipe.id)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[#E6B88A] bg-[#FEF3C7] px-2.5 py-1.5 text-[11px] font-extrabold text-[#92400E] hover:bg-[#FDE68A] active:scale-95"
-                      >
-                        <UtensilsCrossed className="h-3 w-3" />
-                        <span>Ăn</span>
-                      </button>
-                    )}
                   </div>
                 </div>
               </div>

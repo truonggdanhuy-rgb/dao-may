@@ -1866,9 +1866,9 @@ export class CritterCharacterRig {
               : buildFish3DMesh(critterId);
 
       if (kind === 'dish') {
-        mesh.rotation.set(0.18, 0.25, 0);
-        mesh.scale.multiplyScalar(1.38);
-        this.caughtFishAnchor.position.set(0, 0.30, 0.44);
+        mesh.rotation.set(0.14, 0.25, 0);
+        mesh.scale.multiplyScalar(1.22);
+        this.caughtFishAnchor.position.set(0, 0.29, 0.48);
       } else if (kind === 'bug') {
         mesh.rotation.set(0.28, -Math.PI * 0.18, 0);
         mesh.scale.multiplyScalar(1.25);

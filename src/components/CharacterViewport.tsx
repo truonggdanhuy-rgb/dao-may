@@ -102,6 +102,7 @@ interface CharacterViewportProps {
   valleySheepLabelRef?: React.RefObject<HTMLDivElement | null>;
   valleyHiveLabelRef?: React.RefObject<HTMLDivElement | null>;
   valleyArtisanLabelRef?: React.RefObject<HTMLDivElement | null>;
+  valleyFeedMillLabelRef?: React.RefObject<HTMLDivElement | null>;
   valleyWellCanLabelRef?: React.RefObject<HTMLDivElement | null>;
   seatButtonRefs: React.MutableRefObject<(HTMLButtonElement | null)[]>;
   selectedPicnicSeat?: number | null;
@@ -166,6 +167,7 @@ interface CharacterViewportProps {
   sheepWoolReady?: boolean;
   hiveHoneyReady?: boolean;
   artisanActive?: boolean;
+  feedMillActive?: boolean;
   animalCare?: Record<AnimalGroupKey, AnimalCareEntry>;
   onNearbyFarmPlotChange?: (plot: FarmPlotState | null) => void;
   onTapFarmPlot?: (plotId: string) => void;
@@ -184,6 +186,7 @@ interface CharacterViewportProps {
     nearSheep: boolean;
     nearHive: boolean;
     nearArtisan: boolean;
+    nearFeedMill: boolean;
   }) => void;
   onInteractKitchen?: () => void;
   onInteractFarmer?: () => void;
@@ -192,6 +195,7 @@ interface CharacterViewportProps {
   onInteractSheep?: () => void;
   onInteractHive?: () => void;
   onInteractArtisan?: () => void;
+  onInteractFeedMill?: () => void;
 }
 
 const _moveVec = new THREE.Vector3();
@@ -232,6 +236,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   valleySheepLabelRef,
   valleyHiveLabelRef,
   valleyArtisanLabelRef,
+  valleyFeedMillLabelRef,
   valleyWellCanLabelRef,
   seatButtonRefs,
   selectedPicnicSeat = null,
@@ -285,6 +290,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   sheepWoolReady = false,
   hiveHoneyReady = false,
   artisanActive = false,
+  feedMillActive = false,
   animalCare,
   onNearbyFarmPlotChange,
   onTapFarmPlot,
@@ -299,6 +305,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onInteractSheep,
   onInteractHive,
   onInteractArtisan,
+  onInteractFeedMill,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [fallbackError, setFallbackError] = useState<string | null>(null);
@@ -381,6 +388,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   hiveHoneyReadyRef.current = hiveHoneyReady;
   const artisanActiveRef = useRef(artisanActive);
   artisanActiveRef.current = artisanActive;
+  const feedMillActiveRef = useRef(feedMillActive);
+  feedMillActiveRef.current = feedMillActive;
   const animalCareRef = useRef(animalCare);
   animalCareRef.current = animalCare;
   const onNearbyFarmPlotRef = useRef(onNearbyFarmPlotChange);
@@ -411,6 +420,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onInteractHiveRef.current = onInteractHive;
   const onInteractArtisanRef = useRef(onInteractArtisan);
   onInteractArtisanRef.current = onInteractArtisan;
+  const onInteractFeedMillRef = useRef(onInteractFeedMill);
+  onInteractFeedMillRef.current = onInteractFeedMill;
 
   // Physics refs synced from React signals
   const pendingJumpRef = useRef<boolean>(false);
@@ -687,6 +698,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       const valleyArtisanRayTargets = valleyStage
         ? valleyStage.getArtisanRayTargets()
         : [];
+      const valleyFeedMillAnchor: ValleyInteractAnchor | null = valleyStage
+        ? valleyStage.getFeedMillAnchor()
+        : null;
+      const valleyFeedMillRayTargets = valleyStage
+        ? valleyStage.getFeedMillRayTargets()
+        : [];
       const valleyWellCanAnchor: ValleyInteractAnchor | null = valleyStage
         ? valleyStage.getWellCanAnchor()
         : null;
@@ -725,6 +742,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         nearSheep: false,
         nearHive: false,
         nearArtisan: false,
+        nearFeedMill: false,
       });
       onNearbyFarmPlotRef.current?.(null);
 
@@ -1123,6 +1141,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         nearSheep: false,
         nearHive: false,
         nearArtisan: false,
+        nearFeedMill: false,
       };
       let swingLockTimer = 0;
       let swingTargetYaw = 0;
@@ -1312,6 +1331,17 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             if (ad <= 4.6 && _raycaster.intersectObjects(valleyArtisanRayTargets, false).length > 0) {
               onClosePetMenuRef.current?.();
               onInteractArtisanRef.current?.();
+              return;
+            }
+          }
+          if (valleyFeedMillAnchor) {
+            const fmd = Math.hypot(
+              rig.root.position.x - valleyFeedMillAnchor.groundX,
+              rig.root.position.z - valleyFeedMillAnchor.groundZ,
+            );
+            if (fmd <= 4.6 && _raycaster.intersectObjects(valleyFeedMillRayTargets, false).length > 0) {
+              onClosePetMenuRef.current?.();
+              onInteractFeedMillRef.current?.();
               return;
             }
           }
@@ -2226,6 +2256,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             hiveHoneyReadyRef.current,
             artisanActiveRef.current,
             animalCareRef.current,
+            feedMillActiveRef.current,
           );
           valleyStage.update(elapsed, delta);
         }
@@ -2946,6 +2977,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             valleyArtisanLabelRef,
             3.5,
           );
+          const nearFeedMill = projectValleyAnchor(
+            valleyFeedMillAnchor,
+            valleyFeedMillLabelRef,
+            3.5,
+          );
           const nearWellCan = projectValleyAnchor(
             valleyWellCanAnchor,
             valleyWellCanLabelRef,
@@ -2964,7 +3000,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             nearCoop !== lastValleyProx.nearCoop ||
             nearSheep !== lastValleyProx.nearSheep ||
             nearHive !== lastValleyProx.nearHive ||
-            nearArtisan !== lastValleyProx.nearArtisan
+            nearArtisan !== lastValleyProx.nearArtisan ||
+            nearFeedMill !== lastValleyProx.nearFeedMill
           ) {
             lastValleyProx = {
               nearKitchen,
@@ -2974,6 +3011,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               nearSheep,
               nearHive,
               nearArtisan,
+              nearFeedMill,
             };
             onValleyProximityRef.current?.(lastValleyProx);
           }

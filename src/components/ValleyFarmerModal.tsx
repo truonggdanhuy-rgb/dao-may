@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { Clock, Package, Sprout, Store, X } from 'lucide-react';
+import { Clock, Coins, Package, Sparkles, Sprout, Store, X } from 'lucide-react';
 import {
   BUYABLE_SEED_CROPS,
   CropDef,
   VALLEY_SUPPLY_CATALOG,
   ValleySupplyDef,
+  getCropById,
 } from '../features/farming/farmingCatalog';
 import { TownPlayerState } from '../types/townSystem';
 import { Item3DIcon } from './Item3DIcon';
 
-type FarmerTab = 'seeds' | 'supplies';
+type FarmerTab = 'seeds' | 'supplies' | 'mutate';
 
 interface ValleyFarmerModalProps {
   open: boolean;
@@ -17,6 +18,8 @@ interface ValleyFarmerModalProps {
   townState: TownPlayerState;
   onBuySeedPack: (crop: CropDef) => void;
   onBuyValleySupply: (supply: ValleySupplyDef) => void;
+  onSellMutatedCrop: (uid: string) => void;
+  onSellAllMutatedCrops: () => void;
 }
 
 export const ValleyFarmerModal: React.FC<ValleyFarmerModalProps> = ({
@@ -25,6 +28,8 @@ export const ValleyFarmerModal: React.FC<ValleyFarmerModalProps> = ({
   townState,
   onBuySeedPack,
   onBuyValleySupply,
+  onSellMutatedCrop,
+  onSellAllMutatedCrops,
 }) => {
   const [tab, setTab] = useState<FarmerTab>('seeds');
 
@@ -32,6 +37,8 @@ export const ValleyFarmerModal: React.FC<ValleyFarmerModalProps> = ({
 
   const woodCount = townState.inventory.mat_wood ?? 0;
   const stoneCount = townState.inventory.mat_stone ?? 0;
+  const mutatedList = townState.mutatedCropBasket;
+  const totalMutatedXu = mutatedList.reduce((sum, item) => sum + item.xuValue, 0);
 
   return (
     <div
@@ -42,7 +49,7 @@ export const ValleyFarmerModal: React.FC<ValleyFarmerModalProps> = ({
     >
       <section
         aria-label="Quầy Hạt Giống Bác Tom"
-        className="flex max-h-[min(84dvh,560px)] w-[min(470px,100%)] flex-col overflow-hidden rounded-3xl border-[3px] border-[#4E9653] bg-[#FFFDF7] shadow-2xl"
+        className="flex max-h-[min(86dvh,590px)] w-[min(480px,100%)] flex-col overflow-hidden rounded-3xl border-[3px] border-[#4E9653] bg-[#FFFDF7] shadow-2xl"
       >
         <header className="flex items-center justify-between gap-2 bg-[#4E9653] px-4 py-2.5 text-white">
           <div className="flex items-center gap-2">
@@ -69,13 +76,13 @@ export const ValleyFarmerModal: React.FC<ValleyFarmerModalProps> = ({
           </button>
         </header>
 
-        {/* Sub-tabs */}
+        {/* 3 Sub-tabs */}
         <div className="border-b border-[#EAE0CF] bg-[#F5F8EC] px-3 py-2">
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#E2EAD3] p-1">
+          <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#E2EAD3] p-1">
             <button
               type="button"
               onClick={() => setTab('seeds')}
-              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-extrabold transition-colors whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition-colors whitespace-nowrap sm:text-xs ${
                 tab === 'seeds'
                   ? 'bg-[#FFFDF7] text-[#2D2620] shadow-xs'
                   : 'text-[#556B4E] hover:text-[#2D2620]'
@@ -87,14 +94,26 @@ export const ValleyFarmerModal: React.FC<ValleyFarmerModalProps> = ({
             <button
               type="button"
               onClick={() => setTab('supplies')}
-              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-extrabold transition-colors whitespace-nowrap ${
+              className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition-colors whitespace-nowrap sm:text-xs ${
                 tab === 'supplies'
                   ? 'bg-[#FFFDF7] text-[#2D2620] shadow-xs'
                   : 'text-[#556B4E] hover:text-[#2D2620]'
               }`}
             >
               <Package className="h-3.5 w-3.5 text-[#B45309]" />
-              <span>Vật Tư (Xu Mây)</span>
+              <span>Vật Tư</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('mutate')}
+              className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition-colors whitespace-nowrap sm:text-xs ${
+                tab === 'mutate'
+                  ? 'bg-[#FFFDF7] text-[#2D2620] shadow-xs'
+                  : 'text-[#556B4E] hover:text-[#2D2620]'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-[#D97706]" />
+              <span>Đột Biến ({mutatedList.length})</span>
             </button>
           </div>
         </div>
@@ -164,7 +183,7 @@ export const ValleyFarmerModal: React.FC<ValleyFarmerModalProps> = ({
                 })}
               </div>
             </div>
-          ) : (
+          ) : tab === 'supplies' ? (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {VALLEY_SUPPLY_CATALOG.map((sup) => {
                 const owned = townState.inventory[sup.id] ?? 0;
@@ -208,6 +227,92 @@ export const ValleyFarmerModal: React.FC<ValleyFarmerModalProps> = ({
                   </div>
                 );
               })}
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              <div className="rounded-xl bg-[#FEF6E8] px-3 py-2 text-[10.5px] font-bold text-[#7C4B1C]">
+                Bác Tom thu mua nông sản & hoa đột biến bằng Xu Mây: cây Khổng lồ càng nặng cân càng được giá cao!
+              </div>
+
+              {mutatedList.length === 0 ? (
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#DFD2BD] bg-[#FAF4E8] py-10 text-center">
+                  <Sparkles className="mb-1.5 h-7 w-7 text-[#D97706]" />
+                  <p className="text-xs font-bold text-[#7A6350]">
+                    Chưa có cây đột biến trong Túi vườn
+                  </p>
+                  <p className="mt-0.5 text-[10.5px] font-medium text-[#9A8570]">
+                    Bón phân hoặc chăm sóc luống để nảy ra giống Khổng lồ, Vàng hoặc Cầu vồng!
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={onSellAllMutatedCrops}
+                    className="flex w-full items-center justify-between rounded-2xl border border-[#469B6C] bg-[#E8F6EE] px-3.5 py-2 text-xs font-extrabold text-[#1E5E42] active:scale-[0.99]"
+                  >
+                    <span>Bán tất cả ({mutatedList.length} cây đột biến)</span>
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-[#469B6C] px-2.5 py-1 text-[11px] text-white">
+                      <Coins className="h-3.5 w-3.5" />
+                      +{totalMutatedXu} Xu
+                    </span>
+                  </button>
+
+                  <div className="space-y-1.5">
+                    {[...mutatedList].reverse().map((entry) => {
+                      const def = getCropById(entry.cropId);
+                      const iconId = def?.harvestItemId ?? entry.cropId;
+                      const variantLabel =
+                        entry.variant === 'rainbow'
+                          ? 'Cầu vồng'
+                          : entry.variant === 'gold'
+                            ? 'Vàng'
+                            : 'Khổng lồ';
+                      const badgeCls =
+                        entry.variant === 'rainbow'
+                          ? 'bg-[#A855F7]'
+                          : entry.variant === 'gold'
+                            ? 'bg-[#D97706]'
+                            : 'bg-[#16A34A]';
+
+                      return (
+                        <div
+                          key={entry.uid}
+                          className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#E6D6BE] bg-[#FAF4E8] px-2.5 py-2"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E2D4BD] bg-[#FFFDF7]">
+                              <Item3DIcon itemId={iconId} className="h-9 w-9" />
+                              <span
+                                className={`absolute -bottom-1 -right-1 rounded px-1 py-0.5 text-[8.5px] font-extrabold text-white ${badgeCls}`}
+                              >
+                                {variantLabel}
+                              </span>
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-extrabold text-[#2D2620]">
+                                {entry.name} ({variantLabel})
+                              </p>
+                              <p className="text-[10.5px] font-bold tabular-nums text-[#6B5D50]">
+                                Cân nặng: {entry.weightKg.toFixed(2)} kg
+                              </p>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => onSellMutatedCrop(entry.uid)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#D97706] px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#B45309] active:scale-95"
+                          >
+                            <Coins className="h-3 w-3" />
+                            <span>Bán +{entry.xuValue} Xu</span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>

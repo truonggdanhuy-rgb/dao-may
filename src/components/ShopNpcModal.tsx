@@ -6,18 +6,19 @@ import {
   Egg,
   Feather,
   Fish,
-  Flower2,
+  Flame,
   Gift,
   Hammer,
   Heart,
   PawPrint,
   ScrollText,
+  ShieldCheck,
   Shirt,
   Sparkles,
   Utensils,
+  Wrench,
   X,
 } from 'lucide-react';
-import { FLOWER_ITEM_IDS } from '../features/farming/farmingCatalog';
 import {
   BOTTOM_COLOR_SWATCHES,
   BOTTOM_OPTIONS,
@@ -119,7 +120,7 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
     >
       <section
         aria-label={`${spec.buildingName} - ${spec.name}`}
-        className="flex max-h-[min(86dvh,560px)] w-[min(460px,100%)] flex-col overflow-hidden rounded-3xl border-[3px] bg-[#FFFDF7] shadow-2xl"
+        className="flex max-h-[min(88dvh,620px)] w-[min(520px,100%)] flex-col overflow-hidden rounded-3xl border-[3px] bg-[#FFFDF7] shadow-2xl"
         style={{ borderColor: spec.accentColor }}
       >
         {/* Header */}
@@ -127,27 +128,27 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
           className="flex items-center justify-between gap-2 px-4 py-3 text-white"
           style={{ backgroundColor: spec.accentColor }}
         >
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <span
               className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl border-2 border-white/50 text-sm font-extrabold shadow-sm"
               style={{ backgroundColor: spec.furColor, color: '#2D2620' }}
             >
               {spec.name[0]}
             </span>
-            <div className="min-w-0">
-              <h2 className="truncate font-display text-sm font-extrabold leading-tight">
+            <div className="min-w-0 flex-1">
+              <h2 className="font-display text-sm font-extrabold leading-tight">
                 {spec.buildingName}
               </h2>
-              <p className="truncate text-[11px] font-semibold text-white/90">
+              <p className="text-[11px] font-semibold leading-snug text-white/90">
                 {spec.name} • {spec.roleTitle}
               </p>
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2.5 py-1 text-xs font-extrabold text-[#92400E] shadow-sm">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3C7] px-2.5 py-1 text-[11.5px] font-extrabold tabular-nums text-[#92400E] shadow-sm">
               <Coins className="h-3.5 w-3.5 text-[#D97706]" />
-              {townState.xuMay} Xu Mây
+              {townState.xuMay} Xu
             </span>
             <button
               type="button"
@@ -161,44 +162,10 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
         </header>
 
         {/* NPC Dialogue Box */}
-        <div className="flex items-center justify-between gap-2 border-b border-[#EFE6D6] bg-[#F7EFE2] px-4 py-2">
-          <p className="min-w-0 flex-1 text-[11.5px] font-medium leading-snug text-[#3B3128]">
+        <div className="border-b border-[#EFE6D6] bg-[#F7EFE2] px-4 py-2.5">
+          <p className="min-w-0 text-[11.5px] font-medium leading-snug text-[#3B3128]">
             “{feedback}”
           </p>
-          {(() => {
-            const giftFlowerId = FLOWER_ITEM_IDS.find(
-              (id) => (townState.inventory[id] ?? 0) > 0,
-            );
-            if (!giftFlowerId) return null;
-            return (
-              <button
-                type="button"
-                onClick={() => {
-                  onUpdateTownState((prev) => {
-                    const cur = prev.inventory[giftFlowerId] ?? 0;
-                    if (cur <= 0) return prev;
-                    return {
-                      ...prev,
-                      inventory: {
-                        ...prev.inventory,
-                        [giftFlowerId]: cur - 1,
-                      },
-                    };
-                  });
-                  onAdjustStats(0, 5);
-                  onWaveNpc(buildingId);
-                  playCraftSound();
-                  setFeedback(
-                    `Cảm ơn bông ${getItemDisplayName(giftFlowerId)} thật thơm! (+5 Vui)`,
-                  );
-                }}
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#F472B6] bg-[#FDF2F8] px-2.5 py-1 text-[10.5px] font-extrabold text-[#BE185D] hover:bg-[#FCE7F3] active:scale-95"
-              >
-                <Flower2 className="h-3.5 w-3.5" />
-                <span>Tặng hoa</span>
-              </button>
-            );
-          })()}
         </div>
 
         {/* Scrollable Shop Body */}
@@ -428,22 +395,75 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
             </div>
           )}
 
-          {/* 3. XƯỞNG RÈN (Ultra-compact visual grid — zero excess whitespace or long scroll) */}
+          {/* 3. XƯỞNG RÈN (Detailed Hearth, Resource Bar & Readable Full-Text Forge Cards) */}
           {buildingId === 'blacksmith' && (
-            <div className="space-y-2.5">
-              {/* Tool Crafting Section */}
-              <div>
+            <div className="space-y-3">
+              {/* Forge Hearth Resource Summary */}
+              <div className="rounded-2xl border border-[#E6CFC2] bg-[#FAF0E8] p-2.5">
                 <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <p className="flex items-center gap-1 text-[11px] font-extrabold text-[#2D2620]">
-                    <Hammer className="h-3.5 w-3.5 text-[#A14635]" />
-                    Rèn Công Cụ
-                  </p>
-                  <span className="rounded-md bg-[#E8F6EE] px-2 py-0.5 text-[9.5px] font-bold text-[#2B6E4A]">
-                    Rìu • Cuốc vườn
+                  <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#7A3022]">
+                    <Flame className="h-3.5 w-3.5 text-[#EA580C]" />
+                    Kho nguyên liệu lò rèn của bạn
+                  </span>
+                  <span className="text-[10px] font-bold text-[#8A5B47]">
+                    Lò đang đỏ lửa
                   </span>
                 </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  {[
+                    { id: 'mat_wood', label: 'Gỗ thông' },
+                    { id: 'mat_stone', label: 'Đá khoáng' },
+                    { id: 'mat_iron', label: 'Thỏi sắt' },
+                    { id: 'mat_crystal', label: 'Pha lê' },
+                  ].map((res) => (
+                    <div
+                      key={res.id}
+                      className="flex items-center gap-1.5 rounded-xl border border-[#EAD7C9] bg-[#FFFDF8] px-2 py-1"
+                    >
+                      <Item3DIcon itemId={res.id} className="h-5 w-5 shrink-0" />
+                      <div className="min-w-0 leading-tight">
+                        <p className="text-[10px] font-bold text-[#5A4E43]">
+                          {res.label}
+                        </p>
+                        <p className="text-[11px] font-extrabold tabular-nums text-[#2D2620]">
+                          x{townState.inventory[res.id] ?? 0}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
 
-                <div className="grid grid-cols-2 gap-1.5">
+              {/* Segmented Sub-tabs */}
+              <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#EFE1D4] p-1">
+                <button
+                  type="button"
+                  onClick={() => setSubTab('tab1')}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-extrabold transition-colors ${
+                    subTab === 'tab1'
+                      ? 'bg-[#FFFDF7] text-[#7A3022] shadow-xs'
+                      : 'text-[#6B5044] hover:text-[#2D2620]'
+                  }`}
+                >
+                  <Hammer className="h-3.5 w-3.5 text-[#A14635]" />
+                  <span>Đe Rèn Công Cụ</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubTab('tab2')}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-extrabold transition-colors ${
+                    subTab === 'tab2'
+                      ? 'bg-[#FFFDF7] text-[#7A3022] shadow-xs'
+                      : 'text-[#6B5044] hover:text-[#2D2620]'
+                  }`}
+                >
+                  <Flame className="h-3.5 w-3.5 text-[#EA580C]" />
+                  <span>Lò Nung & Khoáng Sản</span>
+                </button>
+              </div>
+
+              {subTab === 'tab1' ? (
+                <div className="space-y-2">
                   {TOOL_CATALOG.filter(
                     (t) => t.category !== 'fishing_rod' && t.category !== 'bug_net',
                   ).map((tool) => {
@@ -453,131 +473,189 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                     const hasAllMats = tool.recipe.every(
                       (req) => (townState.inventory[req.itemId] ?? 0) >= req.qty,
                     );
+                    const roleDesc =
+                      tool.category === 'axe'
+                        ? 'Đốn cây thông lấy Gỗ Thông Mây trên đảo'
+                        : tool.category === 'pickaxe'
+                          ? 'Đập tảng đá lấy Đá Khoáng & quặng rèn'
+                          : 'Xới cỏ thành ô đất trồng tại Thung Lũng';
+                    const durPct = Math.min(100, Math.round((tool.maxDurability / 144) * 100));
 
                     return (
                       <div
                         key={tool.id}
-                        className="flex flex-col justify-between gap-1.5 rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2"
+                        className="rounded-2xl border border-[#E6D6C6] bg-[#FAF4E8] p-3"
                       >
-                        <div className="flex items-center gap-2">
-                          <div className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#E2D6C3] bg-[#FFFDF7]">
-                            <Item3DIcon itemId={tool.id} className="h-8 w-8" />
+                        <div className="flex items-start gap-3">
+                          <div className="relative flex h-13 w-13 shrink-0 items-center justify-center rounded-2xl border border-[#DFCEBC] bg-[#FFFDF7] shadow-2xs">
+                            <Item3DIcon itemId={tool.id} className="h-10 w-10" />
                             {ownedCount > 0 && (
-                              <span className="absolute -bottom-1 -right-1 rounded bg-[#2D2620] px-1 text-[9px] font-extrabold text-white">
+                              <span className="absolute -bottom-1 -right-1 rounded-md bg-[#2D2620] px-1.5 py-0.5 text-[9.5px] font-extrabold tabular-nums text-white">
                                 x{ownedCount}
                               </span>
                             )}
                           </div>
+
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-1">
-                              <p className="truncate text-[11.5px] font-extrabold text-[#2D2620]">
+                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+                              <h3 className="text-[13px] font-extrabold leading-snug text-[#2D2620]">
                                 {tool.name}
-                              </p>
-                              <span className="shrink-0 rounded bg-[#EDE2CF] px-1 py-0.5 text-[9px] font-bold text-[#6B5D50]">
-                                Bền {tool.maxDurability}
+                              </h3>
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
+                                  tool.tier === 'stone'
+                                    ? 'bg-[#E2E8F0] text-[#334155]'
+                                    : 'bg-[#F5E6D3] text-[#7C4B2C]'
+                                }`}
+                              >
+                                <Wrench className="h-2.5 w-2.5" />
+                                {tool.tier === 'stone' ? 'Cấp Đá' : 'Cấp Gỗ'}
                               </span>
                             </div>
-                            <div className="mt-1 flex flex-wrap gap-1">
-                              {tool.recipe.map((req) => {
-                                const have = townState.inventory[req.itemId] ?? 0;
-                                const ok = have >= req.qty;
-                                return (
-                                  <span
-                                    key={req.itemId}
-                                    className={`rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
-                                      ok
-                                        ? 'bg-[#E5F4EC] text-[#1E6B43]'
-                                        : 'bg-[#FDE8E8] text-[#B91C1C]'
-                                    }`}
-                                  >
-                                    {getItemDisplayName(req.itemId).split(' ')[0]} {have}/{req.qty}
-                                  </span>
-                                );
-                              })}
+
+                            <p className="mt-0.5 text-[11px] font-medium leading-snug text-[#6B5D50]">
+                              {roleDesc}
+                            </p>
+
+                            {/* Durability bar + exact count */}
+                            <div className="mt-1.5 flex items-center gap-2">
+                              <span className="inline-flex shrink-0 items-center gap-1 text-[10.5px] font-bold tabular-nums text-[#5A4E43]">
+                                <ShieldCheck className="h-3 w-3 text-[#2B7A57]" />
+                                Độ bền {tool.maxDurability} lần
+                              </span>
+                              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#E5D7C6]">
+                                <div
+                                  className={`h-full rounded-full ${
+                                    tool.tier === 'stone' ? 'bg-[#D97706]' : 'bg-[#65A30D]'
+                                  }`}
+                                  style={{ width: `${Math.max(14, durPct)}%` }}
+                                />
+                              </div>
+                            </div>
+
+                            {/* Full recipe chips & Forge action */}
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex flex-wrap gap-1">
+                                {tool.recipe.map((req) => {
+                                  const have = townState.inventory[req.itemId] ?? 0;
+                                  const ok = have >= req.qty;
+                                  return (
+                                    <span
+                                      key={req.itemId}
+                                      className={`rounded-lg border px-2 py-0.5 text-[10.5px] font-bold tabular-nums ${
+                                        ok
+                                          ? 'border-[#B6E0C8] bg-[#ECF9F1] text-[#1E6B43]'
+                                          : 'border-[#F2C6C6] bg-[#FDF2F2] text-[#B91C1C]'
+                                      }`}
+                                    >
+                                      {getItemDisplayName(req.itemId)}: {have}/{req.qty}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={!hasAllMats || isFull}
+                                onClick={() => {
+                                  if (!hasAllMats || isFull) return;
+                                  onUpdateTownState((prev) => {
+                                    const nextInv = { ...prev.inventory };
+                                    for (const req of tool.recipe) {
+                                      nextInv[req.itemId] = Math.max(
+                                        0,
+                                        (nextInv[req.itemId] ?? 0) - req.qty,
+                                      );
+                                    }
+                                    const curStack = prev.toolStacks[tool.id];
+                                    const nextCount = Math.min(
+                                      MAX_TOOL_STACK,
+                                      (curStack?.count ?? 0) + 1,
+                                    );
+                                    return {
+                                      ...prev,
+                                      inventory: nextInv,
+                                      toolStacks: {
+                                        ...prev.toolStacks,
+                                        [tool.id]: {
+                                          count: nextCount,
+                                          currentDurability:
+                                            curStack && curStack.count > 0
+                                              ? curStack.currentDurability
+                                              : tool.maxDurability,
+                                        },
+                                      },
+                                      equippedToolId: prev.equippedToolId ?? tool.id,
+                                    };
+                                  });
+                                  playCraftSound();
+                                  onWaveNpc('blacksmith');
+                                  setFeedback(
+                                    `Keng keng! Bruno đã rèn xong ${tool.name} (độ bền ${tool.maxDurability}) cho bạn!`,
+                                  );
+                                }}
+                                className={`shrink-0 rounded-xl px-3.5 py-1.5 text-[11px] font-extrabold transition-transform ${
+                                  isFull
+                                    ? 'bg-[#E5DAC7] text-[#8C7B6B]'
+                                    : hasAllMats
+                                      ? 'bg-[#A14635] text-white shadow-xs hover:bg-[#8A392A] active:scale-95'
+                                      : 'bg-[#E5DAC7] text-[#8C7B6B]'
+                                }`}
+                              >
+                                {isFull
+                                  ? 'Đầy (x99)'
+                                  : hasAllMats
+                                    ? 'Rèn ngay'
+                                    : 'Thiếu đồ'}
+                              </button>
                             </div>
                           </div>
                         </div>
-
-                        <button
-                          type="button"
-                          disabled={!hasAllMats || isFull}
-                          onClick={() => {
-                            if (!hasAllMats || isFull) return;
-                            onUpdateTownState((prev) => {
-                              const nextInv = { ...prev.inventory };
-                              for (const req of tool.recipe) {
-                                nextInv[req.itemId] = Math.max(
-                                  0,
-                                  (nextInv[req.itemId] ?? 0) - req.qty,
-                                );
-                              }
-                              const curStack = prev.toolStacks[tool.id];
-                              const nextCount = Math.min(
-                                MAX_TOOL_STACK,
-                                (curStack?.count ?? 0) + 1,
-                              );
-                              return {
-                                ...prev,
-                                inventory: nextInv,
-                                toolStacks: {
-                                  ...prev.toolStacks,
-                                  [tool.id]: {
-                                    count: nextCount,
-                                    currentDurability:
-                                      curStack && curStack.count > 0
-                                        ? curStack.currentDurability
-                                        : tool.maxDurability,
-                                  },
-                                },
-                                equippedToolId: prev.equippedToolId ?? tool.id,
-                              };
-                            });
-                            playCraftSound();
-                            onWaveNpc('blacksmith');
-                            setFeedback(
-                              `Keng keng! Bruno đã rèn xong ${tool.name} (độ bền ${tool.maxDurability}) cho bạn!`,
-                            );
-                          }}
-                          className={`w-full rounded-xl py-1 text-[10.5px] font-extrabold transition-transform ${
-                            isFull
-                              ? 'bg-[#E5DAC7] text-[#8C7B6B]'
-                              : hasAllMats
-                                ? 'bg-[#A14635] text-white active:scale-95'
-                                : 'bg-[#E5DAC7] text-[#8C7B6B]'
-                          }`}
-                        >
-                          {isFull ? 'Đầy (x99)' : hasAllMats ? 'Rèn ngay' : 'Thiếu đồ'}
-                        </button>
                       </div>
                     );
                   })}
                 </div>
-              </div>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="rounded-2xl border border-[#F3D1B0] bg-[#FFF4E8] px-3 py-2 text-[11px] font-semibold leading-snug text-[#7C3D1E]">
+                    Quặng tinh luyện trong lò cao của Bruno — dùng để rèn công cụ đá hoặc chế tạo bản vẽ kiến trúc tại Xưởng của Milo.
+                  </div>
 
-              {/* Compact 3-Column Forged Raw Materials */}
-              <div>
-                <p className="mb-1 text-[10.5px] font-bold text-[#5A4E43]">
-                  Nguyên liệu lò rèn (1 Xu Mây)
-                </p>
-                <div className="grid grid-cols-3 gap-1.5">
                   {BLACKSMITH_CATALOG.map((item) => {
                     const qty = townState.inventory[item.id] ?? 0;
+                    const usageHint =
+                      item.id === 'mat_stone'
+                        ? 'Rèn Rìu Đá, Cuốc Đá, Cuốc Vườn Đá & đổi hạt hoa'
+                        : item.id === 'mat_iron'
+                          ? 'Chế tạo bản vẽ kiến trúc bền chắc'
+                          : 'Chế tạo Đèn Lồng & công trình phát sáng';
                     return (
                       <div
                         key={item.id}
-                        className="flex flex-col items-center justify-between rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-1.5 text-center"
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6D6C6] bg-[#FAF4E8] p-3"
                       >
-                        <div className="relative flex h-9 w-9 items-center justify-center rounded-lg bg-[#FFFDF7]">
-                          <Item3DIcon itemId={item.id} className="h-8 w-8" />
-                          {qty > 0 && (
-                            <span className="absolute -bottom-1 -right-1 rounded bg-[#2D2620] px-1 text-[9px] font-extrabold text-white">
-                              x{qty}
-                            </span>
-                          )}
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#DFCEBC] bg-[#FFFDF7]">
+                            <Item3DIcon itemId={item.id} className="h-9 w-9" />
+                            {qty > 0 && (
+                              <span className="absolute -bottom-1 -right-1 rounded-md bg-[#2D2620] px-1.5 py-0.5 text-[9.5px] font-extrabold tabular-nums text-white">
+                                x{qty}
+                              </span>
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <h3 className="text-[13px] font-extrabold leading-snug text-[#2D2620]">
+                              {item.name}
+                            </h3>
+                            <p className="text-[11px] font-medium leading-snug text-[#5A4E43]">
+                              {item.desc}
+                            </p>
+                            <p className="mt-0.5 text-[10px] font-bold text-[#A14635]">
+                              Công dụng: {usageHint}
+                            </p>
+                          </div>
                         </div>
-                        <p className="mt-1 truncate max-w-full text-[10px] font-extrabold text-[#2D2620]">
-                          {item.name}
-                        </p>
+
                         <button
                           type="button"
                           onClick={() =>
@@ -593,7 +671,7 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                               `Đã nhận 1 ${item.name} nóng hổi từ lò rèn!`,
                             )
                           }
-                          className="mt-1 w-full rounded-lg bg-[#7C4B3B] py-1 text-[10px] font-extrabold text-white active:scale-95"
+                          className="shrink-0 rounded-xl bg-[#A14635] px-3 py-2 text-[11px] font-extrabold text-white shadow-xs hover:bg-[#8A392A] active:scale-95"
                         >
                           Mua • 1 Xu
                         </button>
@@ -601,7 +679,7 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                     );
                   })}
                 </div>
-              </div>
+              )}
             </div>
           )}
 

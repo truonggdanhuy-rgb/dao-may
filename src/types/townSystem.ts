@@ -10,6 +10,7 @@ import {
   CropRecordEntry,
   FarmPlotState,
   KITCHEN_RECIPES,
+  MutatedCropEntry,
   VALLEY_INGREDIENT_DEFS,
   createInitialFarmPlots,
 } from '../features/farming/farmingCatalog';
@@ -695,7 +696,9 @@ export interface TownPlayerState {
   animalCare: Record<AnimalGroupKey, AnimalCareEntry>;
   kitchenSlots: CookingSlotState[];
   artisanSlots: CookingSlotState[];
+  feedMillSlots: CookingSlotState[];
   cropRecords: Record<string, CropRecordEntry>;
+  mutatedCropBasket: MutatedCropEntry[];
   fishBasket: CaughtFishEntry[];
   bugBasket: CaughtBugEntry[];
   fishRecords: Record<string, number>;
@@ -819,7 +822,9 @@ export function getDefaultTownPlayerState(): TownPlayerState {
     animalCare: getDefaultAnimalCare(),
     kitchenSlots: [],
     artisanSlots: [],
+    feedMillSlots: [],
     cropRecords: getDefaultCropRecords(),
+    mutatedCropBasket: [],
     fishBasket: [],
     bugBasket: [],
     fishRecords: getDefaultFishRecords(),
@@ -997,7 +1002,9 @@ export function loadTownPlayerState(): TownPlayerState {
       animalCare: mergedAnimalCare,
       kitchenSlots: Array.isArray(parsed.kitchenSlots) ? parsed.kitchenSlots : [],
       artisanSlots: Array.isArray(parsed.artisanSlots) ? parsed.artisanSlots : [],
+      feedMillSlots: Array.isArray(parsed.feedMillSlots) ? parsed.feedMillSlots : [],
       cropRecords: mergedCropRecords,
+      mutatedCropBasket: Array.isArray(parsed.mutatedCropBasket) ? parsed.mutatedCropBasket : [],
       fishBasket: loadedFishBasket,
       bugBasket: loadedBugBasket,
       fishRecords: mergedFishRecords,

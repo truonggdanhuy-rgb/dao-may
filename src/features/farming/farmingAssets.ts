@@ -4,57 +4,106 @@ import { CropMutationVariant, getCropById } from './farmingCatalog';
 
 /**
  * Garden Hoe (wood or stone tier) anchored at grip (0,0,0), shaft extending +Y, blade +Z.
+ * Sculpted ash-wood handle, leather grip wrap, pinned ferrule collar & beveled weeding blade.
  */
 export function buildHoeMesh(tier: 'wood' | 'stone' = 'wood'): THREE.Group {
   const g = new THREE.Group();
   const isStone = tier === 'stone';
-  const handleMat = createToonMaterial(isStone ? '#7B4E2D' : '#C68B56');
-  const headMat = createToonMaterial(isStone ? '#7B8794' : '#8C522B');
-  const collarMat = createToonMaterial(isStone ? '#CBD5E1' : '#D9A441');
+  const shaftMat = createToonMaterial(isStone ? '#845431' : '#C88D55');
+  const gripMat = createToonMaterial(isStone ? '#5C3A21' : '#9E6639');
+  const collarMat = createToonMaterial(isStone ? '#CBD5E1' : '#D4A045');
+  const bladeMat = createToonMaterial(isStone ? '#7B8998' : '#8A522B');
+  const edgeMat = createToonMaterial(isStone ? '#CBD5E1' : '#C78A52');
+  const rivetMat = createToonMaterial('#FACC15');
 
+  // Tapered main ash handle + stitched grip sleeve
   const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.026, 0.03, 0.78, 10),
-    handleMat,
+    new THREE.CylinderGeometry(0.025, 0.031, 0.78, 12),
+    shaftMat,
   );
   shaft.position.y = 0.27;
   g.add(shaft);
 
-  const collar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.038, 0.038, 0.06, 10),
-    collarMat,
+  const gripSleeve = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.033, 0.24, 12),
+    gripMat,
   );
-  collar.position.y = 0.62;
-  g.add(collar);
+  gripSleeve.position.y = 0.02;
+  g.add(gripSleeve);
 
-  // Curved garden hoe blade extending forward (+Z) and angling slightly downward
-  const bladeShape = new THREE.Shape();
-  bladeShape.moveTo(-0.025, 0.022);
-  bladeShape.lineTo(0.185, 0.012);
-  bladeShape.quadraticCurveTo(0.225, -0.02, 0.205, -0.145);
-  bladeShape.lineTo(0.125, -0.125);
-  bladeShape.quadraticCurveTo(0.138, -0.04, -0.025, -0.025);
-  bladeShape.closePath();
-
-  const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
-    depth: isStone ? 0.135 : 0.118,
-    bevelEnabled: true,
-    bevelThickness: 0.008,
-    bevelSize: 0.006,
-    bevelSegments: 2,
-  });
-  bladeGeo.translate(0, 0, -(isStone ? 0.0675 : 0.059));
-  bladeGeo.rotateY(-Math.PI / 2);
-
-  const blade = new THREE.Mesh(bladeGeo, headMat);
-  blade.position.set(0, 0.635, 0.015);
-  g.add(blade);
+  for (const ry of [-0.07, 0.02, 0.11]) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.032, 0.005, 6, 12),
+      collarMat,
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = ry;
+    g.add(ring);
+  }
 
   const pommel = new THREE.Mesh(
-    new THREE.SphereGeometry(0.034, 8, 8),
-    handleMat,
+    new THREE.SphereGeometry(0.036, 10, 8),
+    collarMat,
   );
-  pommel.position.y = -0.12;
+  pommel.scale.set(1, 0.8, 1);
+  pommel.position.y = -0.125;
   g.add(pommel);
+
+  // Flanged socket collar + side rivets
+  const socketCollar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.042, 0.036, 0.095, 12),
+    collarMat,
+  );
+  socketCollar.position.y = 0.635;
+  g.add(socketCollar);
+
+  for (const sx of [-0.042, 0.042]) {
+    const rivet = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), rivetMat);
+    rivet.position.set(sx, 0.635, 0);
+    g.add(rivet);
+  }
+
+  // Swan-neck curved tang extending forward to blade
+  const tang = new THREE.Mesh(
+    new THREE.BoxGeometry(0.036, 0.036, 0.13),
+    collarMat,
+  );
+  tang.position.set(0, 0.648, 0.068);
+  tang.rotation.x = 0.14;
+  g.add(tang);
+
+  // Beveled trapezoidal garden weeding blade + sharp honed edge tip
+  const bladeShape = new THREE.Shape();
+  bladeShape.moveTo(-0.015, 0.02);
+  bladeShape.lineTo(0.11, 0.015);
+  bladeShape.quadraticCurveTo(0.165, -0.005, 0.155, -0.165);
+  bladeShape.lineTo(0.078, -0.15);
+  bladeShape.quadraticCurveTo(0.085, -0.045, -0.015, -0.024);
+  bladeShape.closePath();
+
+  const bladeWidth = isStone ? 0.16 : 0.14;
+  const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
+    depth: bladeWidth,
+    bevelEnabled: true,
+    bevelThickness: 0.01,
+    bevelSize: 0.008,
+    bevelSegments: 2,
+  });
+  bladeGeo.translate(0, 0, -bladeWidth * 0.5);
+  bladeGeo.rotateY(-Math.PI / 2);
+
+  const blade = new THREE.Mesh(bladeGeo, bladeMat);
+  blade.position.set(0, 0.64, 0.09);
+  g.add(blade);
+
+  // Crisp honed cutting tip strip along bottom edge
+  const edgeStrip = new THREE.Mesh(
+    new THREE.BoxGeometry(bladeWidth + 0.014, 0.032, 0.026),
+    edgeMat,
+  );
+  edgeStrip.position.set(0, 0.488, 0.212);
+  edgeStrip.rotation.x = 0.25;
+  g.add(edgeStrip);
 
   g.scale.setScalar(1.08);
   return g;
@@ -138,10 +187,22 @@ export function buildWateringCanMesh(): THREE.Group {
   return g;
 }
 
-function applyMutationVisual(group: THREE.Group, mutation: CropMutationVariant) {
+function applyMutationVisual(
+  group: THREE.Group,
+  mutation: CropMutationVariant,
+  cropId = '',
+) {
   if (mutation === 'normal') return;
   if (mutation === 'giant') {
-    group.scale.multiplyScalar(1.52);
+    const giantMult =
+      cropId === 'pumpkin'
+        ? 2.15
+        : cropId === 'strawberry' || cropId === 'carrot'
+          ? 2.02
+          : cropId === 'corn' || cropId === 'wheat' || cropId === 'tomato'
+            ? 1.72
+            : 1.85;
+    group.scale.multiplyScalar(giantMult);
     return;
   }
   const rainbowColors = [0xff7eb3, 0xffd166, 0x7ae582, 0x64dfdf, 0xb388eb];
@@ -172,7 +233,7 @@ function applyMutationVisual(group: THREE.Group, mutation: CropMutationVariant) 
 function buildFlowerHeadMesh(
   species: 'tulip' | 'rose',
   petalHex: string,
-  stemHeight = 0.28,
+  stemHeight = 0.34,
 ): THREE.Group {
   const g = new THREE.Group();
   const stemMat = createToonMaterial('#4D9B46');
@@ -180,59 +241,58 @@ function buildFlowerHeadMesh(
   const darkCenter = createToonMaterial('#FACC15');
 
   const stem = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.015, 0.02, stemHeight, 6),
+    new THREE.CylinderGeometry(0.018, 0.024, stemHeight, 7),
     stemMat,
   );
   stem.position.y = stemHeight * 0.5;
   g.add(stem);
 
   for (const s of [-1, 1]) {
-    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 6), stemMat);
-    leaf.scale.set(1.3, 0.28, 0.65);
-    leaf.position.set(s * 0.055, stemHeight * 0.42, 0);
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 6), stemMat);
+    leaf.scale.set(1.35, 0.28, 0.7);
+    leaf.position.set(s * 0.068, stemHeight * 0.42, 0);
     leaf.rotation.z = -s * 0.55;
     g.add(leaf);
   }
 
-  const headY = stemHeight + 0.03;
+  const headY = stemHeight + 0.035;
   if (species === 'tulip') {
     const cup = new THREE.Mesh(
-      new THREE.SphereGeometry(0.068, 10, 8),
+      new THREE.SphereGeometry(0.088, 12, 9),
       petalMat,
     );
-    cup.scale.set(0.92, 1.32, 0.92);
+    cup.scale.set(0.95, 1.32, 0.95);
     cup.position.y = headY;
     g.add(cup);
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * Math.PI * 2 + 0.4;
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.07, 6), petalMat);
-      tip.position.set(Math.cos(a) * 0.036, headY + 0.055, Math.sin(a) * 0.036);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.044, 0.086, 6), petalMat);
+      tip.position.set(Math.cos(a) * 0.044, headY + 0.068, Math.sin(a) * 0.044);
       tip.rotation.z = -Math.cos(a) * 0.22;
       tip.rotation.x = Math.sin(a) * 0.22;
       g.add(tip);
     }
   } else {
-    // Lush layered rose bloom
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), petalMat);
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.072, 12, 9), petalMat);
     core.position.y = headY;
     g.add(core);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      const petal = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), petalMat);
-      petal.scale.set(1.05, 0.95, 0.55);
-      petal.position.set(Math.cos(a) * 0.046, headY - 0.005, Math.sin(a) * 0.046);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const petal = new THREE.Mesh(new THREE.SphereGeometry(0.06, 9, 7), petalMat);
+      petal.scale.set(1.08, 0.96, 0.56);
+      petal.position.set(Math.cos(a) * 0.058, headY - 0.006, Math.sin(a) * 0.058);
       petal.rotation.y = -a + Math.PI / 2;
       g.add(petal);
     }
-    const center = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 6), darkCenter);
-    center.position.y = headY + 0.045;
+    const center = new THREE.Mesh(new THREE.SphereGeometry(0.028, 7, 6), darkCenter);
+    center.position.y = headY + 0.055;
     g.add(center);
   }
   return g;
 }
 
 /**
- * Builds 3D crop visuals for stage 0 (sprout), 1 (growing), 2 (harvest-ready).
+ * Builds lush, oversized & immediately recognizable 3D crops across all growth stages.
  */
 export function buildCropStageMesh(
   cropId: string,
@@ -242,188 +302,312 @@ export function buildCropStageMesh(
   const g = new THREE.Group();
   const stemMat = createToonMaterial('#5DBB63');
   const leafDarkMat = createToonMaterial('#3B9447');
+  const whiteMat = createToonMaterial('#FFFDF7');
 
   if (stageIndex === 0) {
-    // Tiny cute 2-leaf sprout
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.12, 6), stemMat);
-    stem.position.y = 0.06;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.16, 7), stemMat);
+    stem.position.y = 0.08;
     g.add(stem);
     for (const s of [-1, 1]) {
-      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), stemMat);
-      leaf.scale.set(1.25, 0.35, 0.72);
-      leaf.position.set(s * 0.055, 0.115, 0);
-      leaf.rotation.z = -s * 0.35;
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.075, 9, 7), stemMat);
+      leaf.scale.set(1.3, 0.36, 0.78);
+      leaf.position.set(s * 0.072, 0.15, 0);
+      leaf.rotation.z = -s * 0.36;
       g.add(leaf);
     }
     return g;
   }
 
   if (stageIndex === 1) {
-    // Medium lush foliage tuft
-    const count = cropId === 'corn' ? 4 : 5;
+    const count = 6;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2;
       const leaf = new THREE.Mesh(
-        new THREE.SphereGeometry(0.095, 8, 6),
+        new THREE.SphereGeometry(0.115, 9, 7),
         i % 2 === 0 ? stemMat : leafDarkMat,
       );
-      leaf.scale.set(1.35, 0.42, 0.78);
-      leaf.position.set(Math.cos(a) * 0.09, 0.13 + (i % 2) * 0.04, Math.sin(a) * 0.09);
+      leaf.scale.set(1.38, 0.42, 0.84);
+      leaf.position.set(Math.cos(a) * 0.12, 0.16 + (i % 2) * 0.05, Math.sin(a) * 0.12);
       leaf.rotation.y = -a;
-      leaf.rotation.z = 0.45;
+      leaf.rotation.z = 0.44;
       g.add(leaf);
     }
-    if (cropId === 'corn' || cropId === 'wheat') {
-      const stalk = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.028, 0.04, 0.34, 8),
-        stemMat,
+    if (cropId === 'strawberry') {
+      for (const [fx, fz] of [
+        [-0.08, 0.1],
+        [0.09, -0.07],
+      ]) {
+        const bl = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), whiteMat);
+        bl.position.set(fx, 0.25, fz);
+        g.add(bl);
+      }
+    } else if (cropId === 'tomato') {
+      const stake = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.022, 0.026, 0.44, 7),
+        createToonMaterial('#8B5A3C'),
       );
-      stalk.position.y = 0.17;
-      g.add(stalk);
+      stake.position.y = 0.22;
+      g.add(stake);
+    } else if (cropId === 'corn' || cropId === 'wheat') {
+      for (const ox of [-0.08, 0.08]) {
+        const stalk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.028, 0.042, 0.44, 8),
+          stemMat,
+        );
+        stalk.position.set(ox, 0.22, 0);
+        g.add(stalk);
+      }
+    } else if (cropId === 'carrot') {
+      for (const cx of [-0.08, 0.08]) {
+        const tip = new THREE.Mesh(
+          new THREE.ConeGeometry(0.055, 0.1, 8),
+          createToonMaterial('#F97316'),
+        );
+        tip.rotation.x = Math.PI;
+        tip.position.set(cx, 0.045, 0);
+        g.add(tip);
+      }
+    } else if (cropId === 'pumpkin') {
+      const bud = new THREE.Mesh(
+        new THREE.SphereGeometry(0.095, 10, 8),
+        createToonMaterial('#65A30D'),
+      );
+      bud.scale.set(1.15, 0.85, 1.15);
+      bud.position.set(0, 0.11, 0);
+      g.add(bud);
+    } else {
+      const def = getCropById(cropId);
+      if (def?.isFlower) {
+        const bud = new THREE.Mesh(
+          new THREE.SphereGeometry(0.068, 8, 6),
+          createToonMaterial(def.color),
+        );
+        bud.position.y = 0.28;
+        g.add(bud);
+      }
     }
     return g;
   }
 
-  // Stage 2: Rich, unmistakable ripe 3D crops!
+  // Stage 2: Rich, unmistakable, lush ripe 3D crops!
   switch (cropId) {
     case 'strawberry': {
+      // Rich strawberry cluster ("chùm dâu") with bright red berries, yellow seed dots & calyx crowns
+      const berryMat = createToonMaterial('#EF4444');
+      const seedMat = createToonMaterial('#FEF08A');
       for (let i = 0; i < 6; i++) {
         const a = (i / 6) * Math.PI * 2;
         const leaf = new THREE.Mesh(
-          new THREE.SphereGeometry(0.115, 8, 6),
+          new THREE.SphereGeometry(0.14, 9, 7),
           i % 2 === 0 ? leafDarkMat : stemMat,
         );
-        leaf.scale.set(1.3, 0.42, 0.85);
-        leaf.position.set(Math.cos(a) * 0.15, 0.14, Math.sin(a) * 0.15);
+        leaf.scale.set(1.35, 0.36, 0.9);
+        leaf.position.set(Math.cos(a) * 0.20, 0.11, Math.sin(a) * 0.20);
         leaf.rotation.y = -a;
-        leaf.rotation.z = 0.35;
+        leaf.rotation.z = 0.24;
         g.add(leaf);
       }
-      const berryMat = createToonMaterial('#EF4444');
-      const whiteMat = createToonMaterial('#FFFDF7');
-      const spots: [number, number, number][] = [
-        [-0.14, 0.15, 0.12],
-        [0.14, 0.14, 0.11],
-        [0.02, 0.17, -0.15],
+      const centerStem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.025, 0.035, 0.28, 7),
+        leafDarkMat,
+      );
+      centerStem.position.y = 0.14;
+      g.add(centerStem);
+
+      const berrySpots: [number, number, number, number][] = [
+        [-0.17, 0.19, 0.16, 1.15],
+        [0.18, 0.20, 0.14, 1.18],
+        [0.02, 0.22, -0.19, 1.12],
+        [-0.14, 0.24, -0.11, 0.98],
+        [0.08, 0.30, 0.05, 1.24],
       ];
-      for (const [bx, by, bz] of spots) {
-        const berry = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), berryMat);
-        berry.scale.set(0.92, 1.15, 0.92);
-        berry.position.set(bx, by, bz);
-        g.add(berry);
+      for (const [bx, by, bz, sc] of berrySpots) {
+        const bGroup = new THREE.Group();
+        bGroup.position.set(bx, by, bz);
+        bGroup.scale.setScalar(sc);
+        const berry = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), berryMat);
+        berry.scale.set(0.92, 1.16, 0.92);
+        const crown = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.055, 6), stemMat);
+        crown.rotation.x = Math.PI;
+        crown.position.y = 0.11;
+        bGroup.add(berry, crown);
+        for (let si = 0; si < 4; si++) {
+          const sa = (si / 4) * Math.PI * 2 + 0.3;
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(0.016, 5, 5), seedMat);
+          dot.position.set(Math.cos(sa) * 0.085, -0.01 + (si % 2) * 0.035, Math.sin(sa) * 0.085);
+          bGroup.add(dot);
+        }
+        g.add(bGroup);
       }
-      const blossom = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), whiteMat);
-      blossom.position.set(0, 0.25, 0.02);
-      g.add(blossom);
+      for (const [fx, fy, fz] of [
+        [-0.08, 0.33, 0.09],
+        [0.14, 0.29, -0.09],
+      ]) {
+        const blossom = new THREE.Mesh(new THREE.SphereGeometry(0.052, 8, 6), whiteMat);
+        blossom.scale.set(1.15, 0.55, 1.15);
+        blossom.position.set(fx, fy, fz);
+        const centerDot = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 5), seedMat);
+        centerDot.position.set(fx, fy + 0.022, fz);
+        g.add(blossom, centerDot);
+      }
       break;
     }
 
     case 'wheat': {
-      const goldMat = createToonMaterial('#EAB308');
+      // Dense 11-stalk golden wheat bundle with plump grain spikes
+      const goldMat = createToonMaterial('#FACC15');
+      const amberMat = createToonMaterial('#EAB308');
       const stalkMat = createToonMaterial('#D9A441');
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2;
-        const r = i === 0 ? 0 : 0.14;
-        const px = Math.cos(a) * r;
-        const pz = Math.sin(a) * r;
+      for (let i = 0; i < 11; i++) {
+        const ring = i === 0 ? 0 : i <= 5 ? 0.12 : 0.22;
+        const angle = i <= 5 ? ((i - 1) / 5) * Math.PI * 2 : ((i - 6) / 5) * Math.PI * 2 + 0.35;
+        const px = Math.cos(angle) * ring;
+        const pz = Math.sin(angle) * ring;
         const stem = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.016, 0.02, 0.44, 6),
+          new THREE.CylinderGeometry(0.018, 0.025, 0.54, 7),
           stalkMat,
         );
-        stem.position.set(px, 0.22, pz);
-        stem.rotation.z = -px * 0.65;
-        stem.rotation.x = pz * 0.65;
+        stem.position.set(px, 0.27, pz);
+        stem.rotation.z = -px * 0.55;
+        stem.rotation.x = pz * 0.55;
         g.add(stem);
 
-        const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.13, 4, 8), goldMat);
-        ear.position.set(px * 1.32, 0.46, pz * 1.32);
-        ear.rotation.z = -px * 0.75;
-        ear.rotation.x = pz * 0.75;
+        const ear = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.048, 0.18, 5, 8),
+          i % 2 === 0 ? goldMat : amberMat,
+        );
+        ear.position.set(px * 1.3, 0.58, pz * 1.3);
+        ear.rotation.z = -px * 0.68;
+        ear.rotation.x = pz * 0.68;
         g.add(ear);
       }
       break;
     }
 
     case 'carrot': {
+      // 4 plump orange carrots protruding proudly out of soil under rich feathery foliage
       const carrotMat = createToonMaterial('#F97316');
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2 + 0.4;
-        const cx = Math.cos(a) * 0.12;
-        const cz = Math.sin(a) * 0.12;
-        const shoulder = new THREE.Mesh(
-          new THREE.ConeGeometry(0.075, 0.14, 10),
+      const spots: [number, number, number][] = [
+        [-0.16, 0.14, 1.15],
+        [0.16, 0.12, 1.1],
+        [-0.12, -0.16, 1.05],
+        [0.14, -0.15, 1.2],
+      ];
+      for (const [cx, cz, cScale] of spots) {
+        const cGroup = new THREE.Group();
+        cGroup.position.set(cx, 0, cz);
+        cGroup.scale.setScalar(cScale);
+        const rootBody = new THREE.Mesh(
+          new THREE.ConeGeometry(0.105, 0.24, 12),
           carrotMat,
         );
-        shoulder.rotation.x = Math.PI;
-        shoulder.position.set(cx, 0.045, cz);
-        g.add(shoulder);
+        rootBody.rotation.x = Math.PI;
+        rootBody.position.y = 0.085;
+        const crownDome = new THREE.Mesh(
+          new THREE.SphereGeometry(0.102, 10, 8),
+          carrotMat,
+        );
+        crownDome.scale.set(1, 0.58, 1);
+        crownDome.position.y = 0.185;
+        cGroup.add(rootBody, crownDome);
 
-        for (let k = 0; k < 3; k++) {
+        for (let k = 0; k < 4; k++) {
+          const ka = (k / 4) * Math.PI * 2 + 0.4;
           const frond = new THREE.Mesh(
-            new THREE.ConeGeometry(0.045, 0.24, 6),
+            new THREE.ConeGeometry(0.056, 0.30, 6),
             k % 2 === 0 ? stemMat : leafDarkMat,
           );
-          frond.position.set(cx + (k - 1) * 0.03, 0.21, cz + (k === 1 ? 0.03 : -0.02));
-          frond.rotation.z = (k - 1) * -0.26;
-          g.add(frond);
+          frond.position.set(Math.cos(ka) * 0.045, 0.33, Math.sin(ka) * 0.045);
+          frond.rotation.z = -Math.cos(ka) * 0.32;
+          frond.rotation.x = Math.sin(ka) * 0.32;
+          cGroup.add(frond);
         }
+        g.add(cGroup);
       }
       break;
     }
 
     case 'tomato': {
+      // Wooden trellis post + lush bush + 6 shiny red cherry tomatoes
       const stakeMat = createToonMaterial('#8B5A3C');
       const redMat = createToonMaterial('#EF4444');
-      const stake = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.02, 0.024, 0.56, 6),
-        stakeMat,
-      );
-      stake.position.y = 0.28;
-      g.add(stake);
+      for (const sx of [-0.14, 0.14]) {
+        const post = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.022, 0.026, 0.68, 7),
+          stakeMat,
+        );
+        post.position.set(sx, 0.34, 0);
+        g.add(post);
+      }
+      const crossBar = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.036, 0.036), stakeMat);
+      crossBar.position.set(0, 0.52, 0);
+      g.add(crossBar);
 
-      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 1), leafDarkMat);
-      bush.scale.set(1.05, 1.15, 1.05);
-      bush.position.y = 0.28;
-      g.add(bush);
+      for (const [bx, by, bz, br] of [
+        [0, 0.34, 0, 0.25],
+        [-0.14, 0.26, 0.08, 0.18],
+        [0.14, 0.3, -0.06, 0.18],
+      ]) {
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(br, 1), leafDarkMat);
+        bush.position.set(bx, by, bz);
+        g.add(bush);
+      }
 
-      const tSpots: [number, number, number][] = [
-        [-0.17, 0.26, 0.14],
-        [0.16, 0.34, 0.12],
-        [0.04, 0.22, -0.19],
-        [-0.08, 0.42, -0.09],
+      const tSpots: [number, number, number, number][] = [
+        [-0.20, 0.30, 0.18, 0.095],
+        [0.19, 0.38, 0.16, 0.10],
+        [0.04, 0.24, -0.22, 0.095],
+        [-0.12, 0.48, -0.10, 0.09],
+        [0.18, 0.21, -0.16, 0.088],
+        [0.0, 0.46, 0.20, 0.095],
       ];
-      for (const [tx, ty, tz] of tSpots) {
-        const tom = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), redMat);
+      for (const [tx, ty, tz, tr] of tSpots) {
+        const tom = new THREE.Mesh(new THREE.SphereGeometry(tr, 11, 9), redMat);
         tom.position.set(tx, ty, tz);
-        g.add(tom);
+        const calyx = new THREE.Mesh(new THREE.ConeGeometry(tr * 0.45, 0.04, 5), stemMat);
+        calyx.position.set(tx, ty + tr * 0.9, tz);
+        g.add(tom, calyx);
       }
       break;
     }
 
     case 'corn': {
+      // 3 tall sturdy corn stalks with golden tassels & 4 plump open-husk yellow cobs
       const cobMat = createToonMaterial('#FACC15');
       const huskMat = createToonMaterial('#84CC16');
-      for (const [ox, oz] of [
-        [-0.1, 0.04],
-        [0.1, -0.04],
-      ]) {
+      const tasselMat = createToonMaterial('#EAB308');
+      const stalks: [number, number, number][] = [
+        [-0.13, 0.08, 0.78],
+        [0.14, 0.04, 0.84],
+        [0.0, -0.14, 0.80],
+      ];
+      stalks.forEach(([ox, oz, h], idx) => {
         const stalk = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.03, 0.042, 0.66, 8),
+          new THREE.CylinderGeometry(0.036, 0.052, h, 8),
           stemMat,
         );
-        stalk.position.set(ox, 0.33, oz);
-        g.add(stalk);
+        stalk.position.set(ox, h * 0.5, oz);
+        const tassel = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.14, 6), tasselMat);
+        tassel.position.set(ox, h + 0.05, oz);
+        g.add(stalk, tassel);
 
-        const cob = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.13, 4, 8), cobMat);
-        cob.position.set(ox * 1.75, 0.38, oz + 0.06);
-        cob.rotation.z = ox < 0 ? 0.38 : -0.38;
-        g.add(cob);
+        for (const side of [-1, 1]) {
+          const leafBlade = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), leafDarkMat);
+          leafBlade.scale.set(1.5, 0.22, 0.55);
+          leafBlade.position.set(ox + side * 0.12, h * 0.55, oz);
+          leafBlade.rotation.z = -side * 0.5;
+          g.add(leafBlade);
+        }
 
-        const husk = new THREE.Mesh(new THREE.ConeGeometry(0.062, 0.16, 7), huskMat);
-        husk.position.set(ox * 1.55, 0.33, oz + 0.04);
-        husk.rotation.z = ox < 0 ? 0.38 : -0.38;
-        g.add(husk);
-      }
+        const dirX = idx === 0 ? -1 : idx === 1 ? 1 : 0.6;
+        const cob = new THREE.Mesh(new THREE.CapsuleGeometry(0.062, 0.18, 5, 10), cobMat);
+        cob.position.set(ox + dirX * 0.09, h * 0.52, oz + 0.075);
+        cob.rotation.z = -dirX * 0.42;
+        const husk = new THREE.Mesh(new THREE.ConeGeometry(0.078, 0.20, 7), huskMat);
+        husk.position.set(ox + dirX * 0.07, h * 0.44, oz + 0.06);
+        husk.rotation.z = -dirX * 0.42;
+        g.add(cob, husk);
+      });
       break;
     }
 
@@ -440,12 +624,13 @@ export function buildCropStageMesh(
       const col = def?.color ?? '#EF4444';
       const species = def?.flowerSpecies ?? 'tulip';
       const spots: [number, number, number][] = [
-        [-0.13, 0.09, 0.95],
-        [0.14, -0.06, 0.92],
-        [-0.02, -0.15, 1.04],
+        [-0.17, 0.12, 1.05],
+        [0.18, -0.04, 1.0],
+        [-0.03, -0.18, 1.15],
+        [0.09, 0.17, 0.96],
       ];
       for (const [fx, fz, fScale] of spots) {
-        const fl = buildFlowerHeadMesh(species, col, 0.28 * fScale);
+        const fl = buildFlowerHeadMesh(species, col, 0.34 * fScale);
         fl.position.set(fx, 0, fz);
         fl.rotation.y = fx * 2.5;
         g.add(fl);
@@ -455,38 +640,51 @@ export function buildCropStageMesh(
 
     case 'pumpkin':
     default: {
+      // Plump 8-lobed main pumpkin + baby pumpkin + lush trailing vine leaves
       const pumpkinMat = createToonMaterial('#EA580C');
+      const babyMat = createToonMaterial('#F97316');
       const peduncleMat = createToonMaterial('#4D7C0F');
-      // Plump ribbed pumpkin
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
         const lobe = new THREE.Mesh(
-          new THREE.SphereGeometry(0.145, 10, 8),
+          new THREE.SphereGeometry(0.185, 11, 9),
           pumpkinMat,
         );
-        lobe.scale.set(0.85, 0.92, 0.78);
-        lobe.position.set(Math.cos(a) * 0.068, 0.145, Math.sin(a) * 0.068);
+        lobe.scale.set(0.84, 0.94, 0.78);
+        lobe.position.set(-0.04 + Math.cos(a) * 0.09, 0.19, Math.sin(a) * 0.09);
         g.add(lobe);
       }
       const stem = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.022, 0.036, 0.11, 7),
+        new THREE.CylinderGeometry(0.028, 0.046, 0.14, 7),
         peduncleMat,
       );
-      stem.position.y = 0.29;
-      stem.rotation.z = 0.22;
+      stem.position.set(-0.04, 0.38, 0);
+      stem.rotation.z = 0.25;
       g.add(stem);
 
-      for (const s of [-1, 1]) {
-        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), leafDarkMat);
-        leaf.scale.set(1.25, 0.3, 0.95);
-        leaf.position.set(s * 0.22, 0.06, s * 0.08);
+      // Cute side baby pumpkin
+      const baby = new THREE.Mesh(new THREE.SphereGeometry(0.125, 11, 9), babyMat);
+      baby.scale.set(1.12, 0.85, 1.12);
+      baby.position.set(0.24, 0.11, 0.18);
+      const babyStem = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.024, 0.07, 6), peduncleMat);
+      babyStem.position.set(0.24, 0.22, 0.18);
+      g.add(baby, babyStem);
+
+      for (const [lx, lz] of [
+        [-0.28, 0.16],
+        [0.26, -0.18],
+        [-0.22, -0.24],
+      ]) {
+        const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), leafDarkMat);
+        leaf.scale.set(1.3, 0.28, 0.95);
+        leaf.position.set(lx, 0.06, lz);
         g.add(leaf);
       }
       break;
     }
   }
 
-  applyMutationVisual(g, mutation);
+  applyMutationVisual(g, mutation, cropId);
   return g;
 }
 
@@ -975,39 +1173,43 @@ export function buildDish3DMesh(dishId: string): THREE.Group {
 
   switch (dishId) {
     case 'dish_tomato_egg': {
-      // Cast-iron skillet with golden sunny-side-up egg & tomato slices
-      const panMat = createToonMaterial('#334155');
-      const pan = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.2, 0.175, 0.055, 18),
-        panMat,
-      );
-      pan.position.y = 0.028;
-      const handle = new THREE.Mesh(
-        new THREE.BoxGeometry(0.045, 0.028, 0.22),
-        panMat,
-      );
-      handle.position.set(0, 0.045, -0.28);
+      // Cozy cream ceramic plate with sunny-side-up egg, bright tomato wedges, toast & herb garnish (no protruding handle!)
+      addCeramicPlate(0.22, '#FFFDF8');
       const white = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.115, 0.125, 0.02, 16),
+        new THREE.CylinderGeometry(0.11, 0.118, 0.02, 16),
         createToonMaterial('#FFFFFF'),
       );
-      white.position.set(-0.025, 0.06, 0.02);
+      white.position.set(-0.035, 0.056, 0.02);
       const yolk = new THREE.Mesh(
-        new THREE.SphereGeometry(0.052, 12, 10),
+        new THREE.SphereGeometry(0.048, 12, 10),
         createToonMaterial('#FACC15'),
       );
-      yolk.scale.set(1, 0.55, 1);
-      yolk.position.set(-0.025, 0.072, 0.02);
+      yolk.scale.set(1, 0.56, 1);
+      yolk.position.set(-0.035, 0.068, 0.02);
       const tomMat = createToonMaterial('#EF4444');
       for (const [tx, tz] of [
-        [0.09, -0.05],
-        [0.095, 0.06],
+        [0.09, -0.045],
+        [0.095, 0.055],
+        [0.035, 0.095],
       ]) {
-        const tom = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), tomMat);
-        tom.position.set(tx, 0.075, tz);
+        const tom = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), tomMat);
+        tom.scale.set(1.1, 0.72, 0.9);
+        tom.position.set(tx, 0.066, tz);
         g.add(tom);
       }
-      g.add(pan, handle, white, yolk);
+      const toast = new THREE.Mesh(
+        new THREE.BoxGeometry(0.09, 0.024, 0.085),
+        createToonMaterial('#E29D49'),
+      );
+      toast.position.set(0.025, 0.06, -0.095);
+      toast.rotation.y = 0.32;
+      const herb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.024, 8, 6),
+        createToonMaterial('#22C55E'),
+      );
+      herb.scale.set(1.2, 0.45, 0.85);
+      herb.position.set(0.03, 0.082, 0.015);
+      g.add(white, yolk, toast, herb);
       break;
     }
 
@@ -1038,6 +1240,164 @@ export function buildDish3DMesh(dishId: string): THREE.Group {
       );
       centerBerry.position.y = 0.205;
       g.add(centerBerry);
+      break;
+    }
+
+    case 'dish_honey_pancake': {
+      addCeramicPlate(0.22, '#FFFBEB');
+      const cakeMat = createToonMaterial('#E8A852');
+      const edgeMat = createToonMaterial('#FDE68A');
+      for (let layer = 0; layer < 3; layer++) {
+        const r = 0.135 - layer * 0.01;
+        const y = 0.062 + layer * 0.032;
+        const cake = new THREE.Mesh(
+          new THREE.CylinderGeometry(r, r, 0.028, 16),
+          layer === 1 ? edgeMat : cakeMat,
+        );
+        cake.position.y = y;
+        g.add(cake);
+      }
+      const syrup = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.098, 0.112, 0.016, 14),
+        createToonMaterial('#F59E0B'),
+      );
+      syrup.position.y = 0.146;
+      const butter = new THREE.Mesh(
+        new THREE.BoxGeometry(0.052, 0.024, 0.052),
+        createToonMaterial('#FEF08A'),
+      );
+      butter.position.set(0, 0.164, 0);
+      butter.rotation.y = 0.4;
+      const berryMat = createToonMaterial('#E11D48');
+      for (const [bx, bz] of [
+        [-0.08, 0.07],
+        [0.085, 0.05],
+      ]) {
+        const b = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), berryMat);
+        b.position.set(bx, 0.068, bz);
+        g.add(b);
+      }
+      g.add(syrup, butter);
+      break;
+    }
+
+    case 'dish_berry_crepe': {
+      addCeramicPlate(0.22, '#EEF2FF');
+      const crepeMat = createToonMaterial('#F3C677');
+      for (const [cx, cz, ry] of [
+        [-0.045, 0.02, 0.35],
+        [0.05, -0.02, -0.45],
+      ]) {
+        const fold = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.08, 0.105, 0.032, 3),
+          crepeMat,
+        );
+        fold.scale.set(1.25, 0.85, 1.15);
+        fold.position.set(cx, 0.062, cz);
+        fold.rotation.y = ry;
+        g.add(fold);
+      }
+      const cream = new THREE.Mesh(
+        new THREE.SphereGeometry(0.048, 10, 8),
+        createToonMaterial('#FFFDF9'),
+      );
+      cream.scale.set(1.1, 0.85, 1.1);
+      cream.position.set(0.01, 0.095, 0.01);
+      const blueMat = createToonMaterial('#4F46E5');
+      for (const [bx, bz] of [
+        [-0.03, 0.06],
+        [0.045, 0.055],
+        [-0.02, -0.05],
+      ]) {
+        const bb = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6), blueMat);
+        bb.position.set(bx, 0.098, bz);
+        g.add(bb);
+      }
+      const straw = new THREE.Mesh(
+        new THREE.SphereGeometry(0.03, 8, 6),
+        createToonMaterial('#EF4444'),
+      );
+      straw.position.set(0.01, 0.138, 0.01);
+      g.add(cream, straw);
+      break;
+    }
+
+    case 'dish_strawberry_parfait': {
+      addCeramicPlate(0.20, '#FDF2F8');
+      const stem = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.028, 0.06, 0.055, 12),
+        createToonMaterial('#FCE7F3'),
+      );
+      stem.position.y = 0.072;
+      const cup = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.108, 0.062, 0.125, 16),
+        createToonMaterial('#FBCFE8'),
+      );
+      cup.position.y = 0.155;
+      const mousse = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.102, 0.102, 0.024, 16),
+        createToonMaterial('#F472B6'),
+      );
+      mousse.position.y = 0.215;
+      const whip = new THREE.Mesh(
+        new THREE.ConeGeometry(0.078, 0.095, 12),
+        createToonMaterial('#FFFDF9'),
+      );
+      whip.position.y = 0.265;
+      const wafer = new THREE.Mesh(
+        new THREE.BoxGeometry(0.022, 0.11, 0.022),
+        createToonMaterial('#E29D49'),
+      );
+      wafer.position.set(0.055, 0.275, -0.02);
+      wafer.rotation.z = -0.35;
+      const topBerry = new THREE.Mesh(
+        new THREE.SphereGeometry(0.032, 10, 8),
+        createToonMaterial('#E11D48'),
+      );
+      topBerry.position.set(-0.01, 0.312, 0.01);
+      g.add(stem, cup, mousse, whip, wafer, topBerry);
+      break;
+    }
+
+    case 'dish_floral_macaron': {
+      addCeramicPlate(0.22, '#FFFDF9');
+      const pastelPairs: [string, string, number, number, number][] = [
+        ['#F472B6', '#FCE7F3', -0.07, 0.065, 0.05],
+        ['#C084FC', '#F3E8FF', 0.07, 0.065, 0.045],
+        ['#6EE7B7', '#ECFDF5', -0.055, 0.065, -0.065],
+        ['#FDE047', '#FEF9C3', 0.06, 0.065, -0.06],
+      ];
+      for (const [shellCol, creamCol, mx, my, mz] of pastelPairs) {
+        const shellMat = createToonMaterial(shellCol);
+        const botShell = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.048, 0.044, 0.016, 12),
+          shellMat,
+        );
+        botShell.position.set(mx, my, mz);
+        const filling = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.044, 0.044, 0.014, 12),
+          createToonMaterial(creamCol),
+        );
+        filling.position.set(mx, my + 0.014, mz);
+        const topShell = new THREE.Mesh(
+          new THREE.SphereGeometry(0.046, 12, 8),
+          shellMat,
+        );
+        topShell.scale.set(1, 0.48, 1);
+        topShell.position.set(mx, my + 0.025, mz);
+        g.add(botShell, filling, topShell);
+      }
+      const centerCream = new THREE.Mesh(
+        new THREE.SphereGeometry(0.032, 8, 6),
+        createToonMaterial('#FFFDF8'),
+      );
+      centerCream.position.set(0, 0.088, 0);
+      const centerPetal = new THREE.Mesh(
+        new THREE.SphereGeometry(0.024, 8, 6),
+        createToonMaterial('#FB7185'),
+      );
+      centerPetal.position.set(0, 0.118, 0);
+      g.add(centerCream, centerPetal);
       break;
     }
 
@@ -1217,30 +1577,26 @@ export function buildDish3DMesh(dishId: string): THREE.Group {
 
     case 'dish_apple_pie':
     default: {
-      const tin = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.2, 0.16, 0.055, 18),
-        createToonMaterial('#CBD5E1'),
-      );
-      tin.position.y = 0.028;
+      addCeramicPlate(0.225, '#FFF8EE');
       const crust = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.185, 0.185, 0.042, 18),
+        new THREE.CylinderGeometry(0.165, 0.155, 0.052, 18),
         createToonMaterial('#E29D49'),
       );
-      crust.position.y = 0.062;
+      crust.position.y = 0.072;
       const filling = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.155, 0.155, 0.022, 16),
+        new THREE.CylinderGeometry(0.138, 0.138, 0.022, 16),
         createToonMaterial('#E11D48'),
       );
-      filling.position.y = 0.082;
+      filling.position.y = 0.095;
       const stripMat = createToonMaterial('#F3C178');
-      for (const offset of [-0.06, 0.06]) {
-        const sA = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.018, 0.032), stripMat);
-        sA.position.set(0, 0.095, offset);
-        const sB = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.018, 0.28), stripMat);
-        sB.position.set(offset, 0.095, 0);
+      for (const offset of [-0.05, 0.05]) {
+        const sA = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.018, 0.028), stripMat);
+        sA.position.set(0, 0.108, offset);
+        const sB = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.018, 0.24), stripMat);
+        sB.position.set(offset, 0.108, 0);
         g.add(sA, sB);
       }
-      g.add(tin, crust, filling);
+      g.add(crust, filling);
       break;
     }
   }
@@ -1304,19 +1660,24 @@ export function buildDairyCowRig(variant: 'spotted' | 'caramel'): FarmAnimalRig 
   udder.position.set(0, 0.25, -0.14);
   root.add(udder);
 
-  // 4 cute legs with dark hooves
-  const legOffsets: [number, number][] = [
-    [-0.17, 0.21],
-    [0.17, 0.21],
-    [-0.17, -0.22],
-    [0.17, -0.22],
+  // 4 articulated legs with hip/shoulder pivots for natural walking stride
+  const cowLegConfigs: { lx: number; lz: number; diag: 1 | -1 }[] = [
+    { lx: -0.17, lz: 0.21, diag: 1 },
+    { lx: 0.17, lz: 0.21, diag: -1 },
+    { lx: -0.17, lz: -0.22, diag: -1 },
+    { lx: 0.17, lz: -0.22, diag: 1 },
   ];
-  for (const [lx, lz] of legOffsets) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.062, 0.34, 10), coatMat);
-    leg.position.set(lx, 0.19, lz);
+  const cowLegPivots: { pivot: THREE.Group; diag: 1 | -1 }[] = [];
+  for (const cfg of cowLegConfigs) {
+    const pivot = new THREE.Group();
+    pivot.position.set(cfg.lx, 0.34, cfg.lz);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.062, 0.30, 10), coatMat);
+    leg.position.set(0, -0.15, 0);
     const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.072, 0.08, 10), hoofMat);
-    hoof.position.set(lx, 0.04, lz);
-    root.add(leg, hoof);
+    hoof.position.set(0, -0.30, 0);
+    pivot.add(leg, hoof);
+    root.add(pivot);
+    cowLegPivots.push({ pivot, diag: cfg.diag });
   }
 
   // Articulated Head Pivot for gentle grazing bob
@@ -1372,11 +1733,17 @@ export function buildDairyCowRig(variant: 'spotted' | 'caramel'): FarmAnimalRig 
   return {
     root,
     rayTargets,
-    update: (elapsed, _delta, isReady = false, isMoving = false) => {
+    update: (elapsed, delta, isReady = false, isMoving = false) => {
       const phase = variant === 'spotted' ? 0 : 1.9;
+      const walkSwing = isMoving ? Math.sin(elapsed * 7.8 + phase) * 0.44 : 0;
+      const damp = Math.min(1, Math.max(0.05, delta * 12));
+      for (const lp of cowLegPivots) {
+        const targetRot = walkSwing * lp.diag;
+        lp.pivot.rotation.x += (targetRot - lp.pivot.rotation.x) * damp;
+      }
       headPivot.rotation.x = isMoving
-        ? 0.05 + Math.sin(elapsed * 6.5 + phase) * 0.08
-        : 0.14 + Math.sin(elapsed * 1.4 + phase) * 0.18;
+        ? 0.04 + Math.sin(elapsed * 7.8 + phase) * 0.05
+        : 0.14 + Math.sin(elapsed * 1.4 + phase) * 0.16;
       headPivot.rotation.y = Math.sin(elapsed * 0.7 + phase) * 0.16;
       tailPivot.rotation.z = Math.sin(elapsed * 4.2 + phase) * 0.28;
       if (isReady) {
@@ -1389,7 +1756,7 @@ export function buildDairyCowRig(variant: 'spotted' | 'caramel'): FarmAnimalRig 
 }
 
 /**
- * Cute Animal Crossing-style Farm Hen with pecking bob & fluttering wing.
+ * Cute Animal Crossing-style Farm Hen with articulated walking legs, pecking bob & fluttering wing.
  */
 export function buildFarmHenRig(variant: 'white' | 'gold' | 'brown'): FarmAnimalRig {
   const root = new THREE.Group();
@@ -1451,12 +1818,20 @@ export function buildFarmHenRig(variant: 'white' | 'gold' | 'brown'): FarmAnimal
   tail.position.set(0, 0.23, -0.2);
   bodyPivot.add(tail);
 
-  for (const lx of [-0.065, 0.065]) {
+  const henLegPivots: { pivot: THREE.Group; side: 1 | -1 }[] = [];
+  for (const [lx, side] of [
+    [-0.065, -1],
+    [0.065, 1],
+  ] as [number, 1 | -1][]) {
+    const legPivot = new THREE.Group();
+    legPivot.position.set(lx, 0.13, 0);
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.12, 6), beakMat);
-    leg.position.set(lx, 0.06, 0);
+    leg.position.set(0, -0.06, 0);
     const foot = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.02, 0.075), beakMat);
-    foot.position.set(lx, 0.01, 0.02);
-    root.add(leg, foot);
+    foot.position.set(0, -0.12, 0.02);
+    legPivot.add(leg, foot);
+    root.add(legPivot);
+    henLegPivots.push({ pivot: legPivot, side });
   }
 
   const phase = variant === 'white' ? 0 : variant === 'gold' ? 2.1 : 4.2;
@@ -1465,19 +1840,27 @@ export function buildFarmHenRig(variant: 'white' | 'gold' | 'brown'): FarmAnimal
   return {
     root,
     rayTargets,
-    update: (elapsed, _delta, _isReady = false, isMoving = false) => {
+    update: (elapsed, delta, _isReady = false, isMoving = false) => {
+      const stride = isMoving ? Math.sin(elapsed * 11.5 + phase) * 0.48 : 0;
+      const damp = Math.min(1, Math.max(0.05, delta * 14));
+      for (const lp of henLegPivots) {
+        const target = stride * lp.side;
+        lp.pivot.rotation.x += (target - lp.pivot.rotation.x) * damp;
+      }
       const peck = isMoving ? 0 : Math.max(0, Math.sin(elapsed * 2.8 + phase));
-      bodyPivot.rotation.x = Math.pow(peck, 6) * 0.42;
+      bodyPivot.rotation.x = isMoving
+        ? 0.06 + Math.sin(elapsed * 11.5 + phase) * 0.05
+        : Math.pow(peck, 6) * 0.42;
       bodyPivot.position.y =
-        0.14 + Math.abs(Math.sin(elapsed * (isMoving ? 9.5 : 2.2) + phase)) * (isMoving ? 0.035 : 0.018);
-      wingL.rotation.z = -0.15 - Math.abs(Math.sin(elapsed * (isMoving ? 10 : 4.5) + phase)) * 0.16;
-      wingR.rotation.z = 0.15 + Math.abs(Math.sin(elapsed * (isMoving ? 10 : 4.5) + phase)) * 0.16;
+        0.14 + (isMoving ? Math.abs(Math.sin(elapsed * 11.5 + phase)) * 0.012 : Math.abs(Math.sin(elapsed * 2.2 + phase)) * 0.01);
+      wingL.rotation.z = -0.15 - Math.abs(Math.sin(elapsed * (isMoving ? 10 : 4.5) + phase)) * 0.14;
+      wingR.rotation.z = 0.15 + Math.abs(Math.sin(elapsed * (isMoving ? 10 : 4.5) + phase)) * 0.14;
     },
   };
 }
 
 /**
- * Cute Animal Crossing-style Fluffy Sheep with wool coat puffs & gentle head bob.
+ * Cute Animal Crossing-style Fluffy Sheep with articulated legs, wool coat puffs & gentle head bob.
  */
 export function buildFluffySheepRig(variant: 'cream' | 'cotton'): FarmAnimalRig {
   const root = new THREE.Group();
@@ -1513,17 +1896,22 @@ export function buildFluffySheepRig(variant: 'cream' | 'cotton'): FarmAnimalRig 
   scarf.position.set(0, 0.54, 0.26);
   root.add(scarf);
 
-  for (const [lx, lz] of [
-    [-0.14, 0.16],
-    [0.14, 0.16],
-    [-0.14, -0.16],
-    [0.14, -0.16],
+  const sheepLegPivots: { pivot: THREE.Group; diag: 1 | -1 }[] = [];
+  for (const cfg of [
+    { lx: -0.14, lz: 0.16, diag: 1 as const },
+    { lx: 0.14, lz: 0.16, diag: -1 as const },
+    { lx: -0.14, lz: -0.16, diag: -1 as const },
+    { lx: 0.14, lz: -0.16, diag: 1 as const },
   ]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.28, 8), faceMat);
-    leg.position.set(lx, 0.16, lz);
+    const pivot = new THREE.Group();
+    pivot.position.set(cfg.lx, 0.28, cfg.lz);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.25, 8), faceMat);
+    leg.position.set(0, -0.125, 0);
     const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.052, 0.06, 8), hoofMat);
-    hoof.position.set(lx, 0.03, lz);
-    root.add(leg, hoof);
+    hoof.position.set(0, -0.25, 0);
+    pivot.add(leg, hoof);
+    root.add(pivot);
+    sheepLegPivots.push({ pivot, diag: cfg.diag });
   }
 
   const headPivot = new THREE.Group();
@@ -1554,11 +1942,17 @@ export function buildFluffySheepRig(variant: 'cream' | 'cotton'): FarmAnimalRig 
   return {
     root,
     rayTargets,
-    update: (elapsed, _delta, isReady = false, isMoving = false) => {
+    update: (elapsed, delta, isReady = false, isMoving = false) => {
+      const walkSwing = isMoving ? Math.sin(elapsed * 8.4 + phase) * 0.45 : 0;
+      const damp = Math.min(1, Math.max(0.05, delta * 12));
+      for (const lp of sheepLegPivots) {
+        const target = walkSwing * lp.diag;
+        lp.pivot.rotation.x += (target - lp.pivot.rotation.x) * damp;
+      }
       headPivot.rotation.x = isMoving
-        ? 0.04 + Math.sin(elapsed * 7.2 + phase) * 0.07
-        : 0.08 + Math.sin(elapsed * 1.6 + phase) * 0.16;
-      headPivot.rotation.y = Math.sin(elapsed * 0.8 + phase) * 0.2;
+        ? 0.04 + Math.sin(elapsed * 8.4 + phase) * 0.05
+        : 0.08 + Math.sin(elapsed * 1.6 + phase) * 0.14;
+      headPivot.rotation.y = Math.sin(elapsed * 0.8 + phase) * 0.18;
       woolGroup.scale.setScalar(isReady ? 1.06 + Math.sin(elapsed * 3.5) * 0.02 : 0.92);
     },
   };
@@ -1893,6 +2287,123 @@ export function buildArtisanStationProp(): {
     update: (elapsed, active) => {
       rotor.rotation.z = -elapsed * (active ? 2.1 : 0.75);
       handleBar.rotation.y = active ? elapsed * 2.6 : 0.35;
+    },
+  };
+}
+
+/**
+ * Standalone Valley Feed Mill Machine ("Máy Làm Thức Ăn Chăn Nuôi"):
+ * Stone plinth, oak timber crusher frame, grain-filled wooden hopper,
+ * spinning paddle flywheel, chute into feed trough & tied grain sacks.
+ */
+export function buildFeedMillProp(): {
+  root: THREE.Group;
+  rayTargets: THREE.Object3D[];
+  update: (elapsed: number, active: boolean) => void;
+} {
+  const root = new THREE.Group();
+  const rayTargets: THREE.Object3D[] = [];
+
+  const stoneMat = createToonMaterial('#8E9DAD');
+  const darkStoneMat = createToonMaterial('#64748B');
+  const woodMat = createToonMaterial('#B67642');
+  const darkWoodMat = createToonMaterial('#7C4D2B');
+  const hopperMat = createToonMaterial('#65A30D');
+  const trimMat = createToonMaterial('#FACC15');
+  const grainMat = createToonMaterial('#FDE047');
+  const sackMat = createToonMaterial('#F5E6C8');
+  const bandMat = createToonMaterial('#D97706');
+  const ironMat = createToonMaterial('#475569');
+
+  // Elevated stone plinth & timber deck
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.16, 1.48), darkStoneMat);
+  plinth.position.y = 0.08;
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.1, 1.32), woodMat);
+  deck.position.y = 0.21;
+  root.add(plinth, deck);
+  rayTargets.push(plinth, deck);
+
+  // Heavy Timber Crusher Frame (4 corner posts + crossbeams)
+  for (const px of [-0.54, 0.14]) {
+    for (const pz of [-0.36, 0.36]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 1.05, 0.11), darkWoodMat);
+      post.position.set(px, 0.76, pz);
+      root.add(post);
+    }
+  }
+  const millDrum = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.28, 0.64, 14),
+    stoneMat,
+  );
+  millDrum.rotation.x = Math.PI / 2;
+  millDrum.position.set(-0.2, 0.68, 0);
+  root.add(millDrum);
+  rayTargets.push(millDrum);
+
+  // Tapered Green Timber Hopper above crusher drum filled with golden grain
+  const hopper = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.46, 0.22, 0.44, 4),
+    hopperMat,
+  );
+  hopper.rotation.y = Math.PI / 4;
+  hopper.position.set(-0.2, 1.24, 0);
+  const hopperRim = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.07, 0.7), darkWoodMat);
+  hopperRim.position.set(-0.2, 1.46, 0);
+  const grainMound = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), grainMat);
+  grainMound.scale.set(1.05, 0.48, 1.05);
+  grainMound.position.set(-0.2, 1.44, 0);
+  root.add(hopper, hopperRim, grainMound);
+  rayTargets.push(hopper, hopperRim);
+
+  // Front rotating crusher wheel & crank shaft (+Z facing!)
+  const flywheelPivot = new THREE.Group();
+  flywheelPivot.position.set(-0.2, 0.68, 0.38);
+  const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.04, 8, 16), ironMat);
+  const wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.09, 10), trimMat);
+  wheelHub.rotation.x = Math.PI / 2;
+  flywheelPivot.add(wheelRim, wheelHub);
+  for (let i = 0; i < 4; i++) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.46, 0.03), darkWoodMat);
+    spoke.rotation.z = (i * Math.PI) / 4;
+    flywheelPivot.add(spoke);
+  }
+  root.add(flywheelPivot);
+  rayTargets.push(wheelRim);
+
+  // Slanted feed chute pouring pellets into wooden feed trough on +X side
+  const chute = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.08, 0.28), ironMat);
+  chute.position.set(0.32, 0.56, 0);
+  chute.rotation.z = -0.38;
+  const trough = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.24, 0.52), darkWoodMat);
+  trough.position.set(0.58, 0.38, 0.02);
+  const pellets = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), trimMat);
+  pellets.scale.set(1.15, 0.48, 1.05);
+  pellets.position.set(0.58, 0.48, 0.02);
+  root.add(chute, trough, pellets);
+  rayTargets.push(trough, chute);
+
+  // Two cozy stitched feed sacks sitting beside the machine
+  for (const [sx, sz, h] of [
+    [-0.72, 0.32, 0.28],
+    [-0.64, -0.3, 0.24],
+  ]) {
+    const sack = new THREE.Mesh(new THREE.BoxGeometry(0.24, h, 0.18), sackMat);
+    sack.position.set(sx, 0.26 + h * 0.5, sz);
+    sack.rotation.y = sx * 0.5;
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.07, 0.2), bandMat);
+    band.position.set(sx, 0.26 + h * 0.5, sz);
+    band.rotation.y = sx * 0.5;
+    root.add(sack, band);
+    rayTargets.push(sack);
+  }
+
+  return {
+    root,
+    rayTargets,
+    update: (elapsed, active) => {
+      const speed = active ? 3.2 : 0.45;
+      flywheelPivot.rotation.z = -elapsed * speed;
+      grainMound.position.y = 1.44 + (active ? Math.sin(elapsed * 9) * 0.015 : 0);
     },
   };
 }

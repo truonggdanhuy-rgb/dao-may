@@ -29,3 +29,45 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@keyframes balloonSway {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-9px) rotate(2deg);
+  }
+}
+
+@keyframes cloudDriftSlow {
+  0%,
+  100% {
+    transform: translateX(-10px);
+  }
+  50% {
+    transform: translateX(12px);
+  }
+}
+
+@keyframes flightProgress {
+  0% {
+    transform: scaleX(0.08);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.animate-balloon-sway {
+  animation: balloonSway 2.4s ease-in-out infinite;
+}
+
+.animate-cloud-drift {
+  animation: cloudDriftSlow 3.2s ease-in-out infinite;
+}
+
+.animate-flight-progress {
+  transform-origin: left center;
+  animation: flightProgress 1.02s ease-out forwards;
+}
