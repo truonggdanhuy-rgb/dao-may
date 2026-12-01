@@ -37,6 +37,7 @@ import type {
   AnimalGroupKey,
   CropMutationVariant,
   FarmPlotState,
+  NectarBushEntry,
 } from '../features/farming/farmingCatalog';
 import { buildItem3DMesh } from '../utils/item3dPreview';
 import {
@@ -159,9 +160,13 @@ interface CharacterViewportProps {
     seq: number;
   } | null;
   isFarmSweepActiveRef?: React.MutableRefObject<boolean>;
+  activeHighlightedPlotIdRef?: React.MutableRefObject<string | null>;
   pickFarmPlotAtClientPosRef?: React.MutableRefObject<
     ((clientX: number, clientY: number) => string | null) | null
   >;
+  nectarBushes?: NectarBushEntry[];
+  placingNectarBush?: boolean;
+  onPlaceNectarBush?: (x: number, z: number) => void;
   cowMilkReady?: boolean;
   coopEggCount?: number;
   sheepWoolReady?: boolean;
@@ -284,7 +289,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   farmActionSignal = null,
   farmTileFxSignal = null,
   isFarmSweepActiveRef,
+  activeHighlightedPlotIdRef,
   pickFarmPlotAtClientPosRef,
+  nectarBushes,
+  placingNectarBush = false,
+  onPlaceNectarBush,
   cowMilkReady = false,
   coopEggCount = 0,
   sheepWoolReady = false,
@@ -422,6 +431,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onInteractArtisanRef.current = onInteractArtisan;
   const onInteractFeedMillRef = useRef(onInteractFeedMill);
   onInteractFeedMillRef.current = onInteractFeedMill;
+  const nectarBushesRef = useRef(nectarBushes);
+  nectarBushesRef.current = nectarBushes;
+  const placingNectarBushRef = useRef(placingNectarBush);
+  placingNectarBushRef.current = placingNectarBush;
+  const onPlaceNectarBushRef = useRef(onPlaceNectarBush);
+  onPlaceNectarBushRef.current = onPlaceNectarBush;
 
   // Physics refs synced from React signals
   const pendingJumpRef = useRef<boolean>(false);
@@ -1222,16 +1237,55 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         }
       };
 
-      // Exact 3D body raycast for Jacob NPC (tap only, ignoring camera drags)
+      let manualTargetPlotId: string | null = null;
+      let bushHoverPos: { x: number; z: number } | null = null;
+      const valleyGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      const groundHitPt = new THREE.Vector3();
+
+      // Exact 3D body raycast + Hay Day plot click selection & nectar bush placement
       let downX = 0;
       let downY = 0;
       let downTime = 0;
       let downId = -1;
+      const onCanvasPointerMove = (e: PointerEvent) => {
+        if (!valleyStage || !placingNectarBushRef.current) return;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        _pointerNdc.set(
+          ((e.clientX - rect.left) / rect.width) * 2 - 1,
+          -((e.clientY - rect.top) / rect.height) * 2 + 1,
+        );
+        _raycaster.setFromCamera(_pointerNdc, camera);
+        if (_raycaster.ray.intersectPlane(valleyGroundPlane, groundHitPt)) {
+          bushHoverPos = { x: groundHitPt.x, z: groundHitPt.z };
+        }
+      };
       const onCanvasPointerDown = (e: PointerEvent) => {
         downX = e.clientX;
         downY = e.clientY;
         downTime = performance.now();
         downId = e.pointerId;
+
+        if (valleyStage && !placingNectarBushRef.current && valleyFarmPlotRayTargets.length > 0) {
+          const rect = canvas.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            _pointerNdc.set(
+              ((e.clientX - rect.left) / rect.width) * 2 - 1,
+              -((e.clientY - rect.top) / rect.height) * 2 + 1,
+            );
+            _raycaster.setFromCamera(_pointerNdc, camera);
+            const plotHits = _raycaster.intersectObjects(valleyFarmPlotRayTargets, false);
+            if (plotHits.length > 0) {
+              const pid = plotHits[0].object.userData.farmPlotId as string | undefined;
+              if (pid) {
+                manualTargetPlotId = pid;
+                if (activeHighlightedPlotIdRef) {
+                  activeHighlightedPlotIdRef.current = pid;
+                }
+              }
+            }
+          }
+        }
       };
       const onCanvasPointerUp = (e: PointerEvent) => {
         if (e.pointerId !== downId) return;
@@ -1248,6 +1302,22 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           -((e.clientY - rect.top) / rect.height) * 2 + 1,
         );
         _raycaster.setFromCamera(_pointerNdc, camera);
+
+        if (valleyStage && placingNectarBushRef.current) {
+          if (_raycaster.ray.intersectPlane(valleyGroundPlane, groundHitPt)) {
+            const gx = groundHitPt.x;
+            const gz = groundHitPt.z;
+            bushHoverPos = { x: gx, z: gz };
+            if (valleyStage.isValidNectarBushPos(gx, gz)) {
+              onPlaceNectarBushRef.current?.(gx, gz);
+            } else {
+              onBugAlertRef.current?.(
+                'Hãy chạm vào bãi cỏ trống trong vòng tròn quanh Cây Tổ Ong để đặt Bụi Hoa Mật!',
+              );
+            }
+          }
+          return;
+        }
 
         // Strictly check exact 3D pet body meshes (no oversized hitbox!)
         if (pet && pet.root.visible) {
@@ -1356,17 +1426,33 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               return;
             }
           }
+          const bushRayTargets = valleyStage.getNectarBushRayTargets();
+          if (bushRayTargets.length > 0) {
+            const bushHits = _raycaster.intersectObjects(bushRayTargets, false);
+            if (bushHits.length > 0) {
+              const bid = bushHits[0].object.userData.nectarBushId as string | undefined;
+              if (bid) {
+                onInteractHiveRef.current?.();
+                return;
+              }
+            }
+          }
           if (valleyFarmPlotRayTargets.length > 0) {
             const plotHits = _raycaster.intersectObjects(valleyFarmPlotRayTargets, false);
             if (plotHits.length > 0) {
               const pid = plotHits[0].object.userData.farmPlotId as string | undefined;
               if (pid) {
+                manualTargetPlotId = pid;
+                if (activeHighlightedPlotIdRef) {
+                  activeHighlightedPlotIdRef.current = pid;
+                }
                 onClosePetMenuRef.current?.();
                 onTapFarmPlotRef.current?.(pid);
                 return;
               }
             }
           }
+          manualTargetPlotId = null;
         } else {
           if (jacob && playerY < 5.5) {
             const dist = Math.hypot(
@@ -1423,6 +1509,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onClosePetMenuRef.current?.();
         }
       };
+      canvas.addEventListener('pointermove', onCanvasPointerMove);
       canvas.addEventListener('pointerdown', onCanvasPointerDown);
       canvas.addEventListener('pointerup', onCanvasPointerUp);
 
@@ -1746,11 +1833,13 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             !isAirborne &&
             activeSeatId === null
           ) {
-            const targetPlotId = valleyStage.getTargetPlotAtPlayer(
-              rig.root.position.x,
-              rig.root.position.z,
-              rig.root.rotation.y,
-            );
+            const targetPlotId =
+              manualTargetPlotId ??
+              valleyStage.getTargetPlotAtPlayer(
+                rig.root.position.x,
+                rig.root.position.z,
+                rig.root.rotation.y,
+              );
             const plotCenter = targetPlotId
               ? valleyStage.getPlotWorldCenter(targetPlotId)
               : null;
@@ -1981,6 +2070,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           if (activeSeatId !== null && inputLen > 0.14) {
             activeSeatId = null;
             onActivePicnicSeatRef.current?.(null);
+          }
+
+          if (inputLen > moveDeadzone) {
+            manualTargetPlotId = null;
           }
 
           if (inputLen > 0.14) {
@@ -2243,11 +2336,16 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             valleyStage.setWellWateringCanVisible(!heldCan);
             rig.setHoldingWorldWateringCan(heldCan);
           }
-          valleyTargetPlotId = valleyStage.getTargetPlotAtPlayer(
-            rig.root.position.x,
-            rig.root.position.z,
-            rig.root.rotation.y,
-          );
+          valleyTargetPlotId =
+            manualTargetPlotId ??
+            valleyStage.getTargetPlotAtPlayer(
+              rig.root.position.x,
+              rig.root.position.z,
+              rig.root.rotation.y,
+            );
+          if (activeHighlightedPlotIdRef) {
+            activeHighlightedPlotIdRef.current = valleyTargetPlotId;
+          }
           valleyStage.syncFarmPlots(farmPlotsRef.current ?? {}, valleyTargetPlotId);
           valleyStage.syncLivestock(
             cowMilkReadyRef.current,
@@ -2258,6 +2356,22 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             animalCareRef.current,
             feedMillActiveRef.current,
           );
+          if (placingNectarBushRef.current) {
+            const px =
+              bushHoverPos?.x ??
+              rig.root.position.x + Math.sin(rig.root.rotation.y) * 1.15;
+            const pz =
+              bushHoverPos?.z ??
+              rig.root.position.z + Math.cos(rig.root.rotation.y) * 1.15;
+            valleyStage.syncNectarBushes(nectarBushesRef.current ?? [], {
+              active: true,
+              x: px,
+              z: pz,
+              valid: valleyStage.isValidNectarBushPos(px, pz),
+            });
+          } else {
+            valleyStage.syncNectarBushes(nectarBushesRef.current ?? [], null);
+          }
           valleyStage.update(elapsed, delta);
         }
 
@@ -3306,11 +3420,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         if (pickFarmPlotAtClientPosRef) {
           pickFarmPlotAtClientPosRef.current = null;
         }
+        if (activeHighlightedPlotIdRef) {
+          activeHighlightedPlotIdRef.current = null;
+        }
         cancelAnimationFrame(frameId);
         clearTimeout(frameId);
         window.removeEventListener('resize', handleResize);
         window.removeEventListener('keydown', onKeyDown);
         window.removeEventListener('keyup', onKeyUp);
+        canvas.removeEventListener('pointermove', onCanvasPointerMove);
         canvas.removeEventListener('pointerdown', onCanvasPointerDown);
         canvas.removeEventListener('pointerup', onCanvasPointerUp);
         canvas.removeEventListener('webglcontextlost', onContextLost);

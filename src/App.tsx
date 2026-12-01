@@ -11,6 +11,7 @@ import {
   Droplets,
   Egg,
   Fish,
+  Flower2,
   Hand,
   LayoutGrid,
   Milk,
@@ -96,14 +97,16 @@ import {
   FLOWER_ITEM_IDS,
   FarmPlotState,
   FeedMillRecipeDef,
-  HIVE_HONEY_COOLDOWN_MS,
+  HIVE_FORAGE_SECONDS,
+  HIVE_MAX_HONEY,
+  HIVE_NECTAR_PER_JAR,
   KitchenRecipeDef,
   MAX_ARTISAN_SLOTS,
   MAX_FEED_MILL_SLOTS,
   MAX_SIMULTANEOUS_COOK_SLOTS,
+  NECTAR_BUSH_MAX_DROPS,
+  NectarBushEntry,
   SHEEP_WOOL_COOLDOWN_MS,
-  VALLEY_GRID_COLS,
-  VALLEY_GRID_ROWS,
   ValleySupplyDef,
   computeMutatedCropXuValue,
   getArtisanRecipe,
@@ -111,74 +114,9 @@ import {
   getCropBySeedId,
   getFeedMillRecipe,
   getKitchenRecipe,
-  getPlotId,
-  resolveFlowerHybrid,
   rollCropHarvestOutcome,
   rollCropMutationVariant,
 } from './features/farming/farmingCatalog';
-
-const ORTHO_DIRS: [number, number][] = [
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-];
-
-function trySproutFlowerHybrid(
-  plots: Record<string, FarmPlotState>,
-  anchorPlot: FarmPlotState,
-  chance: number,
-): CropDef | null {
-  if (!anchorPlot.cropId) return null;
-  const anchorCrop = getCropById(anchorPlot.cropId);
-  if (!anchorCrop?.isFlower) return null;
-
-  for (const [dc, dr] of ORTHO_DIRS) {
-    const nc = anchorPlot.col + dc;
-    const nr = anchorPlot.row + dr;
-    if (nc < 0 || nc >= VALLEY_GRID_COLS || nr < 0 || nr >= VALLEY_GRID_ROWS) {
-      continue;
-    }
-    const neighbor = plots[getPlotId(nc, nr)];
-    if (!neighbor || !neighbor.cropId || (neighbor.stage !== 'planted' && neighbor.stage !== 'ready')) {
-      continue;
-    }
-    const hybridId = resolveFlowerHybrid(anchorCrop.id, neighbor.cropId);
-    if (!hybridId) continue;
-    const hybridDef = getCropById(hybridId);
-    if (!hybridDef) continue;
-
-    // Look for an adjacent empty grass/tilled tile next to either parent
-    const candidates: FarmPlotState[] = [];
-    for (const parent of [anchorPlot, neighbor]) {
-      for (const [ec, er] of ORTHO_DIRS) {
-        const tc = parent.col + ec;
-        const tr = parent.row + er;
-        if (tc < 0 || tc >= VALLEY_GRID_COLS || tr < 0 || tr >= VALLEY_GRID_ROWS) {
-          continue;
-        }
-        const emptyPlot = plots[getPlotId(tc, tr)];
-        if (emptyPlot && (emptyPlot.stage === 'grass' || emptyPlot.stage === 'tilled')) {
-          candidates.push(emptyPlot);
-        }
-      }
-    }
-    if (candidates.length === 0) continue;
-    if (Math.random() > chance) continue;
-
-    const targetEmpty = candidates[Math.floor(Math.random() * candidates.length)];
-    plots[targetEmpty.id] = {
-      ...targetEmpty,
-      stage: 'ready',
-      cropId: hybridDef.id,
-      watered: true,
-      elapsedSec: hybridDef.growSeconds,
-      mutation: rollCropMutationVariant(hybridDef),
-    };
-    return hybridDef;
-  }
-  return null;
-}
 
 function getOrInitArrivalDate(): string {
   const key = 'daomay_arrival_date';
@@ -242,6 +180,7 @@ export default function App() {
   const [farmerModalOpen, setFarmerModalOpen] = useState(false);
   const [activeAnimalModal, setActiveAnimalModal] =
     useState<ValleyAnimalKind | null>(null);
+  const [placingNectarBush, setPlacingNectarBush] = useState(false);
   const [holdingWateringCan, setHoldingWateringCan] = useState(false);
   const [nearWellCan, setNearWellCan] = useState(false);
   const [farmTrayMode, setFarmTrayMode] = useState<null | 'seed' | 'harvest'>(
@@ -355,6 +294,8 @@ export default function App() {
   const petMenuAnchorRef = useRef<HTMLDivElement | null>(null);
   const seatButtonRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const isFarmSweepActiveRef = useRef(false);
+  const activeHighlightedPlotIdRef = useRef<string | null>(null);
+  const sweepArmedRef = useRef(false);
   const pickFarmPlotAtClientPosRef = useRef<
     ((clientX: number, clientY: number) => string | null) | null
   >(null);
@@ -411,7 +352,8 @@ export default function App() {
     townState.coopEggCount < COOP_MAX_EGGS ||
     townState.cowMilkReadyAt > valleyTimeNow ||
     townState.sheepWoolReadyAt > valleyTimeNow ||
-    townState.hiveHoneyReadyAt > valleyTimeNow ||
+    (townState.nectarBushes.some((b) => b.nectarLeft > 0) &&
+      townState.hiveStoredHoney < HIVE_MAX_HONEY) ||
     townState.kitchenSlots.length > 0 ||
     townState.artisanSlots.length > 0 ||
     townState.feedMillSlots.length > 0;
@@ -421,8 +363,8 @@ export default function App() {
     const timer = window.setInterval(() => {
       const now = Date.now();
       setValleyTimeNow(now);
-      let hybridBanner: string | null = null;
       let sickBanner: string | null = null;
+      let depletedBushBanner = false;
       setTownState((prev) => {
         let changed = false;
         let nextPlots = prev.farmPlots;
@@ -450,12 +392,6 @@ export default function App() {
                   : rollCropMutationVariant(def, Boolean(plot.fertilized)),
             };
             nextPlots[plotId] = finalizedPlot;
-            if (def.isFlower && finalizedPlot.watered && !hybridBanner) {
-              const sprouted = trySproutFlowerHybrid(nextPlots, finalizedPlot, 0.35);
-              if (sprouted) {
-                hybridBanner = `Kỳ diệu! Lai được ${sprouted.harvestName}!`;
-              }
-            }
           } else {
             nextPlots[plotId] = {
               ...plot,
@@ -521,6 +457,46 @@ export default function App() {
           }
         }
 
+        let nextBushes = prev.nectarBushes;
+        let nextStoredHoney = prev.hiveStoredHoney;
+        let nextNectarBuffer = prev.hiveNectarBuffer;
+        let nextCycleSec = prev.hiveCycleElapsedSec;
+        if (
+          nextStoredHoney < HIVE_MAX_HONEY &&
+          prev.nectarBushes.some((b) => b.nectarLeft > 0)
+        ) {
+          const nextSec = prev.hiveCycleElapsedSec + 1;
+          if (nextSec >= HIVE_FORAGE_SECONDS) {
+            const idx = prev.nectarBushes.findIndex((b) => b.nectarLeft > 0);
+            if (idx >= 0) {
+              const decremented = prev.nectarBushes.map((b, i) =>
+                i === idx ? { ...b, nectarLeft: Math.max(0, b.nectarLeft - 1) } : b,
+              );
+              nextBushes = decremented.filter((b) => b.nectarLeft > 0);
+              if (nextBushes.length < decremented.length) {
+                depletedBushBanner = true;
+              }
+              nextNectarBuffer = prev.hiveNectarBuffer + 1;
+              if (nextNectarBuffer >= HIVE_NECTAR_PER_JAR) {
+                nextNectarBuffer -= HIVE_NECTAR_PER_JAR;
+                nextStoredHoney = Math.min(HIVE_MAX_HONEY, prev.hiveStoredHoney + 1);
+              }
+              nextCycleSec =
+                nextStoredHoney >= HIVE_MAX_HONEY ||
+                !nextBushes.some((b) => b.nectarLeft > 0)
+                  ? 0
+                  : nextSec - HIVE_FORAGE_SECONDS;
+              changed = true;
+            }
+          } else {
+            nextCycleSec = nextSec;
+            changed = true;
+          }
+        } else if (prev.hiveCycleElapsedSec !== 0) {
+          nextCycleSec = 0;
+          changed = true;
+        }
+
         if (!changed) return prev;
         return {
           ...prev,
@@ -531,10 +507,17 @@ export default function App() {
           coopEggCount: nextEggCount,
           coopEggReadyAt: nextEggReadyAt,
           animalCare: nextCare,
+          nectarBushes: nextBushes,
+          hiveStoredHoney: nextStoredHoney,
+          hiveNectarBuffer: nextNectarBuffer,
+          hiveCycleElapsedSec: nextCycleSec,
         };
       });
-      if (hybridBanner) {
-        window.setTimeout(() => showToast(hybridBanner!), 0);
+      if (depletedBushBanner) {
+        window.setTimeout(
+          () => showToast('Một bụi hoa mật đã hút hết mật và biến mất!'),
+          0,
+        );
       } else if (sickBanner) {
         window.setTimeout(() => showToast(sickBanner!), 0);
       }
@@ -603,17 +586,25 @@ export default function App() {
     (toolId: ToolId) => {
       if (!isRepairableTool(toolId)) return;
       const def = getToolDef(toolId);
-      if (townStateRef.current.xuMay < 1) {
-        showToast('Bạn không đủ Xu Mây để sửa (cần 1 Xu Mây)!');
+      const wood = townStateRef.current.inventory.mat_wood ?? 0;
+      const stone = townStateRef.current.inventory.mat_stone ?? 0;
+      if (wood < 1 || stone < 1) {
+        showToast('Cần 1 Gỗ + 1 Đá để sửa dụng cụ!');
         return;
       }
 
       setTownState((prev) => {
-        if (prev.xuMay < 1) return prev;
+        const pWood = prev.inventory.mat_wood ?? 0;
+        const pStone = prev.inventory.mat_stone ?? 0;
+        if (pWood < 1 || pStone < 1) return prev;
         const curStack = prev.toolStacks[toolId];
         return {
           ...prev,
-          xuMay: prev.xuMay - 1,
+          inventory: {
+            ...prev.inventory,
+            mat_wood: pWood - 1,
+            mat_stone: pStone - 1,
+          },
           toolStacks: {
             ...prev.toolStacks,
             [toolId]: {
@@ -626,7 +617,7 @@ export default function App() {
 
       setRepairPromptToolId((cur) => (cur === toolId ? null : cur));
       playCraftSound();
-      showToast(`Đã sửa xong ${def.name} (-1 Xu Mây)!`);
+      showToast(`Đã sửa xong ${def.name} (-1 Gỗ, -1 Đá)!`);
     },
     [showToast],
   );
@@ -707,7 +698,7 @@ export default function App() {
           );
         } else if (willExhaustSingle && repairable) {
           setRepairPromptToolId(activeId);
-          showToast(`${def.name} đã hỏng! Bấm sửa ngay trên màn hình với 1 Xu Mây.`);
+          showToast(`${def.name} đã hỏng! Bấm sửa ngay trên màn hình với 1 Gỗ + 1 Đá.`);
         } else {
           showToast(`${def.name} đã gãy! Ghé Xưởng Rèn Bruno để rèn thêm nhé.`);
         }
@@ -893,6 +884,10 @@ export default function App() {
               caught.weightKg,
             ),
           },
+          fishCatchCounts: {
+            ...prev.fishCatchCounts,
+            [caught.fishId]: (prev.fishCatchCounts[caught.fishId] ?? 0) + 1,
+          },
         }));
       } else if (phase === 'idle') {
         setCaughtFish(null);
@@ -916,6 +911,10 @@ export default function App() {
           prev.bugRecords[caught.bugId] ?? 0,
           caught.weightKg,
         ),
+      },
+      bugCatchCounts: {
+        ...prev.bugCatchCounts,
+        [caught.bugId]: (prev.bugCatchCounts[caught.bugId] ?? 0) + 1,
       },
     }));
   }, []);
@@ -1072,6 +1071,7 @@ export default function App() {
       setHoldingWateringCan(false);
       setNearWellCan(false);
       setFarmTrayMode(null);
+      setPlacingNectarBush(false);
       setSweepDragItem(null);
       setActiveTownNpcId(null);
       setJacobOpen(false);
@@ -1127,11 +1127,21 @@ export default function App() {
     0,
     Math.ceil((townState.sheepWoolReadyAt - valleyTimeNow) / 1000),
   );
-  const hiveHoneyReady = valleyTimeNow >= townState.hiveHoneyReadyAt;
-  const honeyCooldownSec = Math.max(
-    0,
-    Math.ceil((townState.hiveHoneyReadyAt - valleyTimeNow) / 1000),
-  );
+  const hiveHoneyReady = townState.hiveStoredHoney > 0;
+  const honeyCooldownSec = useMemo(() => {
+    const hasNectar = townState.nectarBushes.some((b) => b.nectarLeft > 0);
+    if (!hasNectar || townState.hiveStoredHoney >= HIVE_MAX_HONEY) return 0;
+    const dropsNeeded = Math.max(1, HIVE_NECTAR_PER_JAR - townState.hiveNectarBuffer);
+    return Math.max(
+      0,
+      dropsNeeded * HIVE_FORAGE_SECONDS - townState.hiveCycleElapsedSec,
+    );
+  }, [
+    townState.nectarBushes,
+    townState.hiveStoredHoney,
+    townState.hiveNectarBuffer,
+    townState.hiveCycleElapsedSec,
+  ]);
   const artisanActive = townState.artisanSlots.length > 0;
   const feedMillActive = townState.feedMillSlots.length > 0;
 
@@ -1284,28 +1294,18 @@ export default function App() {
         if (!holdingWateringCanRef.current) return;
         const target = townStateRef.current.farmPlots[plotId];
         if (!target || target.stage === 'grass' || target.watered) return;
-        let sproutedHybrid: CropDef | null = null;
         setTownState((prev) => {
           const cur = prev.farmPlots[plotId];
           if (!cur || cur.stage === 'grass' || cur.watered) return prev;
-          const wateredPlot: FarmPlotState = { ...cur, watered: true };
-          const nextPlots = {
-            ...prev.farmPlots,
-            [plotId]: wateredPlot,
-          };
-          sproutedHybrid = trySproutFlowerHybrid(nextPlots, wateredPlot, 0.28);
           return {
             ...prev,
-            farmPlots: nextPlots,
+            farmPlots: {
+              ...prev.farmPlots,
+              [plotId]: { ...cur, watered: true },
+            },
           };
         });
-        window.setTimeout(() => {
-          if (sproutedHybrid) {
-            showToast(`Kỳ diệu! Lai được ${sproutedHybrid.harvestName}!`);
-          } else {
-            showToast('Đã tưới nước!');
-          }
-        }, 0);
+        showToast('Đã tưới nước!');
         return;
       }
 
@@ -1571,12 +1571,20 @@ export default function App() {
       const pid = pickFarmPlotAtClientPosRef.current?.(e.clientX, e.clientY);
       const cur = sweepDragItemRef.current;
       if (pid && cur) {
-        applySweepToPlot(pid, cur);
+        if (!sweepArmedRef.current) {
+          if (pid === activeHighlightedPlotIdRef.current) {
+            sweepArmedRef.current = true;
+            applySweepToPlot(pid, cur);
+          }
+        } else {
+          applySweepToPlot(pid, cur);
+        }
       }
     };
 
     const handleEnd = () => {
       sweptPlotsRef.current.clear();
+      sweepArmedRef.current = false;
       isFarmSweepActiveRef.current = false;
       setSweepDragItem(null);
     };
@@ -1592,33 +1600,58 @@ export default function App() {
   }, [Boolean(sweepDragItem), applySweepToPlot]);
 
   const handleStartCookSlot = useCallback(
-    (recipe: KitchenRecipeDef) => {
+    (recipe: KitchenRecipeDef, confirmedMutatedUids: string[] = []) => {
       const snap = townStateRef.current;
       if (snap.kitchenSlots.length >= MAX_SIMULTANEOUS_COOK_SLOTS) {
         showToast(`Bếp đã đầy (${MAX_SIMULTANEOUS_COOK_SLOTS} món)!`);
         return;
       }
-      const canCook = recipe.ingredients.every(
-        (ing) => (snap.inventory[ing.itemId] ?? 0) >= ing.qty,
-      );
-      if (!canCook) {
-        showToast('Chưa đủ nguyên liệu!');
+
+      const resolveFromState = (state: TownPlayerState) => {
+        const nextInv = { ...state.inventory };
+        const usedMutatedUids = new Set<string>();
+        const confirmedSet = new Set(confirmedMutatedUids);
+
+        for (const ing of recipe.ingredients) {
+          const normalHave = nextInv[ing.itemId] ?? 0;
+          const useNormal = Math.min(normalHave, ing.qty);
+          nextInv[ing.itemId] = Math.max(0, normalHave - useNormal);
+          const needMutated = ing.qty - useNormal;
+          if (needMutated > 0) {
+            const matching = state.mutatedCropBasket.filter(
+              (m) =>
+                !usedMutatedUids.has(m.uid) &&
+                confirmedSet.has(m.uid) &&
+                getCropById(m.cropId)?.harvestItemId === ing.itemId,
+            );
+            if (matching.length < needMutated) {
+              return null;
+            }
+            for (const picked of matching.slice(0, needMutated)) {
+              usedMutatedUids.add(picked.uid);
+            }
+          }
+        }
+        return { nextInv, usedMutatedUids };
+      };
+
+      const preview = resolveFromState(snap);
+      if (!preview) {
+        showToast('Chưa đủ nguyên liệu hoặc chưa xác nhận nông sản đột biến!');
         return;
       }
+
       const now = Date.now();
       setTownState((prev) => {
         if (prev.kitchenSlots.length >= MAX_SIMULTANEOUS_COOK_SLOTS) return prev;
-        const ok = recipe.ingredients.every(
-          (ing) => (prev.inventory[ing.itemId] ?? 0) >= ing.qty,
-        );
-        if (!ok) return prev;
-        const nextInv = { ...prev.inventory };
-        for (const ing of recipe.ingredients) {
-          nextInv[ing.itemId] = Math.max(0, (nextInv[ing.itemId] ?? 0) - ing.qty);
-        }
+        const resolved = resolveFromState(prev);
+        if (!resolved) return prev;
         return {
           ...prev,
-          inventory: nextInv,
+          inventory: resolved.nextInv,
+          mutatedCropBasket: prev.mutatedCropBasket.filter(
+            (m) => !resolved.usedMutatedUids.has(m.uid),
+          ),
           kitchenSlots: [
             ...prev.kitchenSlots,
             {
@@ -1632,7 +1665,13 @@ export default function App() {
       });
       setValleyTimeNow(now);
       playCookSizzleSound();
-      showToast(`Đang nấu ${recipe.name} (${recipe.cookSeconds}s)...`);
+      if (preview.usedMutatedUids.size > 0) {
+        showToast(
+          `Đang nấu ${recipe.name} (đã dùng ${preview.usedMutatedUids.size} nông sản đột biến)!`,
+        );
+      } else {
+        showToast(`Đang nấu ${recipe.name} (${recipe.cookSeconds}s)...`);
+      }
     },
     [showToast],
   );
@@ -2065,58 +2104,107 @@ export default function App() {
   }, [showToast]);
 
   const handleCollectHoney = useCallback(() => {
-    const now = Date.now();
-    if (now < townStateRef.current.hiveHoneyReadyAt) {
+    const jars = townStateRef.current.hiveStoredHoney;
+    if (jars <= 0) {
       setActiveAnimalModal('hive');
       return;
     }
-    setTownState((prev) => ({
-      ...prev,
-      inventory: {
-        ...prev.inventory,
-        ing_honey: (prev.inventory.ing_honey ?? 0) + 1,
-      },
-      hiveHoneyReadyAt: now + HIVE_HONEY_COOLDOWN_MS,
-    }));
-    setValleyTimeNow(now);
+    setTownState((prev) => {
+      if (prev.hiveStoredHoney <= 0) return prev;
+      return {
+        ...prev,
+        inventory: {
+          ...prev.inventory,
+          ing_honey: (prev.inventory.ing_honey ?? 0) + prev.hiveStoredHoney,
+        },
+        hiveStoredHoney: 0,
+      };
+    });
     playLivestockCollectSound();
-    showToast('+1 Mật Ong Rừng Hoa!');
+    showToast(`+${jars} Mật Ong Rừng Hoa!`);
   }, [showToast]);
 
+  const handleBuyNectarBush = useCallback(() => {
+    if (townStateRef.current.xuMay < 1) {
+      showToast('Không đủ Xu Mây!');
+      return;
+    }
+    setTownState((prev) => {
+      if (prev.xuMay < 1) return prev;
+      return {
+        ...prev,
+        xuMay: prev.xuMay - 1,
+        inventory: {
+          ...prev.inventory,
+          item_nectar_bush: (prev.inventory.item_nectar_bush ?? 0) + 1,
+        },
+      };
+    });
+    playCraftSound();
+    showToast('+1 Bụi Hoa Mật (-1 Xu Mây)!');
+  }, [showToast]);
+
+  const handleStartPlaceBush = useCallback(() => {
+    if ((townStateRef.current.inventory.item_nectar_bush ?? 0) <= 0) {
+      showToast('Bạn chưa có Bụi Hoa Mật trong túi!');
+      return;
+    }
+    setFarmTrayMode(null);
+    setPlacingNectarBush(true);
+    showToast('Chạm vùng cỏ xanh trong vòng tròn vàng quanh Cây Tổ Ong để đặt bụi hoa!');
+  }, [showToast]);
+
+  const handlePlaceNectarBush = useCallback(
+    (x: number, z: number) => {
+      const count = townStateRef.current.inventory.item_nectar_bush ?? 0;
+      if (count <= 0) {
+        setPlacingNectarBush(false);
+        showToast('Đã dùng hết Bụi Hoa Mật!');
+        return;
+      }
+      const newBush: NectarBushEntry = {
+        id: `bush_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        x,
+        z,
+        nectarLeft: NECTAR_BUSH_MAX_DROPS,
+        plantedAt: Date.now(),
+      };
+      setTownState((prev) => {
+        const have = prev.inventory.item_nectar_bush ?? 0;
+        if (have <= 0) return prev;
+        return {
+          ...prev,
+          inventory: {
+            ...prev.inventory,
+            item_nectar_bush: have - 1,
+          },
+          nectarBushes: [...prev.nectarBushes, newBush],
+        };
+      });
+      playCraftSound();
+      if (count <= 1) {
+        setPlacingNectarBush(false);
+        showToast('Đã trồng Bụi Hoa Mật! Ong đang bay tới hút mật.');
+      } else {
+        showToast(`Đã trồng Bụi Hoa Mật (còn x${count - 1})!`);
+      }
+    },
+    [showToast],
+  );
+
   const handleStartArtisanSlot = useCallback(
-    (recipe: ArtisanRecipeDef) => {
+    (recipe: ArtisanRecipeDef, confirmedMutatedUids: string[] = []) => {
       const snap = townStateRef.current;
       if (snap.artisanSlots.length >= MAX_ARTISAN_SLOTS) {
         showToast(`Xưởng đã đầy (${MAX_ARTISAN_SLOTS} máy)!`);
         return;
       }
-      const totalFlowers = FLOWER_ITEM_IDS.reduce(
-        (sum, id) => sum + (snap.inventory[id] ?? 0),
-        0,
-      );
-      const canMake = recipe.ingredients.every((ing) =>
-        ing.anyFlower
-          ? totalFlowers >= ing.qty
-          : (snap.inventory[ing.itemId] ?? 0) >= ing.qty,
-      );
-      if (!canMake) {
-        showToast('Chưa đủ nguyên liệu chế biến!');
-        return;
-      }
-      const now = Date.now();
-      setTownState((prev) => {
-        if (prev.artisanSlots.length >= MAX_ARTISAN_SLOTS) return prev;
-        const pFlowers = FLOWER_ITEM_IDS.reduce(
-          (sum, id) => sum + (prev.inventory[id] ?? 0),
-          0,
-        );
-        const ok = recipe.ingredients.every((ing) =>
-          ing.anyFlower
-            ? pFlowers >= ing.qty
-            : (prev.inventory[ing.itemId] ?? 0) >= ing.qty,
-        );
-        if (!ok) return prev;
-        const nextInv = { ...prev.inventory };
+
+      const resolveFromState = (state: TownPlayerState) => {
+        const nextInv = { ...state.inventory };
+        const usedMutatedUids = new Set<string>();
+        const confirmedSet = new Set(confirmedMutatedUids);
+
         for (const ing of recipe.ingredients) {
           if (ing.anyFlower) {
             let need = ing.qty;
@@ -2128,13 +2216,58 @@ export default function App() {
                 need -= take;
               }
             }
+            if (need > 0) {
+              const matching = state.mutatedCropBasket.filter((m) => {
+                if (usedMutatedUids.has(m.uid) || !confirmedSet.has(m.uid)) {
+                  return false;
+                }
+                const def = getCropById(m.cropId);
+                return Boolean(def && FLOWER_ITEM_IDS.includes(def.harvestItemId));
+              });
+              if (matching.length < need) return null;
+              for (const picked of matching.slice(0, need)) {
+                usedMutatedUids.add(picked.uid);
+              }
+            }
           } else {
-            nextInv[ing.itemId] = Math.max(0, (nextInv[ing.itemId] ?? 0) - ing.qty);
+            const normalHave = nextInv[ing.itemId] ?? 0;
+            const useNormal = Math.min(normalHave, ing.qty);
+            nextInv[ing.itemId] = Math.max(0, normalHave - useNormal);
+            const needMutated = ing.qty - useNormal;
+            if (needMutated > 0) {
+              const matching = state.mutatedCropBasket.filter(
+                (m) =>
+                  !usedMutatedUids.has(m.uid) &&
+                  confirmedSet.has(m.uid) &&
+                  getCropById(m.cropId)?.harvestItemId === ing.itemId,
+              );
+              if (matching.length < needMutated) return null;
+              for (const picked of matching.slice(0, needMutated)) {
+                usedMutatedUids.add(picked.uid);
+              }
+            }
           }
         }
+        return { nextInv, usedMutatedUids };
+      };
+
+      const preview = resolveFromState(snap);
+      if (!preview) {
+        showToast('Chưa đủ nguyên liệu hoặc chưa xác nhận nông sản đột biến!');
+        return;
+      }
+
+      const now = Date.now();
+      setTownState((prev) => {
+        if (prev.artisanSlots.length >= MAX_ARTISAN_SLOTS) return prev;
+        const resolved = resolveFromState(prev);
+        if (!resolved) return prev;
         return {
           ...prev,
-          inventory: nextInv,
+          inventory: resolved.nextInv,
+          mutatedCropBasket: prev.mutatedCropBasket.filter(
+            (m) => !resolved.usedMutatedUids.has(m.uid),
+          ),
           artisanSlots: [
             ...prev.artisanSlots,
             {
@@ -2148,7 +2281,13 @@ export default function App() {
       });
       setValleyTimeNow(now);
       playCraftSound();
-      showToast(`Đang chế biến ${recipe.name} (${recipe.processSeconds}s)...`);
+      if (preview.usedMutatedUids.size > 0) {
+        showToast(
+          `Đang chế biến ${recipe.name} (đã dùng ${preview.usedMutatedUids.size} nông sản đột biến)!`,
+        );
+      } else {
+        showToast(`Đang chế biến ${recipe.name} (${recipe.processSeconds}s)...`);
+      }
     },
     [showToast],
   );
@@ -2303,7 +2442,11 @@ export default function App() {
         farmActionSignal={farmActionSignal}
         farmTileFxSignal={farmTileFxSignal}
         isFarmSweepActiveRef={isFarmSweepActiveRef}
+        activeHighlightedPlotIdRef={activeHighlightedPlotIdRef}
         pickFarmPlotAtClientPosRef={pickFarmPlotAtClientPosRef}
+        nectarBushes={townState.nectarBushes}
+        placingNectarBush={placingNectarBush}
+        onPlaceNectarBush={handlePlaceNectarBush}
         holdingWateringCan={holdingWateringCan}
         cowMilkReady={cowMilkReady && !(townState.animalCare?.cow?.sick)}
         coopEggCount={townState.coopEggCount}
@@ -2448,13 +2591,33 @@ export default function App() {
             </svg>
           </button>
 
-          {/* Pet Food Bag (Túi thức ăn -> upcoming feeding feature) */}
+          {/* Pet Food Bag (Bánh Thưởng Pet -> feed companion pet) */}
           <button
             type="button"
             aria-label="Cho pet ăn"
             onPointerDown={(e) => {
               e.stopPropagation();
-              showToast('Tính năng cho pet ăn sẽ mở ở bản cập nhật sau!');
+              const petFoodCount = townStateRef.current.inventory.item_pet_food ?? 0;
+              if (petFoodCount <= 0) {
+                showToast('Hết Bánh Thưởng Pet! Ghé tiệm thú cưng Ollie để mua (1 Xu).');
+                setPetMenuOpen(false);
+                return;
+              }
+              setTownState((prev) => {
+                const cur = prev.inventory.item_pet_food ?? 0;
+                if (cur <= 0) return prev;
+                return {
+                  ...prev,
+                  inventory: {
+                    ...prev.inventory,
+                    item_pet_food: cur - 1,
+                  },
+                };
+              });
+              setPetJoySignal((n) => n + 1);
+              setHappiness((h) => Math.min(100, h + 5));
+              playCraftSound();
+              showToast('Bé cưng ăn ngon lành! (-1 Bánh Thưởng Pet)');
               setPetMenuOpen(false);
             }}
             style={{ transform: 'translate(calc(-50% + 46px), calc(-50% - 22px))' }}
@@ -2761,7 +2924,11 @@ export default function App() {
             >
               <Sparkles className="h-3.5 w-3.5 text-[#E59312]" />
               <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
-                {hiveHoneyReady ? 'Tổ Ong (Thu mật)' : `Tổ Ong (${honeyCooldownSec}s)`}
+                {townState.hiveStoredHoney > 0
+                  ? `Tổ Ong (${townState.hiveStoredHoney}/${HIVE_MAX_HONEY} hũ)`
+                  : townState.nectarBushes.some((b) => b.nectarLeft > 0)
+                    ? `Tổ Ong (${honeyCooldownSec}s)`
+                    : 'Tổ Ong (Cần bụi hoa)'}
               </span>
             </button>
           </div>
@@ -3050,6 +3217,12 @@ export default function App() {
             cropRecords={townState.cropRecords}
             fishBasketCounts={fishBasketCounts}
             bugBasketCounts={bugBasketCounts}
+            fishCatchCounts={townState.fishCatchCounts}
+            bugCatchCounts={townState.bugCatchCounts}
+            unlockedTops={townState.unlockedTops}
+            unlockedBottoms={townState.unlockedBottoms}
+            unlockedHats={townState.unlockedHats}
+            unlockedProps={townState.unlockedProps}
             heldShowcaseCritter={
               heldShowcaseCritter && heldShowcaseCritter.kind !== 'dish'
                 ? { kind: heldShowcaseCritter.kind, id: heldShowcaseCritter.id }
@@ -3129,7 +3302,7 @@ export default function App() {
                 className="flex items-center gap-1 rounded-xl border-2 border-[#D97706] bg-[#FEF3C7] px-2.5 py-1 text-[10.5px] font-extrabold text-[#92400E] shadow-md transition-transform hover:scale-105 active:scale-95"
               >
                 <Wrench className="h-3 w-3" />
-                <span>Sửa • 1 Xu</span>
+                <span>Sửa • 1 Gỗ + 1 Đá</span>
               </button>
             )}
           </div>
@@ -3216,7 +3389,9 @@ export default function App() {
         !activeTownNpcId &&
         (() => {
           const brokenDef = getToolDef(repairPromptToolId);
-          const canAfford = townState.xuMay >= 1;
+          const woodCount = townState.inventory.mat_wood ?? 0;
+          const stoneCount = townState.inventory.mat_stone ?? 0;
+          const canAfford = woodCount >= 1 && stoneCount >= 1;
           return (
             <section
               aria-label="Sửa dụng cụ bị hỏng"
@@ -3241,7 +3416,7 @@ export default function App() {
                     </button>
                   </div>
                   <p className="mt-0.5 text-[11px] font-medium leading-snug text-[#5C4E41]">
-                    Sửa ngay trên màn hình để tiếp tục sử dụng (bạn có {townState.xuMay} Xu Mây).
+                    Sửa ngay trên màn hình để tiếp tục dùng (hiện có {woodCount} Gỗ · {stoneCount} Đá).
                   </p>
                 </div>
               </div>
@@ -3258,7 +3433,7 @@ export default function App() {
                   }`}
                 >
                   <Wrench className="h-3.5 w-3.5" />
-                  <span>Sửa ngay • 1 Xu Mây</span>
+                  <span>Sửa ngay • 1 Gỗ + 1 Đá</span>
                 </button>
                 <button
                   type="button"
@@ -3503,8 +3678,8 @@ export default function App() {
             </p>
             <p className="leading-relaxed">
               Hãy ghé từng cửa hàng quanh quảng trường để trò chuyện với NPC, nhận
-              Xu Mây hàng ngày ở Tòa Thị Chính, mua bản vẽ, rèn công cụ, ăn uống,
-              sắm phụ kiện, nhận nuôi thú cưng và ấp trứng sinh vật!
+              Xu Mây hàng ngày ở Tòa Thị Chính, rèn công cụ, ăn uống,
+              sắm trang phục, nhận nuôi thú cưng và ấp trứng sinh vật!
             </p>
           </div>
         </section>
@@ -3597,6 +3772,8 @@ export default function App() {
         onCollectHoney={handleCollectHoney}
         onFeedAnimalGroup={handleFeedAnimalGroup}
         onCureAnimalGroup={handleCureAnimalGroup}
+        onStartPlaceBush={handleStartPlaceBush}
+        onBuyNectarBush={handleBuyNectarBush}
       />
 
       {/* Hot Air Balloon Destination Modal (Đảo Mây <-> Thung Lũng Nông Trại) */}
@@ -3685,7 +3862,7 @@ export default function App() {
               <p className="rounded-xl bg-[#F7F1E8] px-3 py-2 text-[11.5px] font-semibold leading-relaxed text-[#5C4B3B]">
                 {worldMap === 'valley'
                   ? 'Quảng trường 9 cửa hàng dân làng, xưởng rèn Bruno, tiệm thời trang & bãi biển câu cá đang chờ bạn.'
-                  : '48 ô đất trồng rau & lai tạo hoa quý, chuồng bò gà cừu lấy sữa trứng len, tổ ong và căn bếp ấm cúng.'}
+                  : '48 ô đất trồng rau & hoa đột biến rực rỡ, chuồng bò gà cừu, tổ ong & bụi hoa mật và căn bếp ấm cúng.'}
               </p>
 
               <div className="flex items-center gap-2 pt-0.5">
@@ -3821,6 +3998,7 @@ export default function App() {
                           e.preventDefault();
                           e.stopPropagation();
                           sweptPlotsRef.current.clear();
+                          sweepArmedRef.current = false;
                           setSelectedSeedId(crop.seedId);
                           setSweepDragItem({
                             kind: 'seed',
@@ -3859,6 +4037,7 @@ export default function App() {
                         e.preventDefault();
                         e.stopPropagation();
                         sweptPlotsRef.current.clear();
+                        sweepArmedRef.current = false;
                         setSweepDragItem({
                           kind: 'fertilizer',
                           label: 'Phân bón',
@@ -3894,6 +4073,7 @@ export default function App() {
                     e.preventDefault();
                     e.stopPropagation();
                     sweptPlotsRef.current.clear();
+                    sweepArmedRef.current = false;
                     setSweepDragItem({
                       kind: 'harvest',
                       label: 'Lưỡi hái',
@@ -3938,6 +4118,28 @@ export default function App() {
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+      {/* Nectar Bush Placement Banner in Valley */}
+      {worldMap === 'valley' &&
+        placingNectarBush &&
+        !phoneOpen &&
+        !backpackOpen &&
+        !activeAnimalModal && (
+          <div className="fixed bottom-24 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl border-2 border-[#4E9653] bg-[#FFFDF7]/95 px-3.5 py-2 shadow-xl sm:bottom-6">
+            <Flower2 className="h-4 w-4 shrink-0 text-[#4E9653]" />
+            <span className="text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
+              Chạm vùng cỏ trong vòng vàng để đặt Bụi Hoa Mật (còn x
+              {townState.inventory.item_nectar_bush ?? 0})
+            </span>
+            <button
+              type="button"
+              onClick={() => setPlacingNectarBush(false)}
+              className="rounded-xl bg-[#F3E9D8] px-2.5 py-1 text-[11px] font-extrabold text-[#5A4E43] hover:bg-[#E7D8BE] active:scale-95"
+            >
+              Xong
+            </button>
           </div>
         )}
 

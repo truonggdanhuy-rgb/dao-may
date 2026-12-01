@@ -2407,3 +2407,75 @@ export function buildFeedMillProp(): {
     },
   };
 }
+
+export function buildNectarBushMesh(hasNectar: boolean): {
+  root: THREE.Group;
+  rayTargets: THREE.Object3D[];
+} {
+  const root = new THREE.Group();
+  const rayTargets: THREE.Object3D[] = [];
+
+  const leafMat = createToonMaterial(hasNectar ? '#3DA34D' : '#9E8E6A');
+  const leafDarkMat = createToonMaterial(hasNectar ? '#2F823D' : '#7D6F51');
+
+  const clumps: [number, number, number, number][] = [
+    [0, 0.24, 0, 0.28],
+    [-0.17, 0.19, 0.1, 0.2],
+    [0.18, 0.18, 0.08, 0.19],
+    [-0.08, 0.2, -0.15, 0.19],
+    [0.14, 0.2, -0.12, 0.18],
+  ];
+  clumps.forEach(([x, y, z, r], idx) => {
+    const m = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(r, 1),
+      idx % 2 === 0 ? leafMat : leafDarkMat,
+    );
+    m.scale.set(1.12, 0.85, 1.12);
+    m.position.set(x, y, z);
+    root.add(m);
+    rayTargets.push(m);
+  });
+
+  if (hasNectar) {
+    const petalMats = [
+      createToonMaterial('#FACC15'),
+      createToonMaterial('#FDE047'),
+      createToonMaterial('#FB923C'),
+    ];
+    const centerMat = createToonMaterial('#B45309');
+    const blooms: [number, number, number][] = [
+      [0, 0.45, 0.04],
+      [-0.18, 0.36, 0.16],
+      [0.2, 0.35, 0.12],
+      [-0.12, 0.38, -0.16],
+      [0.15, 0.37, -0.15],
+      [0.02, 0.31, 0.24],
+    ];
+    blooms.forEach(([bx, by, bz], idx) => {
+      const fl = new THREE.Mesh(
+        new THREE.SphereGeometry(0.068, 8, 6),
+        petalMats[idx % petalMats.length],
+      );
+      fl.scale.set(1.2, 0.65, 1.2);
+      fl.position.set(bx, by, bz);
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 5), centerMat);
+      core.position.set(bx, by + 0.032, bz);
+      root.add(fl, core);
+      rayTargets.push(fl);
+    });
+  } else {
+    const twigMat = createToonMaterial('#6B5842');
+    for (const [tx, tz, rz] of [
+      [-0.1, 0.06, 0.35],
+      [0.12, -0.05, -0.32],
+      [0.02, 0.1, 0.15],
+    ]) {
+      const twig = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.022, 0.24, 5), twigMat);
+      twig.position.set(tx, 0.36, tz);
+      twig.rotation.z = rz;
+      root.add(twig);
+    }
+  }
+
+  return { root, rayTargets };
+}

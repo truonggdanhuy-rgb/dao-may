@@ -32,7 +32,7 @@ import { Item3DIcon } from './Item3DIcon';
 
 export type BackpackTab = 'bag' | 'equip';
 type BagCategoryFilter = 'gather' | 'ingredient' | 'fish' | 'bug' | 'crafted';
-type EquipCategoryFilter = 'all' | ToolCategory;
+type EquipCategoryFilter = ToolCategory;
 
 interface BackpackModalProps {
   open: boolean;
@@ -70,7 +70,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
   onEatFruit,
 }) => {
   const [bagFilter, setBagFilter] = useState<BagCategoryFilter>('gather');
-  const [equipFilter, setEquipFilter] = useState<EquipCategoryFilter>('all');
+  const [equipFilter, setEquipFilter] = useState<EquipCategoryFilter>('axe');
 
   const gatherItems = useMemo(() => {
     const list: { id: string; name: string; qty: number; edibleFruit: boolean }[] = [];
@@ -141,23 +141,14 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
     return list;
   }, [townState.dishInventory]);
 
-  const craftedProductItems = useMemo(() => {
-    const list: { id: string; name: string; qty: number }[] = [];
-    for (const [name, qty] of Object.entries(townState.craftedProducts)) {
-      if (qty <= 0) continue;
-      list.push({ id: `crafted:${name}`, name, qty });
-    }
-    return list;
-  }, [townState.craftedProducts]);
-
   const equippedToolId = townState.equippedToolId;
   const equippedStack = equippedToolId ? townState.toolStacks[equippedToolId] : undefined;
   const equippedDef = equippedToolId ? getToolDef(equippedToolId) : null;
 
-  const filteredTools = useMemo(() => {
-    if (equipFilter === 'all') return TOOL_CATALOG;
-    return TOOL_CATALOG.filter((t) => t.category === equipFilter);
-  }, [equipFilter]);
+  const filteredTools = useMemo(
+    () => TOOL_CATALOG.filter((t) => t.category === equipFilter),
+    [equipFilter],
+  );
 
   if (!open) return null;
 
@@ -498,88 +489,60 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                   </div>
                 )
               ) : bagFilter === 'crafted' ? (
-                dishItems.length === 0 && craftedProductItems.length === 0 ? (
+                dishItems.length === 0 ? (
                   <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#DFD2BD] bg-[#FAF4E8] py-10 text-center">
                     <UtensilsCrossed className="mb-1.5 h-7 w-7 text-[#C25E3A]" />
                     <p className="text-xs font-bold text-[#7A6350]">
-                      Chưa có thức ăn hay thành phẩm nào
+                      Chưa có món ăn thành phẩm nào
                     </p>
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {dishItems.length > 0 && (
-                      <div>
-                        <p className="mb-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[#A64A2B]">
-                          Món ăn từ Nhà bếp
-                        </p>
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                          {dishItems.map((dish) => (
-                            <div
-                              key={dish.id}
-                              className="flex flex-col items-center rounded-2xl border border-[#EBCDBE] bg-[#FDF4EF] p-2 text-center shadow-xs"
-                            >
-                              <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-[#FFFDF7]">
-                                <Item3DIcon itemId={dish.id} className="h-12 w-12" />
-                                <span className="absolute -bottom-1 -right-1 rounded-md bg-[#2D2620] px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-white">
-                                  x{dish.qty}
-                                </span>
-                              </div>
-                              <span className="mt-1.5 line-clamp-1 text-[10.5px] font-extrabold text-[#2D2620]">
-                                {dish.name}
-                              </span>
-                              <div className="mt-1.5 flex w-full items-center gap-1">
-                                {onHoldDish && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onHoldDish(dish.id)}
-                                    className="flex flex-1 items-center justify-center gap-0.5 rounded-lg bg-[#469B6C] py-1 text-[9.5px] font-extrabold text-white active:scale-95"
-                                  >
-                                    <Hand className="h-2.5 w-2.5" />
-                                    <span>Cầm</span>
-                                  </button>
-                                )}
-                                {onEatDish && (
-                                  <button
-                                    type="button"
-                                    onClick={() => onEatDish(dish.id)}
-                                    className="flex flex-1 items-center justify-center gap-0.5 rounded-lg bg-[#D97706] py-1 text-[9.5px] font-extrabold text-white active:scale-95"
-                                  >
-                                    <UtensilsCrossed className="h-2.5 w-2.5" />
-                                    <span>Ăn</span>
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {craftedProductItems.length > 0 && (
-                      <div>
-                        <p className="mb-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[#7A6350]">
-                          Đồ chế tạo bản vẽ
-                        </p>
-                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                          {craftedProductItems.map((item) => (
-                            <div
-                              key={item.id}
-                              className="flex flex-col items-center rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2 text-center shadow-xs"
-                            >
-                              <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-[#FFFDF7]">
-                                <Item3DIcon itemId={item.id} className="h-12 w-12" />
-                                <span className="absolute -bottom-1 -right-1 rounded-md bg-[#2D2620] px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-white">
-                                  x{item.qty}
-                                </span>
-                              </div>
-                              <span className="mt-1.5 line-clamp-2 text-[10.5px] font-bold leading-tight text-[#2D2620]">
-                                {item.name}
+                    <div>
+                      <p className="mb-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[#A64A2B]">
+                        Món ăn từ Nhà bếp
+                      </p>
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        {dishItems.map((dish) => (
+                          <div
+                            key={dish.id}
+                            className="flex flex-col items-center rounded-2xl border border-[#EBCDBE] bg-[#FDF4EF] p-2 text-center shadow-xs"
+                          >
+                            <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-[#FFFDF7]">
+                              <Item3DIcon itemId={dish.id} className="h-12 w-12" />
+                              <span className="absolute -bottom-1 -right-1 rounded-md bg-[#2D2620] px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-white">
+                                x{dish.qty}
                               </span>
                             </div>
-                          ))}
-                        </div>
+                            <span className="mt-1.5 line-clamp-1 text-[10.5px] font-extrabold text-[#2D2620]">
+                              {dish.name}
+                            </span>
+                            <div className="mt-1.5 flex w-full items-center gap-1">
+                              {onHoldDish && (
+                                <button
+                                  type="button"
+                                  onClick={() => onHoldDish(dish.id)}
+                                  className="flex flex-1 items-center justify-center gap-0.5 rounded-lg bg-[#469B6C] py-1 text-[9.5px] font-extrabold text-white active:scale-95"
+                                >
+                                  <Hand className="h-2.5 w-2.5" />
+                                  <span>Cầm</span>
+                                </button>
+                              )}
+                              {onEatDish && (
+                                <button
+                                  type="button"
+                                  onClick={() => onEatDish(dish.id)}
+                                  className="flex flex-1 items-center justify-center gap-0.5 rounded-lg bg-[#D97706] py-1 text-[9.5px] font-extrabold text-white active:scale-95"
+                                >
+                                  <UtensilsCrossed className="h-2.5 w-2.5" />
+                                  <span>Ăn</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                    )}
+                    </div>
                   </div>
                 )
               ) : gatherItems.length === 0 ? (
@@ -680,7 +643,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                             onClick={() => onRepairTool(equippedDef.id)}
                             className="rounded-xl bg-[#D97706] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-xs active:scale-95"
                           >
-                            Sửa • 1 Xu
+                            Sửa • 1 Gỗ + 1 Đá
                           </button>
                         )}
                       <button
@@ -699,19 +662,8 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                 )}
               </div>
 
-              {/* Category Tabs */}
+              {/* Category Tabs (without 'Tất cả' — player picks a category) */}
               <div className="flex flex-wrap items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setEquipFilter('all')}
-                  className={`rounded-lg px-2 py-1 text-[10.5px] font-bold ${
-                    equipFilter === 'all'
-                      ? 'bg-[#A14635] text-white'
-                      : 'bg-[#F3E9D8] text-[#5A4E43]'
-                  }`}
-                >
-                  Tất cả
-                </button>
                 <button
                   type="button"
                   onClick={() => setEquipFilter('axe')}
@@ -779,11 +731,12 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                 {filteredTools.map((tool) => {
                   const stack = townState.toolStacks[tool.id];
                   const ownedCount = stack?.count ?? 0;
-                  const isBroken = ownedCount > 0 && stack ? stack.currentDurability <= 0 : false;
-                  const canRepair = isRepairableTool(tool.id) && isBroken;
-                  const isEquipped = equippedToolId === tool.id && ownedCount > 0;
+                  const isOwned = ownedCount > 0;
+                  const isBroken = isOwned && stack ? stack.currentDurability <= 0 : false;
+                  const canRepair = isOwned && isRepairableTool(tool.id) && isBroken;
+                  const isEquipped = equippedToolId === tool.id && isOwned;
                   const durPct =
-                    ownedCount > 0 && stack
+                    isOwned && stack
                       ? Math.max(
                           0,
                           Math.min(100, (stack.currentDurability / tool.maxDurability) * 100),
@@ -794,22 +747,25 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                     <div
                       key={tool.id}
                       onClick={() => {
-                        if (ownedCount <= 0) return;
+                        if (!isOwned) return;
                         onEquipTool(isEquipped ? null : tool.id);
                       }}
-                      className={`flex cursor-pointer flex-col items-center rounded-2xl border-2 p-2 text-center transition-all ${
-                        isBroken
-                          ? 'border-[#F59E0B] bg-[#FFF8EB]'
-                          : isEquipped
-                            ? 'border-[#469B6C] bg-[#E8F6EE] shadow-sm'
-                            : ownedCount > 0
-                              ? 'border-[#E6DAC6] bg-[#FAF4E8] hover:border-[#C99B62] active:scale-95'
-                              : 'cursor-default border-[#EDE4D5] bg-[#F5EFE4] opacity-55'
+                      className={`flex flex-col items-center rounded-2xl border-2 p-2 text-center transition-all ${
+                        !isOwned
+                          ? 'cursor-default border-[#E6DAC6]/70 bg-[#FAF4E8]/60 opacity-65'
+                          : isBroken
+                            ? 'cursor-pointer border-[#F59E0B] bg-[#FFF8EB]'
+                            : isEquipped
+                              ? 'cursor-pointer border-[#469B6C] bg-[#E8F6EE] shadow-sm'
+                              : 'cursor-pointer border-[#E6DAC6] bg-[#FAF4E8] hover:border-[#C99B62] active:scale-95'
                       }`}
                     >
                       <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-[#FFFDF7]">
-                        <Item3DIcon itemId={tool.id} className="h-12 w-12" />
-                        {ownedCount > 0 && (
+                        <Item3DIcon
+                          itemId={tool.id}
+                          className={`h-12 w-12 ${!isOwned ? 'grayscale-[0.35]' : ''}`}
+                        />
+                        {isOwned && (
                           <span className="absolute -bottom-1 -right-1 rounded-md bg-[#2D2620] px-1.5 py-0.5 text-[9.5px] font-extrabold tabular-nums text-white">
                             x{Math.min(MAX_TOOL_STACK, ownedCount)}
                           </span>
@@ -820,7 +776,11 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                         {tool.shortName}
                       </span>
 
-                      {canRepair && onRepairTool ? (
+                      {!isOwned ? (
+                        <span className="mt-1 rounded-md bg-[#E8DBC6] px-1.5 py-0.5 text-[9px] font-bold text-[#6B5D50]">
+                          Rèn tại Bruno
+                        </span>
+                      ) : canRepair && onRepairTool ? (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -829,9 +789,9 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                           }}
                           className="mt-1 w-full rounded-lg bg-[#D97706] py-0.5 text-[9.5px] font-extrabold text-white active:scale-95"
                         >
-                          Sửa • 1 Xu
+                          Sửa • 1 Gỗ + 1 Đá
                         </button>
-                      ) : ownedCount > 0 && stack ? (
+                      ) : (
                         <div className="mt-1 w-full">
                           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E2D6C3]">
                             <div
@@ -842,10 +802,6 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                             />
                           </div>
                         </div>
-                      ) : (
-                        <span className="mt-0.5 text-[9.5px] font-bold text-[#8C7B6B]">
-                          Rèn tại Bruno
-                        </span>
                       )}
                     </div>
                   );

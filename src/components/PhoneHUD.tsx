@@ -25,6 +25,7 @@ import {
   ActionType,
   BOTTOM_COLOR_SWATCHES,
   BOTTOM_OPTIONS,
+  BottomOption,
   CAMERA_PRESETS,
   CameraPreset,
   CHARACTER_PRESETS,
@@ -32,8 +33,10 @@ import {
   HAT_OPTIONS,
   OutfitConfig,
   PROP_OPTIONS,
+  PropOption,
   TOP_COLOR_SWATCHES,
   TOP_OPTIONS,
+  TopOption,
 } from '../types/character';
 import { PET_CATALOG, PetCategory } from '../types/townSystem';
 import { FISH_CATALOG } from '../features/fishing/fishingCatalog';
@@ -91,6 +94,12 @@ interface PhoneHUDProps {
   cropRecords?: Record<string, CropRecordEntry>;
   fishBasketCounts?: Record<string, number>;
   bugBasketCounts?: Record<string, number>;
+  fishCatchCounts?: Record<string, number>;
+  bugCatchCounts?: Record<string, number>;
+  unlockedTops?: TopOption[];
+  unlockedBottoms?: BottomOption[];
+  unlockedHats?: string[];
+  unlockedProps?: PropOption[];
   heldShowcaseCritter?: { kind: 'fish' | 'bug' | 'crop'; id: string } | null;
   onSelectHoldCritter?: (kind: 'fish' | 'bug' | 'crop', id: string) => void;
   requestedScreen?: { screen: PhoneScreen; seq: number } | null;
@@ -155,6 +164,12 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
   cropRecords = {},
   fishBasketCounts = {},
   bugBasketCounts = {},
+  fishCatchCounts = {},
+  bugCatchCounts = {},
+  unlockedTops = ['explorer-vest'],
+  unlockedBottoms = ['adventure-shorts'],
+  unlockedHats = ['none'],
+  unlockedProps = ['none'],
   heldShowcaseCritter = null,
   onSelectHoldCritter,
   requestedScreen = null,
@@ -507,15 +522,15 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
 
             {wardrobeTab === 'top' && (
               <div className="space-y-2">
-                <div className="grid grid-cols-4 gap-1">
-                  {TOP_OPTIONS.map((opt) => {
+                <div className="grid grid-cols-2 gap-1.5">
+                  {TOP_OPTIONS.filter((opt) => unlockedTops.includes(opt.id)).map((opt) => {
                     const selected = outfit.top === opt.id;
                     return (
                       <button
                         key={opt.id}
                         type="button"
                         onClick={() => onChangeOutfit({ ...outfit, top: opt.id })}
-                        className={`flex flex-col items-center justify-center rounded-xl border p-1 transition-colors ${
+                        className={`flex flex-col items-center justify-center rounded-xl border p-1.5 transition-colors ${
                           selected
                             ? 'border-[#D96D36] bg-[#FDECE2] text-[#2D2620]'
                             : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
@@ -557,28 +572,28 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
             {wardrobeTab === 'bottom' && (
               <div className="space-y-2">
                 <div className="grid grid-cols-3 gap-1.5">
-                  {BOTTOM_OPTIONS.map((opt) => {
-                    const selected = outfit.bottom === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() =>
-                          onChangeOutfit({ ...outfit, bottom: opt.id })
-                        }
-                        className={`flex flex-col items-center justify-center rounded-xl border p-1.5 transition-colors ${
-                          selected
-                            ? 'border-[#D96D36] bg-[#FDECE2] text-[#2D2620]'
-                            : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
-                        }`}
-                      >
-                        <BottomItemIcon id={opt.id} color={outfit.bottomColor} />
-                        <span className="mt-0.5 whitespace-nowrap text-[10px] font-semibold leading-tight">
-                          {SHORT_BOTTOM_LABELS[opt.id]}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  {BOTTOM_OPTIONS.filter((opt) => unlockedBottoms.includes(opt.id)).map(
+                    (opt) => {
+                      const selected = outfit.bottom === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => onChangeOutfit({ ...outfit, bottom: opt.id })}
+                          className={`flex flex-col items-center justify-center rounded-xl border p-1.5 transition-colors ${
+                            selected
+                              ? 'border-[#D96D36] bg-[#FDECE2] text-[#2D2620]'
+                              : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
+                          }`}
+                        >
+                          <BottomItemIcon id={opt.id} color={outfit.bottomColor} />
+                          <span className="mt-0.5 whitespace-nowrap text-[10px] font-semibold leading-tight">
+                            {SHORT_BOTTOM_LABELS[opt.id]}
+                          </span>
+                        </button>
+                      );
+                    },
+                  )}
                 </div>
                 <div className="flex items-center justify-between rounded-xl bg-[#FAF4E8] px-2 py-1.5">
                   <span className="text-[10px] font-bold text-[#6B5D50]">Màu quần</span>
@@ -606,15 +621,17 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
             )}
 
             {wardrobeTab === 'hat' && (
-              <div className="grid grid-cols-4 gap-1">
-                {HAT_OPTIONS.map((opt) => {
+              <div className="grid grid-cols-3 gap-1.5">
+                {HAT_OPTIONS.filter(
+                  (opt) => opt.id === 'none' || unlockedHats.includes(opt.id),
+                ).map((opt) => {
                   const selected = outfit.hat === opt.id;
                   return (
                     <button
                       key={opt.id}
                       type="button"
                       onClick={() => onChangeOutfit({ ...outfit, hat: opt.id })}
-                      className={`flex flex-col items-center justify-center rounded-xl border p-1 transition-colors ${
+                      className={`flex flex-col items-center justify-center rounded-xl border p-1.5 transition-colors ${
                         selected
                           ? 'border-[#469B6C] bg-[#E8F4EC] text-[#2D2620]'
                           : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
@@ -632,14 +649,16 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
 
             {wardrobeTab === 'prop' && (
               <div className="grid grid-cols-3 gap-1.5">
-                {PROP_OPTIONS.map((opt) => {
+                {PROP_OPTIONS.filter(
+                  (opt) => opt.id === 'none' || unlockedProps.includes(opt.id),
+                ).map((opt) => {
                   const selected = outfit.prop === opt.id;
                   return (
                     <button
                       key={opt.id}
                       type="button"
                       onClick={() => onChangeOutfit({ ...outfit, prop: opt.id })}
-                      className={`flex flex-col items-center justify-center rounded-xl border p-1 transition-colors ${
+                      className={`flex flex-col items-center justify-center rounded-xl border p-1.5 transition-colors ${
                         selected
                           ? 'border-[#469B6C] bg-[#E8F4EC] text-[#2D2620]'
                           : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
@@ -780,83 +799,96 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
             </div>
 
             {petCategory === 'ground' ? (
-              <div className="grid grid-cols-3 gap-1.5">
-                {PET_CATALOG.filter((p) => p.category === 'ground').map((pet) => {
-                  const adopted = adoptedPets.includes(pet.id);
-                  const active = activePetId === pet.id;
+              (() => {
+                const ownedGroundPets = PET_CATALOG.filter(
+                  (p) => p.category === 'ground' && adoptedPets.includes(p.id),
+                );
+                if (ownedGroundPets.length === 0) {
                   return (
-                    <div
-                      key={pet.id}
-                      className={`relative flex flex-col items-center justify-between rounded-xl border p-1.5 text-center ${
-                        active
-                          ? 'border-[#56B48F] bg-[#E8F6EE]'
-                          : 'border-[#E6DAC6] bg-[#FAF4E8]'
-                      }`}
-                    >
-                      {active && onWhistlePet && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onWhistlePet();
-                            onToggleOpen();
-                          }}
-                          title="Huýt sáo gọi lại"
-                          aria-label="Huýt sáo gọi pet"
-                          className="absolute right-1 top-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-[#0EA5E9] text-white shadow-xs active:scale-90"
-                        >
-                          <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2.3"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            className="h-2.5 w-2.5"
-                          >
-                            <path d="M3 12a5 5 0 1 0 9.4 2.4L14 13h6a2 2 0 0 0 0-4h-9a5 5 0 0 0-8 3Z" />
-                            <circle cx="8" cy="14" r="1.4" fill="currentColor" stroke="none" />
-                          </svg>
-                        </button>
-                      )}
-
-                      <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E5DAC7] bg-[#FFFDF7]">
-                        <svg viewBox="0 0 36 36" className="h-7.5 w-7.5">
-                          <circle cx="9.5" cy="11" r="6" fill={pet.color} stroke="#D5C8B5" strokeWidth="1" />
-                          <circle cx="26.5" cy="11" r="6" fill={pet.color} stroke="#D5C8B5" strokeWidth="1" />
-                          <circle cx="9.8" cy="11.2" r="3.4" fill="#F9B4CA" />
-                          <circle cx="26.2" cy="11.2" r="3.4" fill="#F9B4CA" />
-                          <ellipse cx="18" cy="21" rx="9.2" ry="7.8" fill={pet.color} stroke="#D5C8B5" strokeWidth="1" />
-                          <circle cx="14.5" cy="19.5" r="1.4" fill="#1F1613" />
-                          <circle cx="21.5" cy="19.5" r="1.4" fill="#1F1613" />
-                          <ellipse cx="18" cy="22.8" rx="1.8" ry="1.3" fill="#F4729B" />
-                        </svg>
-                      </div>
-
-                      <p className="mt-1 line-clamp-2 min-h-[22px] w-full text-[9.5px] font-extrabold leading-tight text-[#2D2620]">
-                        {pet.name}
+                    <div className="flex flex-col items-center rounded-2xl border border-dashed border-[#DFD2BD] bg-[#FAF4E8] px-3 py-5 text-center">
+                      <PawPrint className="mb-1.5 h-6 w-6 text-[#D98B48]" />
+                      <p className="text-[11px] font-extrabold text-[#2D2620]">
+                        Bạn chưa sở hữu thú cưng nào
                       </p>
-
-                      {adopted ? (
-                        <button
-                          type="button"
-                          onClick={() => onSelectActivePet?.(active ? null : pet.id)}
-                          className={`mt-1 w-full rounded-lg py-0.5 text-[9.5px] font-extrabold active:scale-95 ${
-                            active
-                              ? 'bg-[#2D2620] text-white'
-                              : 'bg-[#56B48F] text-white'
-                          }`}
-                        >
-                          {active ? 'Cất' : 'Gọi ra'}
-                        </button>
-                      ) : (
-                        <span className="mt-1 w-full rounded-lg bg-[#EDE2CF] py-0.5 text-[9px] font-bold text-[#7A6350]">
-                          Tiệm Ollie
-                        </span>
-                      )}
+                      <p className="mt-0.5 text-[10px] leading-snug text-[#7A6350]">
+                        Hãy ghé tiệm thú cưng ở quảng trường để nhận nuôi nhé!
+                      </p>
                     </div>
                   );
-                })}
-              </div>
+                }
+                return (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {ownedGroundPets.map((pet) => {
+                      const active = activePetId === pet.id;
+                      return (
+                        <div
+                          key={pet.id}
+                          className={`relative flex flex-col items-center justify-between rounded-xl border p-1.5 text-center ${
+                            active
+                              ? 'border-[#56B48F] bg-[#E8F6EE]'
+                              : 'border-[#E6DAC6] bg-[#FAF4E8]'
+                          }`}
+                        >
+                          {active && onWhistlePet && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onWhistlePet();
+                                onToggleOpen();
+                              }}
+                              title="Huýt sáo gọi lại"
+                              aria-label="Huýt sáo gọi pet"
+                              className="absolute right-1 top-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-[#0EA5E9] text-white shadow-xs active:scale-90"
+                            >
+                              <svg
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2.3"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                className="h-2.5 w-2.5"
+                              >
+                                <path d="M3 12a5 5 0 1 0 9.4 2.4L14 13h6a2 2 0 0 0 0-4h-9a5 5 0 0 0-8 3Z" />
+                                <circle cx="8" cy="14" r="1.4" fill="currentColor" stroke="none" />
+                              </svg>
+                            </button>
+                          )}
+
+                          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E5DAC7] bg-[#FFFDF7]">
+                            <svg viewBox="0 0 36 36" className="h-7.5 w-7.5">
+                              <circle cx="9.5" cy="11" r="6" fill={pet.color} stroke="#D5C8B5" strokeWidth="1" />
+                              <circle cx="26.5" cy="11" r="6" fill={pet.color} stroke="#D5C8B5" strokeWidth="1" />
+                              <circle cx="9.8" cy="11.2" r="3.4" fill="#F9B4CA" />
+                              <circle cx="26.2" cy="11.2" r="3.4" fill="#F9B4CA" />
+                              <ellipse cx="18" cy="21" rx="9.2" ry="7.8" fill={pet.color} stroke="#D5C8B5" strokeWidth="1" />
+                              <circle cx="14.5" cy="19.5" r="1.4" fill="#1F1613" />
+                              <circle cx="21.5" cy="19.5" r="1.4" fill="#1F1613" />
+                              <ellipse cx="18" cy="22.8" rx="1.8" ry="1.3" fill="#F4729B" />
+                            </svg>
+                          </div>
+
+                          <p className="mt-1 line-clamp-2 min-h-[22px] w-full text-[9.5px] font-extrabold leading-tight text-[#2D2620]">
+                            {pet.name}
+                          </p>
+
+                          <button
+                            type="button"
+                            onClick={() => onSelectActivePet?.(active ? null : pet.id)}
+                            className={`mt-1 w-full rounded-lg py-0.5 text-[9.5px] font-extrabold active:scale-95 ${
+                              active
+                                ? 'bg-[#2D2620] text-white'
+                                : 'bg-[#56B48F] text-white'
+                            }`}
+                          >
+                            {active ? 'Cất' : 'Gọi ra'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()
             ) : (
               <div className="flex flex-col items-center rounded-2xl border border-dashed border-[#CBE2EC] bg-[#F2FAFD] px-3 py-5 text-center">
                 <Feather className="mb-1.5 h-6 w-6 text-[#38BDF8]" />
@@ -929,20 +961,13 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                 const isHeld =
                   heldShowcaseCritter?.kind === selectedBookCritter.kind &&
                   heldShowcaseCritter?.id === selectedBookCritter.id;
-                const count =
-                  1 +
-                  (isFish
-                    ? (fishBasketCounts[itemDef.id] ?? 0)
-                    : (bugBasketCounts[itemDef.id] ?? 0));
+                const count = isFish
+                  ? Math.max(fishCatchCounts[itemDef.id] ?? 0, fishBasketCounts[itemDef.id] ?? 0)
+                  : Math.max(bugCatchCounts[itemDef.id] ?? 0, bugBasketCounts[itemDef.id] ?? 0);
                 const bestKg = isFish
-                  ? Math.max(
-                      fishRecords[itemDef.id] ?? 0,
-                      (itemDef as (typeof FISH_CATALOG)[number]).minWeightKg,
-                    )
-                  : Math.max(
-                      bugRecords[itemDef.id] ?? 0,
-                      (itemDef as (typeof BUG_CATALOG)[number]).minWeightKg,
-                    );
+                  ? (fishRecords[itemDef.id] ?? 0)
+                  : (bugRecords[itemDef.id] ?? 0);
+                const discovered = count > 0 || bestKg > 0;
                 return (
                   <div className="rounded-xl border-2 border-[#3E8E63] bg-[#F2FBF6] p-2 shadow-xs">
                     <div className="flex items-center gap-2">
@@ -954,7 +979,7 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                           {itemDef.name}
                         </p>
                         <p className="text-[9.5px] font-bold text-[#5C4E41]">
-                          Số lượng: x{count} • {bestKg.toFixed(2)} kg
+                          Số lượng: x{count} • {discovered ? `${bestKg.toFixed(2)} kg` : 'Chưa bắt'}
                         </p>
                         <p className="line-clamp-2 text-[9px] leading-tight text-[#6B5D50]">
                           {itemDef.desc}
@@ -963,17 +988,27 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() =>
-                        onSelectHoldCritter?.(selectedBookCritter.kind, itemDef.id)
-                      }
+                      disabled={!discovered && !isHeld}
+                      onClick={() => {
+                        if (!discovered && !isHeld) return;
+                        onSelectHoldCritter?.(selectedBookCritter.kind, itemDef.id);
+                      }}
                       className={`mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold text-white transition-transform active:scale-95 ${
-                        isHeld
-                          ? 'bg-[#2D2620] hover:bg-[#1F1A15]'
-                          : 'bg-[#469B6C] hover:bg-[#3A845B]'
+                        !discovered && !isHeld
+                          ? 'cursor-not-allowed bg-[#C6BFB5] text-[#6E645A]'
+                          : isHeld
+                            ? 'bg-[#2D2620] hover:bg-[#1F1A15]'
+                            : 'bg-[#469B6C] hover:bg-[#3A845B]'
                       }`}
                     >
                       <Check className="h-3.5 w-3.5" />
-                      <span>{isHeld ? 'Bỏ xuống' : 'Chọn (Cầm trên tay)'}</span>
+                      <span>
+                        {!discovered && !isHeld
+                          ? 'Chưa bắt được loài này'
+                          : isHeld
+                            ? 'Bỏ xuống'
+                            : 'Chọn (Cầm trên tay)'}
+                      </span>
                     </button>
                   </div>
                 );
@@ -982,11 +1017,12 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
             {encyclopediaTab === 'fish' ? (
               <div className="grid grid-cols-2 gap-1.5">
                 {FISH_CATALOG.map((fish) => {
-                  const bestKg = Math.max(
-                    fishRecords[fish.id] ?? 0,
-                    fish.minWeightKg,
+                  const bestKg = fishRecords[fish.id] ?? 0;
+                  const count = Math.max(
+                    fishCatchCounts[fish.id] ?? 0,
+                    fishBasketCounts[fish.id] ?? 0,
                   );
-                  const count = 1 + (fishBasketCounts[fish.id] ?? 0);
+                  const discovered = count > 0 || bestKg > 0;
                   const isSelected =
                     selectedBookCritter?.kind === 'fish' &&
                     selectedBookCritter.id === fish.id;
@@ -1012,7 +1048,9 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                           ? 'border-2 border-[#3E8E63] bg-[#E8F6EE]'
                           : isSelected
                             ? 'border-2 border-[#2B82A6] bg-[#E6F4FA]'
-                            : 'border-[#BEE3F0] bg-[#F2FAFD] hover:bg-[#E7F4FA]'
+                            : discovered
+                              ? 'border-[#BEE3F0] bg-[#F2FAFD] hover:bg-[#E7F4FA]'
+                              : 'border-[#E6DAC6] bg-[#FAF4E8] opacity-75'
                       }`}
                     >
                       <div className="relative flex h-11 w-11 items-center justify-center rounded-lg border border-[#E5DAC7] bg-[#FFFDF7]">
@@ -1020,9 +1058,11 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                           itemId={fish.id}
                           className="h-9 w-9"
                         />
-                        <span className="absolute -left-1 -top-1 rounded bg-[#2D2620] px-1 text-[8px] font-extrabold text-white">
-                          x{count}
-                        </span>
+                        {count > 0 && (
+                          <span className="absolute -left-1 -top-1 rounded bg-[#2D2620] px-1 text-[8px] font-extrabold text-white">
+                            x{count}
+                          </span>
+                        )}
                         <span
                           className={`absolute -bottom-1 -right-1 rounded px-1 py-0.2 text-[8px] font-extrabold text-white ${
                             fish.rarity === 'rare' ? 'bg-[#D97706]' : 'bg-[#2B82A6]'
@@ -1038,10 +1078,10 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
 
                       <span className="mt-0.5 inline-flex items-center gap-0.5 rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[9px] font-extrabold tabular-nums text-[#92400E]">
                         <Trophy className="h-2.5 w-2.5 text-[#D97706]" />
-                        {bestKg.toFixed(2)} kg
+                        {discovered ? `${bestKg.toFixed(2)} kg` : 'Chưa bắt'}
                       </span>
 
-                      {isSelected && (
+                      {isSelected && (discovered || isHeld) && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1062,11 +1102,12 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
             ) : encyclopediaTab === 'bug' ? (
               <div className="grid grid-cols-2 gap-1.5">
                 {BUG_CATALOG.map((bug) => {
-                  const bestKg = Math.max(
-                    bugRecords[bug.id] ?? 0,
-                    bug.minWeightKg,
+                  const bestKg = bugRecords[bug.id] ?? 0;
+                  const count = Math.max(
+                    bugCatchCounts[bug.id] ?? 0,
+                    bugBasketCounts[bug.id] ?? 0,
                   );
-                  const count = 1 + (bugBasketCounts[bug.id] ?? 0);
+                  const discovered = count > 0 || bestKg > 0;
                   const isSelected =
                     selectedBookCritter?.kind === 'bug' &&
                     selectedBookCritter.id === bug.id;
@@ -1092,7 +1133,9 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                           ? 'border-2 border-[#3E8E63] bg-[#E8F6EE]'
                           : isSelected
                             ? 'border-2 border-[#2B7A57] bg-[#E5F6EC]'
-                            : 'border-[#BCE4CE] bg-[#F2FBF6] hover:bg-[#E7F7EE]'
+                            : discovered
+                              ? 'border-[#BCE4CE] bg-[#F2FBF6] hover:bg-[#E7F7EE]'
+                              : 'border-[#E6DAC6] bg-[#FAF4E8] opacity-75'
                       }`}
                     >
                       <div className="relative flex h-11 w-11 items-center justify-center rounded-lg border border-[#E5DAC7] bg-[#FFFDF7]">
@@ -1100,9 +1143,11 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                           itemId={bug.id}
                           className="h-9 w-9"
                         />
-                        <span className="absolute -left-1 -top-1 rounded bg-[#2D2620] px-1 text-[8px] font-extrabold text-white">
-                          x{count}
-                        </span>
+                        {count > 0 && (
+                          <span className="absolute -left-1 -top-1 rounded bg-[#2D2620] px-1 text-[8px] font-extrabold text-white">
+                            x{count}
+                          </span>
+                        )}
                         <span
                           className={`absolute -bottom-1 -right-1 rounded px-1 py-0.2 text-[8px] font-extrabold text-white ${
                             bug.rarity === 'rare' ? 'bg-[#D97706]' : 'bg-[#2B7A57]'
@@ -1118,10 +1163,10 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
 
                       <span className="mt-0.5 inline-flex items-center gap-0.5 rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[9px] font-extrabold tabular-nums text-[#92400E]">
                         <Trophy className="h-2.5 w-2.5 text-[#D97706]" />
-                        {bestKg.toFixed(2)} kg
+                        {discovered ? `${bestKg.toFixed(2)} kg` : 'Chưa bắt'}
                       </span>
 
-                      {isSelected && (
+                      {isSelected && (discovered || isHeld) && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -1170,11 +1215,6 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                             x{count}
                           </span>
                         )}
-                        {crop.hybridOnly && (
-                          <span className="absolute -bottom-1 -right-1 rounded bg-[#A855F7] px-1 text-[7.5px] font-extrabold text-white">
-                            Lai
-                          </span>
-                        )}
                       </div>
 
                       <p className="mt-1 line-clamp-2 min-h-[22px] w-full text-[9.5px] font-extrabold leading-tight text-[#2D2620]">
@@ -1204,12 +1244,6 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                             </span>
                           )}
                         </div>
-                      )}
-
-                      {crop.hybridHint && (
-                        <p className="mt-0.5 text-[8px] font-bold leading-tight text-[#7E22CE]">
-                          {crop.hybridHint}
-                        </p>
                       )}
 
                       {count > 0 && (

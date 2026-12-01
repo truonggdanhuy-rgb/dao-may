@@ -390,6 +390,60 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
       break;
     }
 
+    case 'item_nectar_bush': {
+      const bush = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.18, 1),
+        createToonMaterial('#3DA34D'),
+      );
+      bush.scale.set(1.15, 0.85, 1.15);
+      bush.position.y = 0.14;
+      g.add(bush);
+      const flMatA = createToonMaterial('#FACC15');
+      const flMatB = createToonMaterial('#FB923C');
+      const flSpots: [number, number, number][] = [
+        [0, 0.28, 0.04],
+        [-0.11, 0.22, 0.11],
+        [0.12, 0.21, 0.09],
+        [-0.08, 0.23, -0.1],
+      ];
+      flSpots.forEach(([fx, fy, fz], idx) => {
+        const fl = new THREE.Mesh(
+          new THREE.SphereGeometry(0.052, 8, 6),
+          idx % 2 === 0 ? flMatA : flMatB,
+        );
+        fl.position.set(fx, fy, fz);
+        g.add(fl);
+      });
+      break;
+    }
+
+    case 'item_pet_food': {
+      const bowl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.17, 0.2, 0.1, 14),
+        createToonMaterial('#EC4899'),
+      );
+      bowl.position.y = 0.07;
+      const kibbleMat = createToonMaterial('#B8763C');
+      for (const [kx, ky, kz] of [
+        [-0.06, 0.13, 0.04],
+        [0.06, 0.13, 0.04],
+        [0, 0.15, -0.04],
+        [0, 0.17, 0.02],
+      ]) {
+        const k = new THREE.Mesh(new THREE.SphereGeometry(0.048, 7, 6), kibbleMat);
+        k.position.set(kx, ky, kz);
+        g.add(k);
+      }
+      const bone = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.04, 0.055),
+        createToonMaterial('#FFFBEB'),
+      );
+      bone.position.set(0, 0.21, 0.02);
+      bone.rotation.y = 0.35;
+      g.add(bowl, bone);
+      break;
+    }
+
     default: {
       // Cute wrapped parcel / crafted box
       const box = new THREE.Mesh(

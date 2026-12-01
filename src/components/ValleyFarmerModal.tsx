@@ -121,10 +121,6 @@ export const ValleyFarmerModal: React.FC<ValleyFarmerModalProps> = ({
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
           {tab === 'seeds' ? (
             <div className="space-y-2">
-              <p className="rounded-xl bg-[#EEF6EA] px-3 py-1.5 text-[10.5px] font-bold text-[#346137]">
-                Lai hoa: trồng 2 hoa sát nhau + tưới (Đỏ+Trắng→Hồng · Đỏ+Vàng→Tím · Đỏ+Đỏ→Đen · Hồng Đỏ+Trắng→Hồng Xanh)
-              </p>
-
               <div className="grid grid-cols-2 gap-2">
                 {BUYABLE_SEED_CROPS.map((crop) => {
                   const seedCount = townState.inventory[crop.seedId] ?? 0;
@@ -184,7 +180,7 @@ export const ValleyFarmerModal: React.FC<ValleyFarmerModalProps> = ({
               </div>
             </div>
           ) : tab === 'supplies' ? (
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {VALLEY_SUPPLY_CATALOG.map((sup) => {
                 const owned = townState.inventory[sup.id] ?? 0;
                 const canBuy = townState.xuMay >= sup.costXu;

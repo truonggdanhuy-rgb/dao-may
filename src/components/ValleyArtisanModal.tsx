@@ -1,11 +1,14 @@
-import React from 'react';
-import { Check, Clock, Cog, Sparkles, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { AlertTriangle, Check, Clock, Cog, Sparkles, X } from 'lucide-react';
 import {
   ARTISAN_RECIPES,
   ArtisanRecipeDef,
   FLOWER_ITEM_IDS,
   MAX_ARTISAN_SLOTS,
+  MutatedCropEntry,
   getArtisanRecipe,
+  getCropByHarvestItemId,
+  getCropById,
 } from '../features/farming/farmingCatalog';
 import { getItemDisplayName, TownPlayerState } from '../types/townSystem';
 import { Item3DIcon } from './Item3DIcon';
@@ -15,7 +18,10 @@ interface ValleyArtisanModalProps {
   onClose: () => void;
   townState: TownPlayerState;
   valleyTimeNow: number;
-  onStartArtisanSlot: (recipe: ArtisanRecipeDef) => void;
+  onStartArtisanSlot: (
+    recipe: ArtisanRecipeDef,
+    confirmedMutatedUids?: string[],
+  ) => void;
   onCollectArtisanSlot: (slotIndex: number) => void;
 }
 
@@ -27,24 +33,94 @@ export const ValleyArtisanModal: React.FC<ValleyArtisanModalProps> = ({
   onStartArtisanSlot,
   onCollectArtisanSlot,
 }) => {
+  const [confirmRecipe, setConfirmRecipe] = useState<{
+    recipe: ArtisanRecipeDef;
+    mutatedToUse: MutatedCropEntry[];
+  } | null>(null);
+
+  const mutatedByHarvestId = useMemo(() => {
+    const map = new Map<string, MutatedCropEntry[]>();
+    for (const m of townState.mutatedCropBasket) {
+      const def = getCropById(m.cropId);
+      if (!def) continue;
+      const arr = map.get(def.harvestItemId) ?? [];
+      arr.push(m);
+      map.set(def.harvestItemId, arr);
+    }
+    return map;
+  }, [townState.mutatedCropBasket]);
+
+  const flowerMutatedList = useMemo(() => {
+    const list: MutatedCropEntry[] = [];
+    for (const fid of FLOWER_ITEM_IDS) {
+      const arr = mutatedByHarvestId.get(fid);
+      if (arr) list.push(...arr);
+    }
+    return list;
+  }, [mutatedByHarvestId]);
+
   if (!open) return null;
 
-  const totalFlowers = FLOWER_ITEM_IDS.reduce(
+  const normalFlowers = FLOWER_ITEM_IDS.reduce(
     (sum, id) => sum + (townState.inventory[id] ?? 0),
     0,
   );
   const slotsFull = townState.artisanSlots.length >= MAX_ARTISAN_SLOTS;
 
+  const evaluateArtisanIngredients = (recipe: ArtisanRecipeDef) => {
+    let canMake = true;
+    const mutatedUsed: MutatedCropEntry[] = [];
+
+    for (const ing of recipe.ingredients) {
+      if (ing.anyFlower) {
+        if (normalFlowers + flowerMutatedList.length < ing.qty) {
+          canMake = false;
+          break;
+        }
+        const needMutated = Math.max(0, ing.qty - normalFlowers);
+        if (needMutated > 0) {
+          mutatedUsed.push(...flowerMutatedList.slice(0, needMutated));
+        }
+      } else {
+        const normalHave = townState.inventory[ing.itemId] ?? 0;
+        const mutList = mutatedByHarvestId.get(ing.itemId) ?? [];
+        if (normalHave + mutList.length < ing.qty) {
+          canMake = false;
+          break;
+        }
+        const needMutated = Math.max(0, ing.qty - normalHave);
+        if (needMutated > 0) {
+          mutatedUsed.push(...mutList.slice(0, needMutated));
+        }
+      }
+    }
+
+    return { canMake, mutatedUsed };
+  };
+
+  const handleRequestArtisan = (recipe: ArtisanRecipeDef) => {
+    const { canMake, mutatedUsed } = evaluateArtisanIngredients(recipe);
+    if (!canMake || slotsFull) return;
+    if (mutatedUsed.length > 0) {
+      setConfirmRecipe({ recipe, mutatedToUse: mutatedUsed });
+      return;
+    }
+    onStartArtisanSlot(recipe, []);
+  };
+
   return (
     <div
       className="fixed inset-0 z-40 flex items-end justify-center bg-[#2D2620]/35 p-3 sm:items-center"
       onPointerDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) {
+          setConfirmRecipe(null);
+          onClose();
+        }
       }}
     >
       <section
         aria-label="Xưởng Chế Biến Nông Sản"
-        className="flex max-h-[min(86dvh,600px)] w-[min(470px,100%)] flex-col overflow-hidden rounded-3xl border-[3px] border-[#9353B8] bg-[#FFFDF7] shadow-2xl"
+        className="relative flex max-h-[min(86dvh,600px)] w-[min(470px,100%)] flex-col overflow-hidden rounded-3xl border-[3px] border-[#9353B8] bg-[#FFFDF7] shadow-2xl"
       >
         <header className="flex items-center justify-between gap-2 bg-[#9353B8] px-4 py-2.5 text-white">
           <div className="flex items-center gap-2.5">
@@ -56,7 +132,7 @@ export const ValleyArtisanModal: React.FC<ValleyArtisanModalProps> = ({
                 Xưởng Chế Biến
               </h2>
               <p className="text-[10.5px] font-semibold text-white/90">
-                Máy ép & cối xay ({MAX_ARTISAN_SLOTS} ô)
+                Máy ép &amp; cối xay ({MAX_ARTISAN_SLOTS} ô)
               </p>
             </div>
           </div>
@@ -67,7 +143,10 @@ export const ValleyArtisanModal: React.FC<ValleyArtisanModalProps> = ({
             </span>
             <button
               type="button"
-              onClick={onClose}
+              onClick={() => {
+                setConfirmRecipe(null);
+                onClose();
+              }}
               aria-label="Đóng xưởng chế biến"
               className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30 active:scale-95"
             >
@@ -148,11 +227,8 @@ export const ValleyArtisanModal: React.FC<ValleyArtisanModalProps> = ({
 
         <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
           {ARTISAN_RECIPES.map((recipe) => {
-            const canMake = recipe.ingredients.every((ing) =>
-              ing.anyFlower
-                ? totalFlowers >= ing.qty
-                : (townState.inventory[ing.itemId] ?? 0) >= ing.qty,
-            );
+            const { canMake, mutatedUsed } = evaluateArtisanIngredients(recipe);
+            const usesMutated = mutatedUsed.length > 0;
             const ownedCount = townState.inventory[recipe.id] ?? 0;
             const disabledMake = !canMake || slotsFull;
 
@@ -190,25 +266,35 @@ export const ValleyArtisanModal: React.FC<ValleyArtisanModalProps> = ({
 
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     {recipe.ingredients.map((ing) => {
-                      const have = ing.anyFlower
-                        ? totalFlowers
+                      const normalHave = ing.anyFlower
+                        ? normalFlowers
                         : (townState.inventory[ing.itemId] ?? 0);
-                      const ok = have >= ing.qty;
+                      const mutHave = ing.anyFlower
+                        ? flowerMutatedList.length
+                        : (mutatedByHarvestId.get(ing.itemId)?.length ?? 0);
+                      const totalHave = normalHave + mutHave;
+                      const ok = totalHave >= ing.qty;
+                      const fallbackToMutated = normalHave < ing.qty && ok;
                       const label = ing.anyFlower
                         ? 'Hoa bất kỳ'
                         : getItemDisplayName(ing.itemId);
+                      const hasCropDef = ing.anyFlower || Boolean(getCropByHarvestItemId(ing.itemId));
+
                       return (
                         <span
                           key={ing.itemId}
                           className={`inline-flex items-center gap-1 rounded-lg border px-1.5 py-0.5 text-[10px] font-bold ${
-                            ok
-                              ? 'border-[#B6E0C8] bg-[#ECF9F1] text-[#236544]'
-                              : 'border-[#F2C6C6] bg-[#FDF2F2] text-[#A43232]'
+                            fallbackToMutated
+                              ? 'border-[#F59E0B] bg-[#FEF3C7] text-[#92400E]'
+                              : ok
+                                ? 'border-[#B6E0C8] bg-[#ECF9F1] text-[#236544]'
+                                : 'border-[#F2C6C6] bg-[#FDF2F2] text-[#A43232]'
                           }`}
                         >
                           <span className="max-w-[115px] truncate">{label}</span>
                           <span className="tabular-nums">
-                            ({have}/{ing.qty})
+                            ({totalHave}/{ing.qty}
+                            {hasCropDef && mutHave > 0 ? ` · ${mutHave} đột biến` : ''})
                           </span>
                         </span>
                       );
@@ -219,18 +305,26 @@ export const ValleyArtisanModal: React.FC<ValleyArtisanModalProps> = ({
                     <button
                       type="button"
                       disabled={disabledMake}
-                      onClick={() => onStartArtisanSlot(recipe)}
+                      onClick={() => handleRequestArtisan(recipe)}
                       className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-extrabold shadow-xs transition-transform ${
                         !disabledMake
-                          ? 'bg-[#9353B8] text-white hover:bg-[#7A3F9E] active:scale-95'
+                          ? usesMutated
+                            ? 'bg-[#D97706] text-white hover:bg-[#B45309] active:scale-95'
+                            : 'bg-[#9353B8] text-white hover:bg-[#7A3F9E] active:scale-95'
                           : 'cursor-not-allowed bg-[#E5DCEB] text-[#8E7D9A]'
                       }`}
                     >
-                      <Sparkles className="h-3 w-3" />
+                      {usesMutated ? (
+                        <AlertTriangle className="h-3 w-3" />
+                      ) : (
+                        <Sparkles className="h-3 w-3" />
+                      )}
                       <span>
                         {slotsFull && canMake
                           ? 'Máy đầy (3/3)'
-                          : `Chế biến (${recipe.processSeconds}s)`}
+                          : usesMutated
+                            ? `Dùng cây đột biến (${recipe.processSeconds}s)`
+                            : `Chế biến (${recipe.processSeconds}s)`}
                       </span>
                     </button>
                   </div>
@@ -239,6 +333,70 @@ export const ValleyArtisanModal: React.FC<ValleyArtisanModalProps> = ({
             );
           })}
         </div>
+
+        {/* Confirmation overlay when Artisan Recipe needs Mutated Crops/Flowers */}
+        {confirmRecipe && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#2D2620]/55 p-4">
+            <div className="w-full max-w-[360px] rounded-2xl border-2 border-[#D97706] bg-[#FFFDF7] p-4 shadow-2xl">
+              <div className="flex items-start gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FEF3C7] text-[#D97706]">
+                  <AlertTriangle className="h-5 w-5" />
+                </span>
+                <div>
+                  <h3 className="text-xs font-extrabold text-[#2D2620]">
+                    Xác nhận dùng nông sản đột biến
+                  </h3>
+                  <p className="mt-1 text-[11px] font-medium leading-relaxed text-[#5A4E43]">
+                    Nguyên liệu thường đã hết! Chế biến{' '}
+                    <strong>{confirmRecipe.recipe.name}</strong> sẽ dùng:
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-2.5 space-y-1 rounded-xl bg-[#FEF6E8] p-2.5 text-[11px] font-bold text-[#7C4B1C]">
+                {confirmRecipe.mutatedToUse.map((m) => (
+                  <div key={m.uid} className="flex items-center justify-between">
+                    <span>
+                      • {m.name} (
+                      {m.variant === 'rainbow'
+                        ? 'Cầu vồng'
+                        : m.variant === 'gold'
+                          ? 'Vàng'
+                          : 'Khổng lồ'}
+                      )
+                    </span>
+                    <span className="tabular-nums text-[#B45309]">
+                      Giá bán: {m.xuValue} Xu
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmRecipe(null)}
+                  className="rounded-xl bg-[#EFE6D8] py-2 text-xs font-extrabold text-[#5A4E43] active:scale-95"
+                >
+                  Hủy để giữ lại
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onStartArtisanSlot(
+                      confirmRecipe.recipe,
+                      confirmRecipe.mutatedToUse.map((m) => m.uid),
+                    );
+                    setConfirmRecipe(null);
+                  }}
+                  className="rounded-xl bg-[#D97706] py-2 text-xs font-extrabold text-white active:scale-95"
+                >
+                  Xác nhận chế biến
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

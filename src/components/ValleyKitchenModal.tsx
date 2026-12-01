@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   Clock,
   Flame,
@@ -12,6 +13,8 @@ import {
   KITCHEN_RECIPES,
   KitchenRecipeDef,
   MAX_SIMULTANEOUS_COOK_SLOTS,
+  MutatedCropEntry,
+  getCropById,
   getKitchenRecipe,
 } from '../features/farming/farmingCatalog';
 import { getItemDisplayName, TownPlayerState } from '../types/townSystem';
@@ -22,11 +25,20 @@ interface ValleyKitchenModalProps {
   onClose: () => void;
   townState: TownPlayerState;
   valleyTimeNow: number;
-  onStartCookSlot: (recipe: KitchenRecipeDef) => void;
+  onStartCookSlot: (
+    recipe: KitchenRecipeDef,
+    confirmedMutatedUids?: string[],
+  ) => void;
   onCollectCookSlot: (slotIndex: number) => void;
   onHoldDish: (dishId: string) => void;
   onEatDish: (dishId: string) => void;
 }
+
+const VARIANT_LABEL: Record<MutatedCropEntry['variant'], string> = {
+  giant: 'Khổng lồ',
+  gold: 'Ánh Vàng',
+  rainbow: 'Cầu Vồng',
+};
 
 export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
   open,
@@ -39,8 +51,59 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
   onEatDish,
 }) => {
   const [dishFilter, setDishFilter] = useState<'all' | 'sweet' | 'savory'>('all');
+  const [pendingMutatedConfirm, setPendingMutatedConfirm] = useState<{
+    recipe: KitchenRecipeDef;
+    entries: MutatedCropEntry[];
+  } | null>(null);
+
+  const mutatedByItemId = useMemo(() => {
+    const map: Record<string, MutatedCropEntry[]> = {};
+    for (const entry of townState.mutatedCropBasket) {
+      const crop = getCropById(entry.cropId);
+      if (!crop) continue;
+      const itemId = crop.harvestItemId;
+      if (!map[itemId]) map[itemId] = [];
+      map[itemId].push(entry);
+    }
+    for (const list of Object.values(map)) {
+      list.sort((a, b) => a.xuValue - b.xuValue || a.weightKg - b.weightKg);
+    }
+    return map;
+  }, [townState.mutatedCropBasket]);
 
   if (!open) return null;
+
+  const handleCloseModal = () => {
+    setPendingMutatedConfirm(null);
+    onClose();
+  };
+
+  const resolveCookUsage = (recipe: KitchenRecipeDef) => {
+    let canCook = true;
+    const mutatedEntries: MutatedCropEntry[] = [];
+    const usedUids = new Set<string>();
+
+    for (const ing of recipe.ingredients) {
+      const normalHave = townState.inventory[ing.itemId] ?? 0;
+      const pool = (mutatedByItemId[ing.itemId] ?? []).filter(
+        (m) => !usedUids.has(m.uid),
+      );
+      const totalHave = normalHave + pool.length;
+      if (totalHave < ing.qty) {
+        canCook = false;
+        break;
+      }
+      const needMutated = Math.max(0, ing.qty - normalHave);
+      if (needMutated > 0) {
+        for (const picked of pool.slice(0, needMutated)) {
+          usedUids.add(picked.uid);
+          mutatedEntries.push(picked);
+        }
+      }
+    }
+
+    return { canCook, mutatedEntries };
+  };
 
   const cookFull = townState.kitchenSlots.length >= MAX_SIMULTANEOUS_COOK_SLOTS;
   const filteredKitchenRecipes = KITCHEN_RECIPES.filter((r) =>
@@ -51,12 +114,12 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
     <div
       className="fixed inset-0 z-40 flex items-end justify-center bg-[#2D2620]/45 p-3 sm:items-center"
       onPointerDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) handleCloseModal();
       }}
     >
       <section
         aria-label="Nhà Bếp Thung Lũng"
-        className="flex max-h-[min(86dvh,590px)] w-[min(510px,100%)] flex-col overflow-hidden rounded-3xl border-[3px] border-[#C25E3A] bg-[#FFFDF7] shadow-2xl"
+        className="relative flex max-h-[min(86dvh,590px)] w-[min(510px,100%)] flex-col overflow-hidden rounded-3xl border-[3px] border-[#C25E3A] bg-[#FFFDF7] shadow-2xl"
       >
         <header className="flex items-center justify-between gap-2 bg-[#C25E3A] px-4 py-2.5 text-white">
           <div className="flex items-center gap-2">
@@ -75,7 +138,7 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCloseModal}
             aria-label="Đóng nhà bếp"
             className="flex h-8 w-8 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30 active:scale-95"
           >
@@ -187,12 +250,11 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {filteredKitchenRecipes.map((recipe) => {
-                const canCook = recipe.ingredients.every(
-                  (ing) => (townState.inventory[ing.itemId] ?? 0) >= ing.qty,
-                );
+                const { canCook, mutatedEntries } = resolveCookUsage(recipe);
                 const dishCount = townState.dishInventory[recipe.id] ?? 0;
                 const disabledCook = !canCook || cookFull;
                 const isSweet = recipe.category === 'sweet';
+                const usesMutated = canCook && mutatedEntries.length > 0;
 
                 return (
                   <div
@@ -233,18 +295,34 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
 
                     <div className="flex flex-wrap gap-1">
                       {recipe.ingredients.map((ing) => {
-                        const have = townState.inventory[ing.itemId] ?? 0;
-                        const ok = have >= ing.qty;
+                        const normalHave = townState.inventory[ing.itemId] ?? 0;
+                        const mutatedCount = (mutatedByItemId[ing.itemId] ?? []).length;
+                        const normalOk = normalHave >= ing.qty;
+                        const fallbackOk = !normalOk && normalHave + mutatedCount >= ing.qty;
+                        const needMutated = Math.max(0, ing.qty - normalHave);
+
                         return (
                           <span
                             key={ing.itemId}
+                            title={
+                              fallbackOk
+                                ? 'Thiếu nông sản thường, sẽ cần dùng thêm nông sản đột biến'
+                                : undefined
+                            }
                             className={`rounded-md border px-1.5 py-0.5 text-[9.5px] font-bold tabular-nums ${
-                              ok
+                              normalOk
                                 ? 'border-[#B6E0C8] bg-[#ECF9F1] text-[#236544]'
-                                : 'border-[#F2C6C6] bg-[#FDF2F2] text-[#A43232]'
+                                : fallbackOk
+                                  ? 'border-[#E6B88A] bg-[#FEF3C7] text-[#92400E]'
+                                  : 'border-[#F2C6C6] bg-[#FDF2F2] text-[#A43232]'
                             }`}
                           >
-                            {getItemDisplayName(ing.itemId)} {have}/{ing.qty}
+                            {getItemDisplayName(ing.itemId)}{' '}
+                            {normalOk
+                              ? `${normalHave}/${ing.qty}`
+                              : fallbackOk
+                                ? `${normalHave}+${needMutated} ĐB/${ing.qty}`
+                                : `${normalHave + mutatedCount}/${ing.qty}`}
                           </span>
                         );
                       })}
@@ -254,15 +332,36 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
                       <button
                         type="button"
                         disabled={disabledCook}
-                        onClick={() => onStartCookSlot(recipe)}
+                        onClick={() => {
+                          if (mutatedEntries.length > 0) {
+                            setPendingMutatedConfirm({
+                              recipe,
+                              entries: mutatedEntries,
+                            });
+                          } else {
+                            onStartCookSlot(recipe, []);
+                          }
+                        }}
                         className={`flex flex-1 items-center justify-center gap-1 rounded-xl py-1.5 text-[10.5px] font-extrabold whitespace-nowrap ${
                           !disabledCook
-                            ? 'bg-[#C25E3A] text-white hover:bg-[#AA4F2E] active:scale-95'
+                            ? usesMutated
+                              ? 'bg-[#D97706] text-white hover:bg-[#B45309] active:scale-95'
+                              : 'bg-[#C25E3A] text-white hover:bg-[#AA4F2E] active:scale-95'
                             : 'cursor-not-allowed bg-[#E7DAC7] text-[#948371]'
                         }`}
                       >
-                        <Sparkles className="h-3 w-3" />
-                        <span>{cookFull && canCook ? 'Đầy bếp' : `Nấu (${recipe.cookSeconds}s)`}</span>
+                        {usesMutated ? (
+                          <AlertTriangle className="h-3 w-3" />
+                        ) : (
+                          <Sparkles className="h-3 w-3" />
+                        )}
+                        <span>
+                          {cookFull && canCook
+                            ? 'Đầy bếp'
+                            : usesMutated
+                              ? `Nấu (Dùng ĐB)`
+                              : `Nấu (${recipe.cookSeconds}s)`}
+                        </span>
                       </button>
 
                       {dishCount > 0 && (
@@ -292,7 +391,94 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Warning Confirmation Overlay when normal crops are insufficient and mutated crops must be used */}
+        {pendingMutatedConfirm && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Xác nhận dùng nông sản đột biến"
+            className="absolute inset-0 z-10 flex items-center justify-center bg-[#2D2620]/60 p-4 backdrop-blur-[1px]"
+            onPointerDown={(e) => {
+              if (e.target === e.currentTarget) setPendingMutatedConfirm(null);
+            }}
+          >
+            <div className="w-full max-w-[390px] rounded-2xl border-2 border-[#D97706] bg-[#FFFDF7] p-4 shadow-2xl">
+              <div className="flex items-start gap-2.5">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FEF3C7] text-[#D97706]">
+                  <AlertTriangle className="h-5 w-5" />
+                </span>
+                <div>
+                  <h3 className="font-display text-sm font-extrabold text-[#2D2620]">
+                    Cảnh báo dùng nông sản đột biến
+                  </h3>
+                  <p className="mt-1 text-[11px] font-semibold leading-snug text-[#5C4E41]">
+                    Nông sản thường không đủ cho món{' '}
+                    <span className="font-extrabold text-[#2D2620]">
+                      {pendingMutatedConfirm.recipe.name}
+                    </span>
+                    . Nếu xác nhận nấu, bếp sẽ tiêu thụ{' '}
+                    <span className="font-extrabold text-[#B45309]">
+                      {pendingMutatedConfirm.entries.length} nông sản đột biến
+                    </span>{' '}
+                    trong Giỏ Vườn:
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-3 max-h-[150px] space-y-1.5 overflow-y-auto rounded-xl border border-[#EADBC8] bg-[#FAF4E8] p-2">
+                {pendingMutatedConfirm.entries.map((entry) => (
+                  <div
+                    key={entry.uid}
+                    className="flex items-center justify-between gap-2 rounded-lg bg-[#FFFDF7] px-2.5 py-1.5 text-[11px]"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-extrabold text-[#2D2620]">
+                        {entry.name}
+                      </p>
+                      <p className="text-[10px] font-bold text-[#92400E]">
+                        {VARIANT_LABEL[entry.variant]} · {entry.weightKg.toFixed(1)} kg
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-[#B45309]">
+                      {entry.xuValue} Xu
+                    </span>
+                  </div>
+                ))}
+              </div>
+
+              <p className="mt-2 text-[10px] font-semibold text-[#7A6856]">
+                Gợi ý: Bạn có thể huỷ và bán các cây đột biến này cho Bác Tom để nhận Xu.
+              </p>
+
+              <div className="mt-3 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingMutatedConfirm(null)}
+                  className="flex-1 rounded-xl border border-[#D8C4AA] bg-[#F7F1E8] py-2 text-xs font-extrabold text-[#5C4E41] hover:bg-[#EFE3D0] active:scale-95"
+                >
+                  Huỷ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const { recipe, entries } = pendingMutatedConfirm;
+                    setPendingMutatedConfirm(null);
+                    onStartCookSlot(
+                      recipe,
+                      entries.map((e) => e.uid),
+                    );
+                  }}
+                  className="flex-1 rounded-xl bg-[#D97706] py-2 text-xs font-extrabold text-white hover:bg-[#B45309] active:scale-95"
+                >
+                  Xác nhận nấu
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );
 };
+

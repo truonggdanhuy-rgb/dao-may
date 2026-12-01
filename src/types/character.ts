@@ -54,7 +54,7 @@ export const CHARACTER_PRESETS: Record<CharacterSpecies, CharacterPresetInfo> = 
       bottom: 'adventure-shorts',
       bottomColor: '#5C4033',
       hat: 'none',
-      prop: 'wooden-stick',
+      prop: 'none',
     },
     furSwatches: [
       { label: 'Nâu Ca Cao', primary: '#8B5A3C', secondary: '#EBD3B8' },
@@ -70,9 +70,9 @@ export const CHARACTER_PRESETS: Record<CharacterSpecies, CharacterPresetInfo> = 
     defaultOutfit: {
       furColor: '#FFF9F4',
       secondaryFurColor: '#FFB8C6',
-      top: 'cozy-sweater',
+      top: 'explorer-vest',
       topColor: '#F08A82',
-      bottom: 'pleated-skirt',
+      bottom: 'adventure-shorts',
       bottomColor: '#6E8EC9',
       hat: 'none',
       prop: 'none',

@@ -15,6 +15,7 @@ import {
   AnimalCareEntry,
   AnimalGroupKey,
   FarmPlotState,
+  NectarBushEntry,
   getCropById,
   getPlotId,
   VALLEY_GRID_COLS,
@@ -28,6 +29,7 @@ import {
   buildFarmHenRig,
   buildFeedMillProp,
   buildFluffySheepRig,
+  buildNectarBushMesh,
   buildWateringCanMesh,
 } from '../features/farming/farmingAssets';
 import { buildBug3DMesh, BugRigMesh } from '../features/bugs/bugAssets';
@@ -92,6 +94,13 @@ export interface ValleyStage {
     artisanActive?: boolean,
     animalCare?: Record<AnimalGroupKey, AnimalCareEntry>,
     feedMillActive?: boolean,
+  ) => void;
+  isValidNectarBushPos: (x: number, z: number) => boolean;
+  getHiveWorldCenter: () => { x: number; y: number; z: number };
+  getNectarBushRayTargets: () => THREE.Object3D[];
+  syncNectarBushes: (
+    bushes: NectarBushEntry[],
+    preview?: { active: boolean; x: number; z: number; valid: boolean } | null,
   ) => void;
   evaluateValleyNetCatch: (
     px: number,
@@ -207,8 +216,9 @@ function getValleyPathDist(x: number, z: number): number {
 }
 
 function getValleyHillHeight(x: number, z: number): number {
-  // Cozy Sky-Island-like valley bowl: flat meadow inside radius ~10.8, taller emerald mountain rim around valley
-  const ellipseDist = Math.hypot(x / 11.4, z / 9.1);
+  // Cozy Sky-Island-like valley bowl: expanded eastern meadow behind barns (~13.6), taller emerald mountain rim around valley
+  const ex = x > 0 ? x / 13.6 : x / 11.4;
+  const ellipseDist = Math.hypot(ex, z / 9.4);
   const bowlRim = smoothstep(0.9, 1.46, ellipseDist) * 5.2;
   const knoll =
     Math.sin(x * 0.3) *
@@ -1191,7 +1201,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
   const farmAvoidMaxZ = FARM_ORIGIN_Z + (VALLEY_GRID_ROWS - 0.28) * FARM_TILE_SIZE;
 
   const isFreeMeadowPoint = (px: number, pz: number, r: number): boolean => {
-    if (px < -3.8 || px > 9.0 || pz < -6.8 || pz > 6.2) return false;
+    if (px < -3.8 || px > 11.8 || pz < -6.8 || pz > 6.2) return false;
     if (getValleyWaterDist(px, pz) < 1.7 + r) return false;
     // Keep animals gently outside crop plots so they don't cover planted beds
     if (
@@ -1214,24 +1224,31 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
   };
 
   const pickMeadowTarget = (curX: number, curZ: number, r: number): [number, number] => {
+    // Prefer spacious eastern back pastures (~60%) while keeping a mix of roaming near barns (~40%)
     for (let tries = 0; tries < 28; tries++) {
-      const angle = Math.random() * Math.PI * 2;
-      const dist = 1.6 + Math.random() * 4.5;
-      const tx = THREE.MathUtils.clamp(curX + Math.cos(angle) * dist, -3.5, 8.7);
-      const tz = THREE.MathUtils.clamp(curZ + Math.sin(angle) * dist, -6.5, 5.9);
-      if (isFreeMeadowPoint(tx, tz, r)) return [tx, tz];
+      if (tries < 14 && Math.random() < 0.6) {
+        const tx = 8.8 + Math.random() * 2.6;
+        const tz = -4.5 + Math.random() * 9.0;
+        if (isFreeMeadowPoint(tx, tz, r)) return [tx, tz];
+      } else {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 1.6 + Math.random() * 4.5;
+        const tx = THREE.MathUtils.clamp(curX + Math.cos(angle) * dist, -3.5, 11.4);
+        const tz = THREE.MathUtils.clamp(curZ + Math.sin(angle) * dist, -6.5, 5.9);
+        if (isFreeMeadowPoint(tx, tz, r)) return [tx, tz];
+      }
     }
-    // Safe fallback points across North, East & South meadow
+    // Safe fallback points across expanded Eastern back pastures & near barns
     const fallbacks: [number, number][] = [
+      [9.6, -2.4],
+      [10.4, 0.2],
+      [10.2, 2.2],
+      [9.4, 4.0],
+      [9.2, -3.8],
       [5.8, -0.4],
       [7.4, 1.4],
       [6.2, 2.5],
       [5.0, 4.6],
-      [7.8, -1.6],
-      [-0.4, 4.4],
-      [-3.1, -3.2],
-      [2.6, -3.5],
-      [8.0, 4.4],
     ];
     return fallbacks[Math.floor(Math.random() * fallbacks.length)];
   };
@@ -1944,9 +1961,9 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     [-1.4, -8.3, 1.04, true],
     [2.2, -8.4, 1.1, false],
     [6.8, -7.8, 1.08, true],
-    [10.2, -5.4, 1.12, false],
-    [10.6, -0.4, 1.06, true],
-    [10.2, 4.8, 1.1, false],
+    [12.6, -5.4, 1.12, false],
+    [13.0, -0.4, 1.06, true],
+    [12.6, 4.8, 1.1, false],
     [6.8, 6.8, 1.04, true],
     [1.8, 7.2, 1.1, false],
     [-1.6, 7.2, 1.05, false],
@@ -1960,8 +1977,8 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     [-2.4, -3.4, 0.82],
     [2.2, -6.4, 0.88],
     [6.8, -6.0, 0.88],
-    [9.2, -1.6, 0.85],
-    [9.2, 3.4, 0.88],
+    [12.3, -1.6, 0.85],
+    [12.3, 3.4, 0.88],
     [4.4, 5.8, 0.88],
     [-0.8, 6.0, 0.88],
     [-8.2, 4.8, 0.86],
@@ -2240,7 +2257,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       }
     }
 
-    rx = THREE.MathUtils.clamp(rx, -10.2, 9.6);
+    rx = THREE.MathUtils.clamp(rx, -10.2, 11.8);
     rz = THREE.MathUtils.clamp(rz, -7.8, 7.2);
     return { x: rx, z: rz };
   };
@@ -2468,6 +2485,165 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     }
   };
 
+  // Hay Day-style Placeable Nectar Bushes + Animated Foraging Bees!
+  const NECTAR_BUSH_MAX_RADIUS = 4.8;
+  let currentNectarBushes: NectarBushEntry[] = [];
+  const nectarBushMeshes = new Map<
+    string,
+    { root: THREE.Group; hasNectar: boolean; rayTargets: THREE.Object3D[] }
+  >();
+  let nectarBushRayTargets: THREE.Object3D[] = [];
+
+  const bushPreviewRingMatValid = createToonMaterial('#4ADE80', {
+    emissive: '#22C55E',
+    emissiveIntensity: 0.45,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const bushPreviewRingMatInvalid = createToonMaterial('#FB7185', {
+    emissive: '#E11D48',
+    emissiveIntensity: 0.45,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const bushPlacementGroup = new THREE.Group();
+  const bushPreviewRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.32, 0.44, 24),
+    bushPreviewRingMatValid,
+  );
+  bushPreviewRing.rotation.x = -Math.PI / 2;
+  bushPreviewRing.position.y = 0.04;
+  const bushGhost = buildNectarBushMesh(true);
+  bushGhost.root.traverse((obj) => {
+    const m = (obj as THREE.Mesh).material;
+    if (m && !Array.isArray(m)) {
+      m.transparent = true;
+      m.opacity = 0.72;
+    }
+  });
+  bushPlacementGroup.add(bushPreviewRing, bushGhost.root);
+  bushPlacementGroup.visible = false;
+  group.add(bushPlacementGroup);
+
+  // Subtle ground aura circle showing 4.8m forage radius around Cây Tổ Ong when placing
+  const hiveRadiusAura = new THREE.Mesh(
+    new THREE.RingGeometry(NECTAR_BUSH_MAX_RADIUS - 0.1, NECTAR_BUSH_MAX_RADIUS, 44),
+    createToonMaterial('#FDE047', {
+      transparent: true,
+      opacity: 0.55,
+      emissive: '#F59E0B',
+      emissiveIntensity: 0.35,
+    }),
+  );
+  hiveRadiusAura.rotation.x = -Math.PI / 2;
+  hiveRadiusAura.position.set(hiveX, hiveGy + 0.045, hiveZ);
+  hiveRadiusAura.visible = false;
+  group.add(hiveRadiusAura);
+
+  // 3 3D Foraging Bees that fly directly between Cây Tổ Ong & active Nectar Bushes
+  const forageBees: { group: THREE.Group; phase: number }[] = [];
+  const fBeeBodyMat = createToonMaterial('#FACC15');
+  const fBeeStripeMat = createToonMaterial('#2D2620');
+  const fBeeWingMat = createToonMaterial('#FFFFFF', { transparent: true, opacity: 0.9 });
+  for (let i = 0; i < 3; i++) {
+    const fb = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), fBeeBodyMat);
+    body.scale.set(0.85, 0.85, 1.3);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.032, 8), fBeeStripeMat);
+    band.rotation.x = Math.PI / 2;
+    const w = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.018, 0.05), fBeeWingMat);
+    w.position.y = 0.05;
+    fb.add(body, band, w);
+    fb.visible = false;
+    group.add(fb);
+    forageBees.push({ group: fb, phase: i * 0.33 });
+  }
+
+  const isValidNectarBushPos = (px: number, pz: number): boolean => {
+    const dHive = Math.hypot(px - hiveX, pz - hiveZ);
+    if (dHive < 1.15 || dHive > NECTAR_BUSH_MAX_RADIUS) return false;
+    if (px < -3.4 || px > 11.6 || pz < -6.8 || pz > 6.2) return false;
+    if (getValleyWaterDist(px, pz) < 1.85) return false;
+    if (getValleyPathDist(px, pz) < 0.7) return false;
+    if (
+      px >= fieldMinX - 0.5 &&
+      px <= fieldMaxX + 0.5 &&
+      pz >= fieldMinZ - 0.5 &&
+      pz <= fieldMaxZ + 0.5
+    ) {
+      return false;
+    }
+    for (const col of circleColliders) {
+      if (Math.hypot(px - col.x, pz - col.z) < col.radius + 0.42) return false;
+    }
+    for (const box of boxColliders) {
+      const cx = THREE.MathUtils.clamp(px, box.minX, box.maxX);
+      const cz = THREE.MathUtils.clamp(pz, box.minZ, box.maxZ);
+      if (Math.hypot(px - cx, pz - cz) < 0.48) return false;
+    }
+    for (const b of currentNectarBushes) {
+      if (Math.hypot(px - b.x, pz - b.z) < 0.85) return false;
+    }
+    return true;
+  };
+
+  const syncNectarBushes = (
+    bushes: NectarBushEntry[],
+    preview?: { active: boolean; x: number; z: number; valid: boolean } | null,
+  ) => {
+    currentNectarBushes = bushes;
+    const nextIds = new Set(bushes.map((b) => b.id));
+
+    for (const [id, entry] of nectarBushMeshes.entries()) {
+      if (!nextIds.has(id)) {
+        group.remove(entry.root);
+        disposeObjTree(entry.root);
+        nectarBushMeshes.delete(id);
+      }
+    }
+
+    const rayList: THREE.Object3D[] = [];
+    for (const b of bushes) {
+      const hasNectar = b.nectarLeft > 0;
+      const existing = nectarBushMeshes.get(b.id);
+      if (!existing || existing.hasNectar !== hasNectar) {
+        if (existing) {
+          group.remove(existing.root);
+          disposeObjTree(existing.root);
+        }
+        const built = buildNectarBushMesh(hasNectar);
+        const by = getValleyTerrainHeight(b.x, b.z);
+        built.root.position.set(b.x, by, b.z);
+        built.root.traverse((obj) => {
+          obj.userData.nectarBushId = b.id;
+        });
+        group.add(built.root);
+        nectarBushMeshes.set(b.id, {
+          root: built.root,
+          hasNectar,
+          rayTargets: built.rayTargets,
+        });
+        rayList.push(...built.rayTargets);
+      } else {
+        rayList.push(...existing.rayTargets);
+      }
+    }
+    nectarBushRayTargets = rayList;
+
+    if (preview?.active) {
+      const py = getValleyTerrainHeight(preview.x, preview.z);
+      bushPlacementGroup.position.set(preview.x, py, preview.z);
+      bushPreviewRing.material = preview.valid
+        ? bushPreviewRingMatValid
+        : bushPreviewRingMatInvalid;
+      bushPlacementGroup.visible = true;
+      hiveRadiusAura.visible = true;
+    } else {
+      bushPlacementGroup.visible = false;
+      hiveRadiusAura.visible = false;
+    }
+  };
+
   const farmerGy = getValleyTerrainHeight(farmerX, farmerZ);
 
   return {
@@ -2564,6 +2740,10 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     },
     syncFarmPlots,
     syncLivestock,
+    isValidNectarBushPos,
+    getHiveWorldCenter: () => ({ x: hiveX, y: hiveGy, z: hiveZ }),
+    getNectarBushRayTargets: () => nectarBushRayTargets,
+    syncNectarBushes,
     evaluateValleyNetCatch,
     clampCameraPosition: (camPos: THREE.Vector3, activeGroundY: number) => {
       const minY = Math.max(
@@ -2579,6 +2759,48 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       beehiveTree.update(elapsed, honeyReadyFlag);
       artisanStation.update(elapsed, artisanActiveFlag);
       feedMill.update(elapsed, feedMillActiveFlag);
+
+      // Animate bees flying between Cây Tổ Ong and active placed Nectar Bushes
+      const activeBushes = currentNectarBushes.filter((b) => b.nectarLeft > 0);
+      for (let i = 0; i < forageBees.length; i++) {
+        const fb = forageBees[i];
+        if (activeBushes.length === 0) {
+          fb.group.visible = false;
+        } else {
+          fb.group.visible = true;
+          const targetBush = activeBushes[i % activeBushes.length];
+          const bGy = getValleyTerrainHeight(targetBush.x, targetBush.z);
+          const cycle = (elapsed * 0.24 + fb.phase) % 1;
+          const hx = hiveX + 0.35;
+          const hy = hiveGy + 1.35;
+          const hz = hiveZ - 0.15;
+          const bx = targetBush.x + Math.sin(elapsed * 5 + i) * 0.12;
+          const by = bGy + 0.56 + Math.sin(elapsed * 8 + i) * 0.06;
+          const bz = targetBush.z + Math.cos(elapsed * 4.5 + i) * 0.12;
+
+          let tMove = 0;
+          if (cycle < 0.36) {
+            tMove = cycle / 0.36;
+          } else if (cycle < 0.64) {
+            tMove = 1;
+          } else {
+            tMove = 1 - (cycle - 0.64) / 0.36;
+          }
+          const smooth = tMove * tMove * (3 - 2 * tMove);
+          const arcLift = Math.sin(smooth * Math.PI) * 0.72;
+          const fx = THREE.MathUtils.lerp(hx, bx, smooth);
+          const fy = THREE.MathUtils.lerp(hy, by, smooth) + arcLift;
+          const fz = THREE.MathUtils.lerp(hz, bz, smooth);
+          fb.group.position.set(fx, fy, fz);
+          if (cycle < 0.36) {
+            fb.group.rotation.y = Math.atan2(bx - hx, bz - hz);
+          } else if (cycle >= 0.64) {
+            fb.group.rotation.y = Math.atan2(hx - bx, hz - bz);
+          } else {
+            fb.group.rotation.y = elapsed * 2.8 + i;
+          }
+        }
+      }
 
       // Free-roaming gentle meadow wander AI with pairwise separation & obstacle repulsion
       for (let i = 0; i < roamingAnimals.length; i++) {

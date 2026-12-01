@@ -186,78 +186,9 @@ export const CROP_CATALOG: CropDef[] = [
     flowerSpecies: 'rose',
     seedCostXu: 1,
   },
-  // Rare Hybrid Flowers (Animal Crossing cross-breeding!)
-  {
-    id: 'tulip_pink',
-    seedId: 'seed_tulip_pink',
-    seedName: 'Hạt Tulip Hồng',
-    harvestItemId: 'ing_tulip_pink',
-    harvestName: 'Tulip Hồng Lai',
-    harvestQty: 1,
-    growSeconds: 38,
-    waterSpeedMultiplier: 1.35,
-    minWeightKg: 0.16,
-    maxWeightKg: 0.36,
-    color: '#F472B6',
-    isFlower: true,
-    flowerSpecies: 'tulip',
-    hybridOnly: true,
-    hybridHint: 'Tulip Đỏ + Tulip Trắng',
-  },
-  {
-    id: 'tulip_purple',
-    seedId: 'seed_tulip_purple',
-    seedName: 'Hạt Tulip Tím',
-    harvestItemId: 'ing_tulip_purple',
-    harvestName: 'Tulip Tím Hiếm',
-    harvestQty: 1,
-    growSeconds: 40,
-    waterSpeedMultiplier: 1.35,
-    minWeightKg: 0.18,
-    maxWeightKg: 0.4,
-    color: '#A855F7',
-    isFlower: true,
-    flowerSpecies: 'tulip',
-    hybridOnly: true,
-    hybridHint: 'Tulip Đỏ + Tulip Vàng',
-  },
-  {
-    id: 'tulip_black',
-    seedId: 'seed_tulip_black',
-    seedName: 'Hạt Tulip Đen',
-    harvestItemId: 'ing_tulip_black',
-    harvestName: 'Tulip Đen Huyền',
-    harvestQty: 1,
-    growSeconds: 44,
-    waterSpeedMultiplier: 1.35,
-    minWeightKg: 0.2,
-    maxWeightKg: 0.45,
-    color: '#1E1B24',
-    isFlower: true,
-    flowerSpecies: 'tulip',
-    hybridOnly: true,
-    hybridHint: 'Tulip Đỏ + Tulip Đỏ',
-  },
-  {
-    id: 'rose_blue',
-    seedId: 'seed_rose_blue',
-    seedName: 'Hạt Hồng Xanh',
-    harvestItemId: 'ing_rose_blue',
-    harvestName: 'Hồng Xanh Dương',
-    harvestQty: 1,
-    growSeconds: 48,
-    waterSpeedMultiplier: 1.35,
-    minWeightKg: 0.22,
-    maxWeightKg: 0.5,
-    color: '#3B82F6',
-    isFlower: true,
-    flowerSpecies: 'rose',
-    hybridOnly: true,
-    hybridHint: 'Hồng Đỏ + Hồng Trắng',
-  },
 ];
 
-export const BUYABLE_SEED_CROPS: CropDef[] = CROP_CATALOG.filter((c) => !c.hybridOnly);
+export const BUYABLE_SEED_CROPS: CropDef[] = CROP_CATALOG;
 
 export function getCropBySeedId(seedId: string): CropDef | undefined {
   return CROP_CATALOG.find((c) => c.seedId === seedId);
@@ -269,28 +200,6 @@ export function getCropById(cropId: string): CropDef | undefined {
 
 export function getCropByHarvestItemId(itemId: string): CropDef | undefined {
   return CROP_CATALOG.find((c) => c.harvestItemId === itemId);
-}
-
-/**
- * Animal Crossing-style adjacent flower cross-breeding rules.
- * Checks two neighboring crop IDs and returns a possible hybrid child crop ID.
- */
-export function resolveFlowerHybrid(cropA: string, cropB: string): string | null {
-  const pair = [cropA, cropB].sort().join('+');
-  switch (pair) {
-    case 'tulip_red+tulip_white':
-      return 'tulip_pink';
-    case 'tulip_red+tulip_yellow':
-    case 'tulip_pink+tulip_yellow':
-      return 'tulip_purple';
-    case 'tulip_red+tulip_red':
-      return 'tulip_black';
-    case 'rose_red+rose_white':
-    case 'rose_red+tulip_purple':
-      return 'rose_blue';
-    default:
-      return null;
-  }
 }
 
 export function rollCropMutationVariant(
@@ -642,8 +551,21 @@ export interface AnimalCareEntry {
   sick: boolean;
 }
 
+export interface NectarBushEntry {
+  id: string;
+  x: number;
+  z: number;
+  nectarLeft: number;
+  plantedAt: number;
+}
+
+export const NECTAR_BUSH_MAX_DROPS = 15;
+export const HIVE_NECTAR_PER_JAR = 3;
+export const HIVE_MAX_HONEY = 5;
+export const HIVE_FORAGE_SECONDS = 12;
+
 export interface ValleySupplyDef {
-  id: 'item_fertilizer' | 'item_animal_feed' | 'item_animal_med';
+  id: 'item_fertilizer' | 'item_animal_feed' | 'item_animal_med' | 'item_nectar_bush';
   name: string;
   effectLabel: string;
   packQty: number;
@@ -675,6 +597,14 @@ export const VALLEY_SUPPLY_CATALOG: ValleySupplyDef[] = [
     packQty: 2,
     costXu: 1,
     color: '#E11D48',
+  },
+  {
+    id: 'item_nectar_bush',
+    name: 'Bụi Hoa Mật',
+    effectLabel: 'Đặt gần Cây Tổ Ong để ong hút mật (15 giọt)',
+    packQty: 1,
+    costXu: 1,
+    color: '#F59E0B',
   },
 ];
 

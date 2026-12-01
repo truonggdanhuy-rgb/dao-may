@@ -1,18 +1,28 @@
-import { PropOption } from '../types/character';
+import { BottomOption, PropOption, TopOption } from '../types/character';
 import { FISH_CATALOG, FishRarity } from '../features/fishing/fishingCatalog';
 import { BUG_CATALOG, BugRarity } from '../features/bugs/bugCatalog';
 import {
+  ANIMAL_HUNGRY_TICK_RATE,
   ARTISAN_RECIPES,
   AnimalCareEntry,
   AnimalGroupKey,
+  COOP_EGG_COOLDOWN_MS,
+  COOP_MAX_EGGS,
   CROP_CATALOG,
   CookingSlotState,
   CropRecordEntry,
+  FERTILIZER_SPEED_MULTIPLIER,
   FarmPlotState,
+  HIVE_FORAGE_SECONDS,
+  HIVE_MAX_HONEY,
+  HIVE_NECTAR_PER_JAR,
   KITCHEN_RECIPES,
   MutatedCropEntry,
+  NectarBushEntry,
   VALLEY_INGREDIENT_DEFS,
   createInitialFarmPlots,
+  getCropById,
+  rollCropMutationVariant,
 } from '../features/farming/farmingCatalog';
 
 export type TownBuildingId =
@@ -225,7 +235,7 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
     apronColor: '#6CB86B',
     hatKind: 'straw-hat',
     greeting:
-      'Quạc quạc! Nông sản tươi ngon, hạt giống, mật ong và gỗ thông đây! Bạn cũng có thể bán lại đồ thừa cho Pip để kiếm thêm Xu Mây.',
+      'Quạc quạc! Quầy bán hàng của Pip hiện chưa mở bán đâu nhé — nhưng bạn cứ mang cá, côn trùng và đồ thu hái tới đây để Pip thu mua đổi Xu Mây!',
   },
   {
     id: 'accessories',
@@ -472,52 +482,7 @@ export interface BlueprintDef {
   color: string;
 }
 
-export const BLUEPRINT_CATALOG: BlueprintDef[] = [
-  {
-    id: 'bp_lantern',
-    name: 'Bản vẽ Đèn Lồng Mây',
-    productName: 'Đèn Lồng Đảo Mây',
-    desc: 'Chiếc đèn ấm áp tỏa sáng ban đêm',
-    recipe: [
-      { itemId: 'mat_wood', qty: 1 },
-      { itemId: 'mat_crystal', qty: 1 },
-    ],
-    color: '#FBBF24',
-  },
-  {
-    id: 'bp_bench',
-    name: 'Bản vẽ Ghế Công Viên',
-    productName: 'Ghế Gỗ Sồi Xinh',
-    desc: 'Ghế dài thư giãn đặt ở trang trại',
-    recipe: [
-      { itemId: 'mat_wood', qty: 2 },
-      { itemId: 'mat_iron', qty: 1 },
-    ],
-    color: '#C2814B',
-  },
-  {
-    id: 'bp_tent',
-    name: 'Bản vẽ Lều Cắm Trại',
-    productName: 'Lều Vải Cầu Vồng',
-    desc: 'Lều nhỏ ấm cúng cho chuyến dã ngoại',
-    recipe: [
-      { itemId: 'mat_wood', qty: 1 },
-      { itemId: 'mat_cloth', qty: 2 },
-    ],
-    color: '#F472B6',
-  },
-  {
-    id: 'bp_boat',
-    name: 'Bản vẽ Thuyền Buồm Nhỏ',
-    productName: 'Mô Hình Thuyền Mây',
-    desc: 'Thuyền gỗ căng buồm trắng muốt',
-    recipe: [
-      { itemId: 'mat_wood', qty: 2 },
-      { itemId: 'mat_cloth', qty: 1 },
-    ],
-    color: '#38BDF8',
-  },
-];
+export const BLUEPRINT_CATALOG: BlueprintDef[] = [];
 
 export interface RestaurantMealDef {
   id: string;
@@ -703,15 +668,26 @@ export interface TownPlayerState {
   bugBasket: CaughtBugEntry[];
   fishRecords: Record<string, number>;
   bugRecords: Record<string, number>;
+  fishCatchCounts: Record<string, number>;
+  bugCatchCounts: Record<string, number>;
+  nectarBushes: NectarBushEntry[];
+  hiveStoredHoney: number;
+  hiveNectarBuffer: number;
+  hiveCycleElapsedSec: number;
   incubatorSlots: IncubatorSlot[];
   hatchedCreatures: Record<string, number>;
+  unlockedTops: TopOption[];
+  unlockedBottoms: BottomOption[];
   unlockedHats: string[];
   unlockedProps: PropOption[];
+  wardrobeShopMigrationV1?: boolean;
+  critterBookZeroMigrationV1?: boolean;
 }
 
 const TOWN_STATE_KEY = 'daomay_town_state_v1';
 
 export function getItemDisplayName(itemId: string): string {
+  if (itemId === 'item_pet_food') return 'Bánh Thưởng Pet';
   const tool = TOOL_CATALOG.find((t) => t.id === itemId);
   if (tool) return tool.name;
   const fish = FISH_CATALOG.find((f) => f.id === itemId);
@@ -742,19 +718,11 @@ export function getDefaultToolStacks(): Partial<Record<ToolId, ToolStackEntry>> 
 }
 
 export function getDefaultFishRecords(): Record<string, number> {
-  const records: Record<string, number> = {};
-  for (const f of FISH_CATALOG) {
-    records[f.id] = f.minWeightKg;
-  }
-  return records;
+  return {};
 }
 
 export function getDefaultBugRecords(): Record<string, number> {
-  const records: Record<string, number> = {};
-  for (const b of BUG_CATALOG) {
-    records[b.id] = b.minWeightKg;
-  }
-  return records;
+  return {};
 }
 
 export function getDefaultCropRecords(): Record<string, CropRecordEntry> {
@@ -829,10 +797,111 @@ export function getDefaultTownPlayerState(): TownPlayerState {
     bugBasket: [],
     fishRecords: getDefaultFishRecords(),
     bugRecords: getDefaultBugRecords(),
+    fishCatchCounts: {},
+    bugCatchCounts: {},
+    nectarBushes: [],
+    hiveStoredHoney: 0,
+    hiveNectarBuffer: 0,
+    hiveCycleElapsedSec: 0,
     incubatorSlots: [],
     hatchedCreatures: {},
-    unlockedHats: ['none', 'pot-hat', 'straw-hat', 'beret'],
-    unlockedProps: ['none', 'wooden-stick', 'leaf-umbrella', 'explorer-pack'],
+    unlockedTops: ['explorer-vest'],
+    unlockedBottoms: ['adventure-shorts'],
+    unlockedHats: ['none'],
+    unlockedProps: ['none'],
+    wardrobeShopMigrationV1: true,
+    critterBookZeroMigrationV1: true,
+  };
+}
+
+export function applyOfflineFarmProgression(
+  state: TownPlayerState,
+  now: number,
+): TownPlayerState {
+  const deltaSec = Math.max(0, Math.min(86400, (now - state.farmTickAt) / 1000));
+  if (deltaSec < 1) {
+    return { ...state, farmTickAt: now };
+  }
+
+  let plotsChanged = false;
+  const nextPlots: Record<string, FarmPlotState> = { ...state.farmPlots };
+  for (const [id, plot] of Object.entries(nextPlots)) {
+    if (plot.stage === 'planted' && plot.cropId) {
+      const crop = getCropById(plot.cropId);
+      if (!crop) continue;
+      const rate =
+        (plot.watered ? crop.waterSpeedMultiplier : 1.0) *
+        (plot.fertilized ? FERTILIZER_SPEED_MULTIPLIER : 1.0);
+      const nextElapsed = plot.elapsedSec + deltaSec * rate;
+      plotsChanged = true;
+      if (nextElapsed >= crop.growSeconds) {
+        nextPlots[id] = {
+          ...plot,
+          stage: 'ready',
+          elapsedSec: crop.growSeconds,
+          mutation: rollCropMutationVariant(crop, Boolean(plot.fertilized)),
+        };
+      } else {
+        nextPlots[id] = { ...plot, elapsedSec: nextElapsed };
+      }
+    }
+  }
+
+  const nextIncubators = state.incubatorSlots.map((slot) =>
+    slot.progress < 100
+      ? { ...slot, progress: Math.min(100, slot.progress + 2.5 * deltaSec) }
+      : slot,
+  );
+
+  let nextCoopCount = state.coopEggCount;
+  let nextCoopReadyAt = state.coopEggReadyAt;
+  const coopCare = state.animalCare?.coop ?? { fed: true, sick: false };
+  if (!coopCare.sick && nextCoopCount < COOP_MAX_EGGS) {
+    const rate = coopCare.fed ? 1 : ANIMAL_HUNGRY_TICK_RATE;
+    const effCooldownMs = COOP_EGG_COOLDOWN_MS / rate;
+    while (now >= nextCoopReadyAt && nextCoopCount < COOP_MAX_EGGS) {
+      nextCoopCount += 1;
+      nextCoopReadyAt += effCooldownMs;
+    }
+  }
+
+  const nextBushes = state.nectarBushes.map((b) => ({ ...b }));
+  let nextStoredHoney = state.hiveStoredHoney;
+  let nextNectarBuffer = state.hiveNectarBuffer;
+  let nextCycleSec = state.hiveCycleElapsedSec;
+
+  if (nextStoredHoney < HIVE_MAX_HONEY && nextBushes.some((b) => b.nectarLeft > 0)) {
+    let rem = nextCycleSec + deltaSec;
+    while (rem >= HIVE_FORAGE_SECONDS && nextStoredHoney < HIVE_MAX_HONEY) {
+      const bush = nextBushes.find((b) => b.nectarLeft > 0);
+      if (!bush) break;
+      rem -= HIVE_FORAGE_SECONDS;
+      bush.nectarLeft -= 1;
+      nextNectarBuffer += 1;
+      if (nextNectarBuffer >= HIVE_NECTAR_PER_JAR) {
+        nextNectarBuffer -= HIVE_NECTAR_PER_JAR;
+        nextStoredHoney = Math.min(HIVE_MAX_HONEY, nextStoredHoney + 1);
+      }
+    }
+    nextCycleSec =
+      nextStoredHoney >= HIVE_MAX_HONEY || !nextBushes.some((b) => b.nectarLeft > 0)
+        ? 0
+        : rem;
+  } else {
+    nextCycleSec = 0;
+  }
+
+  return {
+    ...state,
+    farmPlots: plotsChanged ? nextPlots : state.farmPlots,
+    incubatorSlots: nextIncubators,
+    coopEggCount: nextCoopCount,
+    coopEggReadyAt: nextCoopReadyAt,
+    nectarBushes: nextBushes.filter((b) => b.nectarLeft > 0),
+    hiveStoredHoney: nextStoredHoney,
+    hiveNectarBuffer: nextNectarBuffer,
+    hiveCycleElapsedSec: nextCycleSec,
+    farmTickAt: now,
   };
 }
 
@@ -843,7 +912,7 @@ export function loadTownPlayerState(): TownPlayerState {
     if (!raw) return def;
     const parsed = JSON.parse(raw) as Partial<TownPlayerState>;
 
-    // Migrate pre-existing saves so they receive starter wood axe, pickaxe, rod, net, hoe & watering can
+    // Migrate pre-existing saves so they receive starter wood axe, pickaxe, rod, net, hoe
     const hasToolStacksField =
       parsed.toolStacks !== undefined && typeof parsed.toolStacks === 'object';
     const migratedToolStacks: Partial<Record<ToolId, ToolStackEntry>> =
@@ -896,23 +965,55 @@ export function loadTownPlayerState(): TownPlayerState {
 
     const loadedFishBasket = Array.isArray(parsed.fishBasket) ? parsed.fishBasket : [];
     const loadedBugBasket = Array.isArray(parsed.bugBasket) ? parsed.bugBasket : [];
-    const mergedFishRecords: Record<string, number> = {
-      ...getDefaultFishRecords(),
-      ...(parsed.fishRecords ?? {}),
-    };
+
+    const fishBasketCounts: Record<string, number> = {};
+    for (const f of loadedFishBasket) {
+      if (f && f.fishId) {
+        fishBasketCounts[f.fishId] = (fishBasketCounts[f.fishId] ?? 0) + 1;
+      }
+    }
+    const bugBasketCounts: Record<string, number> = {};
+    for (const b of loadedBugBasket) {
+      if (b && b.bugId) {
+        bugBasketCounts[b.bugId] = (bugBasketCounts[b.bugId] ?? 0) + 1;
+      }
+    }
+
+    const mergedFishRecords: Record<string, number> = parsed.critterBookZeroMigrationV1
+      ? { ...(parsed.fishRecords ?? {}) }
+      : {};
     for (const f of loadedFishBasket) {
       if (f && f.fishId && typeof f.weightKg === 'number') {
         mergedFishRecords[f.fishId] = Math.max(mergedFishRecords[f.fishId] ?? 0, f.weightKg);
       }
     }
-    const mergedBugRecords: Record<string, number> = {
-      ...getDefaultBugRecords(),
-      ...(parsed.bugRecords ?? {}),
-    };
+    const mergedBugRecords: Record<string, number> = parsed.critterBookZeroMigrationV1
+      ? { ...(parsed.bugRecords ?? {}) }
+      : {};
     for (const b of loadedBugBasket) {
       if (b && b.bugId && typeof b.weightKg === 'number') {
         mergedBugRecords[b.bugId] = Math.max(mergedBugRecords[b.bugId] ?? 0, b.weightKg);
       }
+    }
+
+    const mergedFishCatchCounts: Record<string, number> = {
+      ...(parsed.fishCatchCounts ?? {}),
+    };
+    for (const [id, c] of Object.entries(fishBasketCounts)) {
+      mergedFishCatchCounts[id] = Math.max(mergedFishCatchCounts[id] ?? 0, c);
+    }
+    for (const [id, kg] of Object.entries(mergedFishRecords)) {
+      if (kg > 0) mergedFishCatchCounts[id] = Math.max(mergedFishCatchCounts[id] ?? 0, 1);
+    }
+
+    const mergedBugCatchCounts: Record<string, number> = {
+      ...(parsed.bugCatchCounts ?? {}),
+    };
+    for (const [id, c] of Object.entries(bugBasketCounts)) {
+      mergedBugCatchCounts[id] = Math.max(mergedBugCatchCounts[id] ?? 0, c);
+    }
+    for (const [id, kg] of Object.entries(mergedBugRecords)) {
+      if (kg > 0) mergedBugCatchCounts[id] = Math.max(mergedBugCatchCounts[id] ?? 0, 1);
     }
 
     const mergedInventory: Record<string, number> = {
@@ -966,14 +1067,27 @@ export function loadTownPlayerState(): TownPlayerState {
       },
     };
 
-    return {
+    const unlockedTops: TopOption[] = parsed.wardrobeShopMigrationV1 && Array.isArray(parsed.unlockedTops)
+      ? Array.from(new Set<TopOption>(['explorer-vest', ...parsed.unlockedTops]))
+      : ['explorer-vest'];
+    const unlockedBottoms: BottomOption[] = parsed.wardrobeShopMigrationV1 && Array.isArray(parsed.unlockedBottoms)
+      ? Array.from(new Set<BottomOption>(['adventure-shorts', ...parsed.unlockedBottoms]))
+      : ['adventure-shorts'];
+    const unlockedHats: string[] = parsed.wardrobeShopMigrationV1 && Array.isArray(parsed.unlockedHats)
+      ? Array.from(new Set<string>(['none', ...parsed.unlockedHats]))
+      : ['none'];
+    const unlockedProps: PropOption[] = parsed.wardrobeShopMigrationV1 && Array.isArray(parsed.unlockedProps)
+      ? Array.from(new Set<PropOption>(['none', ...(parsed.unlockedProps as PropOption[])]))
+      : ['none'];
+
+    const hydrated: TownPlayerState = {
       ...def,
       ...parsed,
       inventory: mergedInventory,
-      craftedProducts: { ...(parsed.craftedProducts ?? {}) },
+      craftedProducts: {},
       dishInventory: { ...(parsed.dishInventory ?? {}) },
       hatchedCreatures: { ...(parsed.hatchedCreatures ?? {}) },
-      ownedBlueprints: Array.isArray(parsed.ownedBlueprints) ? parsed.ownedBlueprints : [],
+      ownedBlueprints: [],
       ownedTools: Array.isArray(parsed.ownedTools) ? parsed.ownedTools : [],
       toolStacks: migratedToolStacks,
       equippedToolId:
@@ -988,6 +1102,8 @@ export function loadTownPlayerState(): TownPlayerState {
       valleyStarterSeedsGranted: true,
       valleyStage2SeedsGranted: true,
       valleyEconomyRebalanceGranted: true,
+      wardrobeShopMigrationV1: true,
+      critterBookZeroMigrationV1: true,
       farmPlots: mergedFarmPlots,
       farmTickAt: typeof parsed.farmTickAt === 'number' ? parsed.farmTickAt : Date.now(),
       cowMilkReadyAt:
@@ -1009,12 +1125,29 @@ export function loadTownPlayerState(): TownPlayerState {
       bugBasket: loadedBugBasket,
       fishRecords: mergedFishRecords,
       bugRecords: mergedBugRecords,
+      fishCatchCounts: mergedFishCatchCounts,
+      bugCatchCounts: mergedBugCatchCounts,
+      nectarBushes: Array.isArray(parsed.nectarBushes)
+        ? parsed.nectarBushes.filter((b) => b && b.nectarLeft > 0)
+        : [],
+      hiveStoredHoney:
+        typeof parsed.hiveStoredHoney === 'number'
+          ? Math.max(0, Math.min(HIVE_MAX_HONEY, parsed.hiveStoredHoney))
+          : 0,
+      hiveNectarBuffer:
+        typeof parsed.hiveNectarBuffer === 'number' ? Math.max(0, parsed.hiveNectarBuffer) : 0,
+      hiveCycleElapsedSec:
+        typeof parsed.hiveCycleElapsedSec === 'number'
+          ? Math.max(0, parsed.hiveCycleElapsedSec)
+          : 0,
       incubatorSlots: Array.isArray(parsed.incubatorSlots) ? parsed.incubatorSlots : [],
-      unlockedHats: Array.isArray(parsed.unlockedHats) ? parsed.unlockedHats : def.unlockedHats,
-      unlockedProps: Array.isArray(parsed.unlockedProps)
-        ? (parsed.unlockedProps as PropOption[])
-        : def.unlockedProps,
+      unlockedTops,
+      unlockedBottoms,
+      unlockedHats,
+      unlockedProps,
     };
+
+    return applyOfflineFarmProgression(hydrated, Date.now());
   } catch {
     return def;
   }
