@@ -1082,6 +1082,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         'mushroom_coral_shelf',
         'mushroom_golden_trumpet',
         'mushroom_amethyst_cluster',
+        'mushroom_cave_jelly',
+        'mushroom_cave_moonbell',
       ] as const;
 
       interface GroundDropSlot {

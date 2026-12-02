@@ -1018,7 +1018,7 @@ export default function App() {
         heldShowcaseCritter.id === id
       ) {
         setHeldShowcaseCritter(null);
-        showToast('Đã cất xuống.');
+        showToast('Đã cất.');
         return;
       }
       if (kind === 'crop') {
@@ -1042,14 +1042,12 @@ export default function App() {
       if (kind === 'mushroom') {
         const mDef = getMushroomDef(id);
         setHeldShowcaseCritter({ kind: 'mushroom', id, carryMode: 'hand' });
-        setPhoneOpen(false);
         showToast(`Đang cầm ${mDef.name} trên tay!`);
         return;
       }
       const carryMode = kind === 'fish' ? getFishDef(id).carryMode : 'hand';
       const label = kind === 'fish' ? getFishDef(id).name : getBugDef(id).name;
       setHeldShowcaseCritter({ kind, id, carryMode });
-      setPhoneOpen(false);
       showToast(`Đang cầm ${label} trên tay!`);
     },
     [heldShowcaseCritter, showToast],
@@ -4320,7 +4318,7 @@ export default function App() {
                   {heldName}
                 </span>
               </span>
-              {isDish ? (
+              {isDish && (
                 <button
                   type="button"
                   onClick={() => handleEatDish(heldShowcaseCritter.id)}
@@ -4328,30 +4326,16 @@ export default function App() {
                 >
                   {cocoMeal ? `Ăn ngay (+${cocoMeal.energyGain}%)` : 'Ăn ngay'}
                 </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRequestedPhoneScreen((prev) => ({
-                      screen: 'encyclopedia',
-                      seq: (prev?.seq ?? 0) + 1,
-                    }));
-                    setPhoneOpen(true);
-                  }}
-                  className="whitespace-nowrap rounded-lg bg-[#E9F6EF] px-2 py-1 text-[11px] font-extrabold text-[#2B6E4A] hover:bg-[#D5EEDF] active:scale-95"
-                >
-                  Đổi loại
-                </button>
               )}
               <button
                 type="button"
                 onClick={() => {
                   setHeldShowcaseCritter(null);
-                  showToast(cocoMeal ? 'Đã bỏ món ăn.' : 'Đã bỏ xuống.');
+                  showToast(cocoMeal ? 'Đã bỏ món ăn.' : 'Đã cất.');
                 }}
-                className="whitespace-nowrap rounded-lg bg-[#F5EDE0] px-2 py-1 text-[11px] font-extrabold text-[#5A4E43] hover:bg-[#EAE0CE] active:scale-95"
+                className="whitespace-nowrap rounded-lg bg-[#F5EDE0] px-2.5 py-1 text-[11px] font-extrabold text-[#5A4E43] hover:bg-[#EAE0CE] active:scale-95"
               >
-                {cocoMeal ? 'Bỏ đi' : 'Bỏ xuống'}
+                {cocoMeal ? 'Bỏ đi' : 'Cất'}
               </button>
             </div>
           );

@@ -25,6 +25,7 @@ export interface FishDef {
   name: string;
   rarity: FishRarity;
   habitat?: 'surface' | 'cave';
+  locationHint?: string;
   glowColor?: string;
   bodyKind: FishBodyKind;
   carryMode: CatchCarryMode;
@@ -38,6 +39,18 @@ export interface FishDef {
   finColor: string;
   accentColor?: string;
   desc: string;
+}
+
+export function getFishLocationHint(fish: FishDef): string {
+  if (fish.locationHint) return fish.locationHint;
+  if (fish.habitat === 'cave') {
+    return fish.rarity === 'rare'
+      ? 'Hồ nước ngầm trong Hang Động (hiếm)'
+      : 'Hồ nước ngầm trong Hang Động';
+  }
+  return fish.rarity === 'rare'
+    ? 'Suối & hồ nước trên Đảo Mây (hiếm)'
+    : 'Suối & hồ nước trên Đảo Mây';
 }
 
 export const FISH_CATALOG: FishDef[] = [

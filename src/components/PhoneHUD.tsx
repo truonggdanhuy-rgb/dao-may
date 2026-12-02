@@ -8,6 +8,8 @@ import {
   Feather,
   Fish,
   Heart,
+  Info,
+  MapPin,
   PawPrint,
   Pencil,
   RotateCcw,
@@ -15,7 +17,6 @@ import {
   Smartphone,
   Smile,
   Sparkles,
-  Sprout,
   Trophy,
   X,
   Zap,
@@ -39,13 +40,13 @@ import {
   TopOption,
 } from '../types/character';
 import { PET_CATALOG, PetCategory } from '../types/townSystem';
-import { FISH_CATALOG } from '../features/fishing/fishingCatalog';
+import {
+  FISH_CATALOG,
+  getFishLocationHint,
+} from '../features/fishing/fishingCatalog';
 import { BUG_CATALOG } from '../features/bugs/bugCatalog';
 import { MUSHROOM_CATALOG } from '../features/mushrooms/mushroomCatalog';
-import {
-  CROP_CATALOG,
-  CropRecordEntry,
-} from '../features/farming/farmingCatalog';
+import type { CropRecordEntry } from '../features/farming/farmingCatalog';
 import { Item3DIcon } from './Item3DIcon';
 import {
   BottomItemIcon,
@@ -64,7 +65,7 @@ type PhoneScreen =
   | 'encyclopedia'
   | 'camera';
 type WardrobeTab = 'top' | 'bottom' | 'hat' | 'prop';
-type EncyclopediaTab = 'fish' | 'bug' | 'mushroom' | 'crop';
+type EncyclopediaTab = 'fish' | 'bug' | 'mushroom';
 
 interface PhoneHUDProps {
   open: boolean;
@@ -184,8 +185,8 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
   const [wardrobeTab, setWardrobeTab] = useState<WardrobeTab>('top');
   const [petCategory, setPetCategory] = useState<PetCategory>('ground');
   const [encyclopediaTab, setEncyclopediaTab] = useState<EncyclopediaTab>('fish');
-  const [selectedBookCritter, setSelectedBookCritter] = useState<{
-    kind: 'fish' | 'bug' | 'crop' | 'mushroom';
+  const [infoCritter, setInfoCritter] = useState<{
+    kind: 'fish' | 'bug' | 'mushroom';
     id: string;
   } | null>(null);
   const [editingName, setEditingName] = useState(false);
@@ -908,89 +909,114 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
           </div>
         )}
 
-        {/* Screen 6: Creature & Crop Encyclopedia ("Sổ sinh vật": Sổ Cá, Bọ, Nấm & Nông Sản) */}
+        {/* Screen 6: Creature & Mushroom Encyclopedia ("Sổ sinh vật": Sổ Cá, Bọ & Nấm — không gồm Vườn) */}
         {screen === 'encyclopedia' && (
           <div className="space-y-2">
-            <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#F3E9D8] p-1">
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#F3E9D8] p-1">
               <button
                 type="button"
-                onClick={() => setEncyclopediaTab('fish')}
-                className={`flex items-center justify-center gap-0.5 rounded-lg py-1 text-[9.5px] font-bold transition-colors ${
+                onClick={() => {
+                  setEncyclopediaTab('fish');
+                  setInfoCritter(null);
+                }}
+                className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[10px] font-bold transition-colors ${
                   encyclopediaTab === 'fish'
                     ? 'bg-[#FFFDF7] text-[#1D5E7A] shadow-sm'
                     : 'text-[#6B5D50] hover:text-[#2D2620]'
                 }`}
               >
-                <Fish className="h-3 w-3 shrink-0 text-[#2B82A6]" />
+                <Fish className="h-3.5 w-3.5 shrink-0 text-[#2B82A6]" />
                 <span>Cá ({FISH_CATALOG.length})</span>
               </button>
               <button
                 type="button"
-                onClick={() => setEncyclopediaTab('bug')}
-                className={`flex items-center justify-center gap-0.5 rounded-lg py-1 text-[9.5px] font-bold transition-colors ${
+                onClick={() => {
+                  setEncyclopediaTab('bug');
+                  setInfoCritter(null);
+                }}
+                className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[10px] font-bold transition-colors ${
                   encyclopediaTab === 'bug'
                     ? 'bg-[#FFFDF7] text-[#1E5E42] shadow-sm'
                     : 'text-[#6B5D50] hover:text-[#2D2620]'
                 }`}
               >
-                <Bug className="h-3 w-3 shrink-0 text-[#2B7A57]" />
+                <Bug className="h-3.5 w-3.5 shrink-0 text-[#2B7A57]" />
                 <span>Bọ ({BUG_CATALOG.length})</span>
               </button>
               <button
                 type="button"
-                onClick={() => setEncyclopediaTab('mushroom')}
-                className={`flex items-center justify-center gap-0.5 rounded-lg py-1 text-[9.5px] font-bold transition-colors ${
+                onClick={() => {
+                  setEncyclopediaTab('mushroom');
+                  setInfoCritter(null);
+                }}
+                className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[10px] font-bold transition-colors ${
                   encyclopediaTab === 'mushroom'
                     ? 'bg-[#FFFDF7] text-[#8E3B46] shadow-sm'
                     : 'text-[#6B5D50] hover:text-[#2D2620]'
                 }`}
               >
-                <Sparkles className="h-3 w-3 shrink-0 text-[#D95D5D]" />
+                <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#D95D5D]" />
                 <span>Nấm ({MUSHROOM_CATALOG.length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setEncyclopediaTab('crop')}
-                className={`flex items-center justify-center gap-0.5 rounded-lg py-1 text-[9.5px] font-bold transition-colors ${
-                  encyclopediaTab === 'crop'
-                    ? 'bg-[#FFFDF7] text-[#2F6B34] shadow-sm'
-                    : 'text-[#6B5D50] hover:text-[#2D2620]'
-                }`}
-              >
-                <Sprout className="h-3 w-3 shrink-0 text-[#4E9653]" />
-                <span>Vườn</span>
               </button>
             </div>
 
-            {selectedBookCritter &&
-              selectedBookCritter.kind === encyclopediaTab &&
-              selectedBookCritter.kind !== 'crop' &&
+            {infoCritter &&
+              infoCritter.kind === encyclopediaTab &&
               (() => {
-                const isFish = selectedBookCritter.kind === 'fish';
-                const isMushroom = selectedBookCritter.kind === 'mushroom';
-                const itemDef = isFish
-                  ? FISH_CATALOG.find((f) => f.id === selectedBookCritter.id)
-                  : isMushroom
-                    ? MUSHROOM_CATALOG.find((m) => m.id === selectedBookCritter.id)
-                    : BUG_CATALOG.find((b) => b.id === selectedBookCritter.id);
+                const isFish = infoCritter.kind === 'fish';
+                const isMushroom = infoCritter.kind === 'mushroom';
+                const fishItem = isFish
+                  ? FISH_CATALOG.find((f) => f.id === infoCritter.id)
+                  : undefined;
+                const mushItem = isMushroom
+                  ? MUSHROOM_CATALOG.find((m) => m.id === infoCritter.id)
+                  : undefined;
+                const bugItem =
+                  !isFish && !isMushroom
+                    ? BUG_CATALOG.find((b) => b.id === infoCritter.id)
+                    : undefined;
+                const itemDef = fishItem ?? mushItem ?? bugItem;
                 if (!itemDef) return null;
+
+                const locationLabel = fishItem
+                  ? getFishLocationHint(fishItem)
+                  : mushItem
+                    ? mushItem.locationHint
+                    : bugItem?.locationHint ??
+                      (bugItem?.habitat === 'cave'
+                        ? 'Trong Hang Động'
+                        : 'Trên Đảo Mây');
                 const isHeld =
-                  heldShowcaseCritter?.kind === selectedBookCritter.kind &&
-                  heldShowcaseCritter?.id === selectedBookCritter.id;
-                const count = isFish
-                  ? Math.max(fishCatchCounts[itemDef.id] ?? 0, fishBasketCounts[itemDef.id] ?? 0)
-                  : isMushroom
-                    ? mushroomCounts[itemDef.id] ?? 0
-                    : Math.max(bugCatchCounts[itemDef.id] ?? 0, bugBasketCounts[itemDef.id] ?? 0);
-                const bestKg = isFish
-                  ? (fishRecords[itemDef.id] ?? 0)
-                  : isMushroom
-                    ? (mushroomRecords[itemDef.id] ?? 0)
-                    : (bugRecords[itemDef.id] ?? 0);
+                  heldShowcaseCritter?.kind === infoCritter.kind &&
+                  heldShowcaseCritter?.id === infoCritter.id;
+                const count = fishItem
+                  ? Math.max(
+                      fishCatchCounts[fishItem.id] ?? 0,
+                      fishBasketCounts[fishItem.id] ?? 0,
+                    )
+                  : mushItem
+                    ? mushroomCounts[mushItem.id] ?? 0
+                    : Math.max(
+                        bugCatchCounts[itemDef.id] ?? 0,
+                        bugBasketCounts[itemDef.id] ?? 0,
+                      );
+                const bestKg = fishItem
+                  ? fishRecords[fishItem.id] ?? 0
+                  : mushItem
+                    ? mushroomRecords[mushItem.id] ?? 0
+                    : bugRecords[itemDef.id] ?? 0;
                 const discovered = count > 0 || bestKg > 0;
                 return (
-                  <div className="rounded-xl border-2 border-[#3E8E63] bg-[#F2FBF6] p-2 shadow-xs">
-                    <div className="flex items-center gap-2">
+                  <div className="relative rounded-xl border-2 border-[#3E8E63] bg-[#F2FBF6] p-2.5 shadow-xs">
+                    <button
+                      type="button"
+                      onClick={() => setInfoCritter(null)}
+                      aria-label="Đóng thông tin"
+                      className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#E3EFE8] text-[#4E5E55] hover:bg-[#D2E6DB]"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                    <div className="flex items-start gap-2 pr-4">
                       <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#BCE4CE] bg-[#FFFDF7]">
                         <Item3DIcon itemId={itemDef.id} className="h-9 w-9" />
                       </div>
@@ -999,21 +1025,30 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                           {itemDef.name}
                         </p>
                         <p className="text-[9.5px] font-bold text-[#5C4E41]">
-                          Số lượng: x{count} • {discovered ? `${bestKg.toFixed(2)} kg` : isMushroom ? 'Chưa hái' : 'Chưa bắt'}
+                          Số lượng: x{count} •{' '}
+                          {discovered
+                            ? `${bestKg.toFixed(2)} kg`
+                            : isMushroom
+                              ? 'Chưa hái'
+                              : 'Chưa bắt'}
                         </p>
-                        <p className="line-clamp-2 text-[9px] leading-tight text-[#6B5D50]">
-                          {itemDef.desc}
-                        </p>
+                        <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-[#E1F3EC] px-1.5 py-0.5 text-[9px] font-extrabold text-[#1D5E46]">
+                          <MapPin className="h-2.5 w-2.5 shrink-0 text-[#2B8A68]" />
+                          <span>{locationLabel}</span>
+                        </div>
                       </div>
                     </div>
+                    <p className="mt-1.5 text-[9.5px] leading-snug text-[#4E433A]">
+                      {itemDef.desc}
+                    </p>
                     <button
                       type="button"
                       disabled={!discovered && !isHeld}
                       onClick={() => {
                         if (!discovered && !isHeld) return;
-                        onSelectHoldCritter?.(selectedBookCritter.kind, itemDef.id);
+                        onSelectHoldCritter?.(infoCritter.kind, itemDef.id);
                       }}
-                      className={`mt-1.5 flex w-full items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold text-white transition-transform active:scale-95 ${
+                      className={`mt-2 flex w-full items-center justify-center gap-1 rounded-lg py-1.5 text-[10.5px] font-extrabold text-white transition-transform active:scale-95 ${
                         !discovered && !isHeld
                           ? 'cursor-not-allowed bg-[#C6BFB5] text-[#6E645A]'
                           : isHeld
@@ -1028,8 +1063,8 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                             ? 'Chưa hái được nấm này'
                             : 'Chưa bắt được loài này'
                           : isHeld
-                            ? 'Bỏ xuống'
-                            : 'Chọn (Cầm trên tay)'}
+                            ? 'Cất'
+                            : 'Cầm trên tay'}
                       </span>
                     </button>
                   </div>
@@ -1045,41 +1080,66 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                     fishBasketCounts[fish.id] ?? 0,
                   );
                   const discovered = count > 0 || bestKg > 0;
-                  const isSelected =
-                    selectedBookCritter?.kind === 'fish' &&
-                    selectedBookCritter.id === fish.id;
+                  const isInfoOpen =
+                    infoCritter?.kind === 'fish' && infoCritter.id === fish.id;
                   const isHeld =
                     heldShowcaseCritter?.kind === 'fish' &&
                     heldShowcaseCritter.id === fish.id;
                   return (
                     <div
                       key={fish.id}
-                      onClick={() =>
-                        setSelectedBookCritter({ kind: 'fish', id: fish.id })
-                      }
+                      onClick={() => {
+                        if (!discovered && !isHeld) {
+                          setInfoCritter({ kind: 'fish', id: fish.id });
+                          return;
+                        }
+                        onSelectHoldCritter?.('fish', fish.id);
+                      }}
                       role="button"
                       tabIndex={0}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
-                          setSelectedBookCritter({ kind: 'fish', id: fish.id });
+                          if (discovered || isHeld) {
+                            onSelectHoldCritter?.('fish', fish.id);
+                          } else {
+                            setInfoCritter({ kind: 'fish', id: fish.id });
+                          }
                         }
                       }}
-                      className={`flex cursor-pointer flex-col items-center rounded-xl border p-1.5 text-center transition-colors ${
+                      className={`relative flex cursor-pointer flex-col items-center rounded-xl border p-1.5 text-center transition-colors ${
                         isHeld
                           ? 'border-2 border-[#3E8E63] bg-[#E8F6EE]'
-                          : isSelected
+                          : isInfoOpen
                             ? 'border-2 border-[#2B82A6] bg-[#E6F4FA]'
                             : discovered
                               ? 'border-[#BEE3F0] bg-[#F2FAFD] hover:bg-[#E7F4FA]'
-                              : 'border-[#E6DAC6] bg-[#FAF4E8] opacity-75'
+                              : 'border-[#E6DAC6] bg-[#FAF4E8] opacity-80'
                       }`}
                     >
+                      <button
+                        type="button"
+                        aria-label={`Thông tin ${fish.name}`}
+                        title="Xem thông tin & chỗ bắt"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setInfoCritter((prev) =>
+                            prev?.kind === 'fish' && prev.id === fish.id
+                              ? null
+                              : { kind: 'fish', id: fish.id },
+                          );
+                        }}
+                        className={`absolute right-1 top-1 z-10 flex h-4 w-4 items-center justify-center rounded-full border transition-transform active:scale-90 ${
+                          isInfoOpen
+                            ? 'border-[#1D5E7A] bg-[#2B82A6] text-white'
+                            : 'border-[#9AD0E3] bg-[#FFFDF7] text-[#2B82A6] hover:bg-[#E6F4FA]'
+                        }`}
+                      >
+                        <Info className="h-2.5 w-2.5" />
+                      </button>
+
                       <div className="relative flex h-11 w-11 items-center justify-center rounded-lg border border-[#E5DAC7] bg-[#FFFDF7]">
-                        <Item3DIcon
-                          itemId={fish.id}
-                          className="h-9 w-9"
-                        />
+                        <Item3DIcon itemId={fish.id} className="h-9 w-9" />
                         {count > 0 && (
                           <span className="absolute -left-1 -top-1 rounded bg-[#2D2620] px-1 text-[8px] font-extrabold text-white">
                             x{count}
@@ -1103,19 +1163,14 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                         {discovered ? `${bestKg.toFixed(2)} kg` : 'Chưa bắt'}
                       </span>
 
-                      {isSelected && (discovered || isHeld) && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectHoldCritter?.('fish', fish.id);
-                          }}
-                          className={`mt-1 w-full rounded-lg py-1 text-[9.5px] font-extrabold text-white active:scale-95 ${
+                      {(discovered || isHeld) && (
+                        <span
+                          className={`mt-1 w-full rounded-lg py-0.5 text-[9px] font-extrabold text-white ${
                             isHeld ? 'bg-[#2D2620]' : 'bg-[#469B6C]'
                           }`}
                         >
-                          {isHeld ? 'Bỏ xuống' : 'Chọn'}
-                        </button>
+                          {isHeld ? 'Cất' : 'Cầm'}
+                        </span>
                       )}
                     </div>
                   );
@@ -1130,41 +1185,66 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                     bugBasketCounts[bug.id] ?? 0,
                   );
                   const discovered = count > 0 || bestKg > 0;
-                  const isSelected =
-                    selectedBookCritter?.kind === 'bug' &&
-                    selectedBookCritter.id === bug.id;
+                  const isInfoOpen =
+                    infoCritter?.kind === 'bug' && infoCritter.id === bug.id;
                   const isHeld =
                     heldShowcaseCritter?.kind === 'bug' &&
                     heldShowcaseCritter.id === bug.id;
                   return (
                     <div
                       key={bug.id}
-                      onClick={() =>
-                        setSelectedBookCritter({ kind: 'bug', id: bug.id })
-                      }
+                      onClick={() => {
+                        if (!discovered && !isHeld) {
+                          setInfoCritter({ kind: 'bug', id: bug.id });
+                          return;
+                        }
+                        onSelectHoldCritter?.('bug', bug.id);
+                      }}
                       role="button"
                       tabIndex={0}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
-                          setSelectedBookCritter({ kind: 'bug', id: bug.id });
+                          if (discovered || isHeld) {
+                            onSelectHoldCritter?.('bug', bug.id);
+                          } else {
+                            setInfoCritter({ kind: 'bug', id: bug.id });
+                          }
                         }
                       }}
-                      className={`flex cursor-pointer flex-col items-center rounded-xl border p-1.5 text-center transition-colors ${
+                      className={`relative flex cursor-pointer flex-col items-center rounded-xl border p-1.5 text-center transition-colors ${
                         isHeld
                           ? 'border-2 border-[#3E8E63] bg-[#E8F6EE]'
-                          : isSelected
+                          : isInfoOpen
                             ? 'border-2 border-[#2B7A57] bg-[#E5F6EC]'
                             : discovered
                               ? 'border-[#BCE4CE] bg-[#F2FBF6] hover:bg-[#E7F7EE]'
-                              : 'border-[#E6DAC6] bg-[#FAF4E8] opacity-75'
+                              : 'border-[#E6DAC6] bg-[#FAF4E8] opacity-80'
                       }`}
                     >
+                      <button
+                        type="button"
+                        aria-label={`Thông tin ${bug.name}`}
+                        title="Xem thông tin & chỗ bắt"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setInfoCritter((prev) =>
+                            prev?.kind === 'bug' && prev.id === bug.id
+                              ? null
+                              : { kind: 'bug', id: bug.id },
+                          );
+                        }}
+                        className={`absolute right-1 top-1 z-10 flex h-4 w-4 items-center justify-center rounded-full border transition-transform active:scale-90 ${
+                          isInfoOpen
+                            ? 'border-[#1E5E42] bg-[#2B7A57] text-white'
+                            : 'border-[#9FD6B9] bg-[#FFFDF7] text-[#2B7A57] hover:bg-[#E5F6EC]'
+                        }`}
+                      >
+                        <Info className="h-2.5 w-2.5" />
+                      </button>
+
                       <div className="relative flex h-11 w-11 items-center justify-center rounded-lg border border-[#E5DAC7] bg-[#FFFDF7]">
-                        <Item3DIcon
-                          itemId={bug.id}
-                          className="h-9 w-9"
-                        />
+                        <Item3DIcon itemId={bug.id} className="h-9 w-9" />
                         {count > 0 && (
                           <span className="absolute -left-1 -top-1 rounded bg-[#2D2620] px-1 text-[8px] font-extrabold text-white">
                             x{count}
@@ -1188,60 +1268,83 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                         {discovered ? `${bestKg.toFixed(2)} kg` : 'Chưa bắt'}
                       </span>
 
-                      {isSelected && (discovered || isHeld) && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectHoldCritter?.('bug', bug.id);
-                          }}
-                          className={`mt-1 w-full rounded-lg py-1 text-[9.5px] font-extrabold text-white active:scale-95 ${
+                      {(discovered || isHeld) && (
+                        <span
+                          className={`mt-1 w-full rounded-lg py-0.5 text-[9px] font-extrabold text-white ${
                             isHeld ? 'bg-[#2D2620]' : 'bg-[#469B6C]'
                           }`}
                         >
-                          {isHeld ? 'Bỏ xuống' : 'Chọn'}
-                        </button>
+                          {isHeld ? 'Cất' : 'Cầm'}
+                        </span>
                       )}
                     </div>
                   );
                 })}
               </div>
-            ) : encyclopediaTab === 'mushroom' ? (
+            ) : (
               <div className="grid grid-cols-2 gap-1.5">
                 {MUSHROOM_CATALOG.map((mush) => {
                   const bestKg = mushroomRecords[mush.id] ?? 0;
                   const count = mushroomCounts[mush.id] ?? 0;
                   const discovered = count > 0 || bestKg > 0;
-                  const isSelected =
-                    selectedBookCritter?.kind === 'mushroom' &&
-                    selectedBookCritter.id === mush.id;
+                  const isInfoOpen =
+                    infoCritter?.kind === 'mushroom' && infoCritter.id === mush.id;
                   const isHeld =
                     heldShowcaseCritter?.kind === 'mushroom' &&
                     heldShowcaseCritter.id === mush.id;
                   return (
                     <div
                       key={mush.id}
-                      onClick={() =>
-                        setSelectedBookCritter({ kind: 'mushroom', id: mush.id })
-                      }
+                      onClick={() => {
+                        if (!discovered && !isHeld) {
+                          setInfoCritter({ kind: 'mushroom', id: mush.id });
+                          return;
+                        }
+                        onSelectHoldCritter?.('mushroom', mush.id);
+                      }}
                       role="button"
                       tabIndex={0}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
-                          setSelectedBookCritter({ kind: 'mushroom', id: mush.id });
+                          if (discovered || isHeld) {
+                            onSelectHoldCritter?.('mushroom', mush.id);
+                          } else {
+                            setInfoCritter({ kind: 'mushroom', id: mush.id });
+                          }
                         }
                       }}
-                      className={`flex cursor-pointer flex-col items-center rounded-xl border p-1.5 text-center transition-colors ${
+                      className={`relative flex cursor-pointer flex-col items-center rounded-xl border p-1.5 text-center transition-colors ${
                         isHeld
                           ? 'border-2 border-[#3E8E63] bg-[#E8F6EE]'
-                          : isSelected
+                          : isInfoOpen
                             ? 'border-2 border-[#B84A4A] bg-[#FDF2F2]'
                             : discovered
                               ? 'border-[#E6C7C7] bg-[#FDF6F6] hover:bg-[#FAEBEB]'
-                              : 'border-[#E6DAC6] bg-[#FAF4E8] opacity-75'
+                              : 'border-[#E6DAC6] bg-[#FAF4E8] opacity-80'
                       }`}
                     >
+                      <button
+                        type="button"
+                        aria-label={`Thông tin ${mush.name}`}
+                        title="Xem thông tin & chỗ hái"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setInfoCritter((prev) =>
+                            prev?.kind === 'mushroom' && prev.id === mush.id
+                              ? null
+                              : { kind: 'mushroom', id: mush.id },
+                          );
+                        }}
+                        className={`absolute right-1 top-1 z-10 flex h-4 w-4 items-center justify-center rounded-full border transition-transform active:scale-90 ${
+                          isInfoOpen
+                            ? 'border-[#8E3B46] bg-[#B84A4A] text-white'
+                            : 'border-[#E2B4B4] bg-[#FFFDF7] text-[#B84A4A] hover:bg-[#FDF2F2]'
+                        }`}
+                      >
+                        <Info className="h-2.5 w-2.5" />
+                      </button>
+
                       <div className="relative flex h-11 w-11 items-center justify-center rounded-lg border border-[#E5DAC7] bg-[#FFFDF7]">
                         <Item3DIcon itemId={mush.id} className="h-9 w-9" />
                         {count > 0 && (
@@ -1267,96 +1370,14 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                         {discovered ? `${bestKg.toFixed(2)} kg` : 'Chưa hái'}
                       </span>
 
-                      {isSelected && (discovered || isHeld) && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectHoldCritter?.('mushroom', mush.id);
-                          }}
-                          className={`mt-1 w-full rounded-lg py-1 text-[9.5px] font-extrabold text-white active:scale-95 ${
+                      {(discovered || isHeld) && (
+                        <span
+                          className={`mt-1 w-full rounded-lg py-0.5 text-[9px] font-extrabold text-white ${
                             isHeld ? 'bg-[#2D2620]' : 'bg-[#469B6C]'
                           }`}
                         >
-                          {isHeld ? 'Bỏ xuống' : 'Chọn'}
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 gap-1.5">
-                {CROP_CATALOG.map((crop) => {
-                  const rec = cropRecords[crop.id];
-                  const count = rec?.count ?? 0;
-                  const bestKg = Math.max(rec?.maxKg ?? 0, crop.minWeightKg);
-                  const isHeld =
-                    heldShowcaseCritter?.kind === 'crop' &&
-                    heldShowcaseCritter.id === crop.id;
-
-                  return (
-                    <div
-                      key={crop.id}
-                      className={`flex flex-col items-center rounded-xl border p-1.5 text-center transition-colors ${
-                        isHeld
-                          ? 'border-2 border-[#4E9653] bg-[#E8F6EE]'
-                          : count > 0
-                            ? 'border-[#C6DFBF] bg-[#F2FAF0]'
-                            : 'border-[#E6DAC6] bg-[#FAF4E8] opacity-75'
-                      }`}
-                    >
-                      <div className="relative flex h-11 w-11 items-center justify-center rounded-lg border border-[#E5DAC7] bg-[#FFFDF7]">
-                        <Item3DIcon
-                          itemId={crop.harvestItemId}
-                          className="h-9 w-9"
-                        />
-                        {count > 0 && (
-                          <span className="absolute -left-1 -top-1 rounded bg-[#2D2620] px-1 text-[8px] font-extrabold tabular-nums text-white">
-                            x{count}
-                          </span>
-                        )}
-                      </div>
-
-                      <p className="mt-1 line-clamp-2 min-h-[22px] w-full text-[9.5px] font-extrabold leading-tight text-[#2D2620]">
-                        {crop.harvestName}
-                      </p>
-
-                      <span className="mt-0.5 inline-flex items-center gap-0.5 rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[9px] font-extrabold tabular-nums text-[#92400E]">
-                        <Trophy className="h-2.5 w-2.5 text-[#D97706]" />
-                        {count > 0 ? `${bestKg.toFixed(2)} kg` : 'Chưa gặt'}
-                      </span>
-
-                      {(rec?.hasGiant || rec?.hasGold || rec?.hasRainbow) && (
-                        <div className="mt-1 flex flex-wrap justify-center gap-0.5">
-                          {rec?.hasGiant && (
-                            <span className="rounded bg-[#EA580C] px-1 py-0.2 text-[7.5px] font-extrabold text-white">
-                              Khổng lồ
-                            </span>
-                          )}
-                          {rec?.hasGold && (
-                            <span className="rounded bg-[#EAB308] px-1 py-0.2 text-[7.5px] font-extrabold text-[#422006]">
-                              Vàng
-                            </span>
-                          )}
-                          {rec?.hasRainbow && (
-                            <span className="rounded bg-[#EC4899] px-1 py-0.2 text-[7.5px] font-extrabold text-white">
-                              Cầu vồng
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {count > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => onSelectHoldCritter?.('crop', crop.id)}
-                          className={`mt-1 w-full rounded-lg py-1 text-[9.5px] font-extrabold text-white active:scale-95 ${
-                            isHeld ? 'bg-[#2D2620]' : 'bg-[#4E9653]'
-                          }`}
-                        >
-                          {isHeld ? 'Bỏ xuống' : 'Cầm 3D'}
-                        </button>
+                          {isHeld ? 'Cất' : 'Cầm'}
+                        </span>
                       )}
                     </div>
                   );

@@ -12,10 +12,13 @@ import {
   CAVE_CENTER_X,
   CAVE_CENTER_Z,
   CAVE_FLORA_SPOTS,
+  CAVE_FLOWER_BUSH_SPOTS,
   CAVE_FLOOR_Y,
   CAVE_ORE_BOULDER_SPECS,
   CAVE_POND_CENTER_X,
   CAVE_POND_CENTER_Z,
+  CAVE_POND_RX,
+  CAVE_POND_RZ,
   CAVE_WALK_RX,
   CAVE_WALK_RZ,
 } from '../../worlds/caveInterior';
@@ -317,14 +320,33 @@ function buildHabitats(
   addFrogSpot('upper', -10.5, -35.8, -11.4, -37.2, 11.4);
   addFrogSpot('upper', 18.2, -29.0, 19.4, -30.2, 11.4);
 
-  // --- CAVE WONDERLAND BUG HABITATS (Anchored over strange cave flora & pond blooms) ---
-  addFly('cave', CAVE_POND_CENTER_X - 0.8, CAVE_POND_CENTER_Z - 1.4, 1.4, 0.9, CAVE_FLOOR_Y);
-  addFly('cave', CAVE_POND_CENTER_X + 1.6, CAVE_POND_CENTER_Z + 1.2, 1.3, -1.0, CAVE_FLOOR_Y);
+  // --- CAVE WONDERLAND BUG HABITATS (Strictly over detailed flower bushes & flora — NEVER over pond!) ---
+  const isClearOfCavePond = (x: number, z: number, margin = 1.65) =>
+    Math.hypot(
+      (x - CAVE_POND_CENTER_X) / (CAVE_POND_RX + margin),
+      (z - CAVE_POND_CENTER_Z) / (CAVE_POND_RZ + margin),
+    ) >= 1;
+
+  CAVE_FLOWER_BUSH_SPOTS.forEach((bush, idx) => {
+    const dx = idx % 2 === 0 ? 0.95 : -0.85;
+    const dz = idx % 3 === 0 ? 0.85 : -0.8;
+    if (
+      isClearOfCavePond(bush.x - dx, bush.z - dz) &&
+      isClearOfCavePond(bush.x + dx, bush.z + dz)
+    ) {
+      addFly('cave', bush.x, bush.z, dx, dz, CAVE_FLOOR_Y);
+    }
+  });
   CAVE_FLORA_SPOTS.forEach((flora, idx) => {
-    if (idx % 2 === 0) {
-      const dx = idx % 4 === 0 ? 1.35 : -1.25;
-      const dz = idx % 3 === 0 ? 1.1 : -0.95;
-      addFly('cave', flora.x, flora.z, dx, dz, CAVE_FLOOR_Y);
+    if (flora.species === 'tentacle_bush' && idx % 2 === 0) {
+      const dx = idx % 4 === 0 ? 0.9 : -0.85;
+      const dz = idx % 3 === 0 ? 0.75 : -0.75;
+      if (
+        isClearOfCavePond(flora.x - dx, flora.z - dz) &&
+        isClearOfCavePond(flora.x + dx, flora.z + dz)
+      ) {
+        addFly('cave', flora.x, flora.z, dx, dz, CAVE_FLOOR_Y);
+      }
     }
   });
   CAVE_ORE_BOULDER_SPECS.forEach(([bx, bz, bs], idx) => {
@@ -569,6 +591,20 @@ export class BugWorldManager {
         if (cNorm > 1) {
           rawX = CAVE_CENTER_X + (cnx / cNorm) * scurryRx;
           rawZ = CAVE_CENTER_Z + (cnz / cNorm) * scurryRz;
+        }
+        // Keep bugs strictly out of the cave pond & shoreline
+        const pExRx = CAVE_POND_RX + 1.7;
+        const pExRz = CAVE_POND_RZ + 1.7;
+        const pnx = (rawX - CAVE_POND_CENTER_X) / pExRx;
+        const pnz = (rawZ - CAVE_POND_CENTER_Z) / pExRz;
+        const pNorm = Math.hypot(pnx, pnz);
+        if (pNorm < 1) {
+          if (pNorm > 1e-4) {
+            rawX = CAVE_POND_CENTER_X + (pnx / pNorm) * pExRx;
+            rawZ = CAVE_POND_CENTER_Z + (pnz / pNorm) * pExRz;
+          } else {
+            continue;
+          }
         }
       }
       const resolved =
