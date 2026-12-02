@@ -3,6 +3,7 @@ import {
   BottomOption,
   CharacterSpecies,
   HatOption,
+  MountOption,
   PropOption,
   TopOption,
 } from '../types/character';
@@ -200,6 +201,35 @@ export const PropItemIcon: React.FC<{ id: PropOption }> = ({ id }) => {
           <path d="M7 10H14V13" fill="none" stroke="#6C4A33" strokeWidth="2" strokeLinecap="round" />
           <rect x="10.5" y="13" width="7" height="8" rx="1.8" fill="#FDE047" stroke="#6C4A33" strokeWidth="1.2" />
           <path d="M10 13H18L14 10.5Z" fill="#525864" />
+        </svg>
+      );
+  }
+};
+
+export const MountItemIcon: React.FC<{ id: MountOption }> = ({ id }) => {
+  switch (id) {
+    case 'none':
+      return (
+        <svg viewBox="0 0 28 28" className="h-6 w-6">
+          <circle cx="14" cy="14" r="7" fill="none" stroke="#B6A895" strokeWidth="1.8" />
+          <path d="M9 19L19 9" stroke="#B6A895" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      );
+    case 'roller-skates':
+      return (
+        <svg viewBox="0 0 28 28" className="h-7 w-7">
+          {/* Crisp white sole & strap plate */}
+          <rect x="6" y="10.5" width="14.5" height="3.2" rx="1.4" fill="#FFFFFF" stroke="#18181B" strokeWidth="1.2" />
+          <path d="M8.5 10.5V7.5H13.5V10.5" fill="#F4F4F5" stroke="#18181B" strokeWidth="1.2" strokeLinejoin="round" />
+          {/* Black chassis frame */}
+          <rect x="7" y="13.7" width="12.5" height="2.4" rx="0.9" fill="#18181B" />
+          {/* Black rubber front toe-stop */}
+          <circle cx="21.2" cy="16.5" r="1.7" fill="#18181B" />
+          {/* Rear & Front black-and-white quad wheels */}
+          <circle cx="9.6" cy="19.2" r="3.4" fill="#18181B" />
+          <circle cx="9.6" cy="19.2" r="1.5" fill="#FFFFFF" />
+          <circle cx="17.2" cy="19.2" r="3.4" fill="#18181B" />
+          <circle cx="17.2" cy="19.2" r="1.5" fill="#FFFFFF" />
         </svg>
       );
   }

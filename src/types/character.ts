@@ -22,6 +22,10 @@ export type PropOption =
   | 'pastel-parasol'
   | 'star-lantern';
 
+export type MountTier = 'A';
+
+export type MountOption = 'none' | 'roller-skates';
+
 export interface OutfitConfig {
   furColor: string;
   secondaryFurColor: string;
@@ -31,6 +35,7 @@ export interface OutfitConfig {
   bottomColor: string;
   hat: HatOption;
   prop: PropOption;
+  mount: MountOption;
 }
 
 export interface CharacterPresetInfo {
@@ -55,6 +60,7 @@ export const CHARACTER_PRESETS: Record<CharacterSpecies, CharacterPresetInfo> = 
       bottomColor: '#5C4033',
       hat: 'none',
       prop: 'none',
+      mount: 'none',
     },
     furSwatches: [
       { label: 'Nâu Ca Cao', primary: '#8B5A3C', secondary: '#EBD3B8' },
@@ -76,6 +82,7 @@ export const CHARACTER_PRESETS: Record<CharacterSpecies, CharacterPresetInfo> = 
       bottomColor: '#6E8EC9',
       hat: 'none',
       prop: 'none',
+      mount: 'none',
     },
     furSwatches: [
       { label: 'Trắng Sữa', primary: '#FFF8F2', secondary: '#FFB6C1' },
@@ -137,6 +144,15 @@ export const PROP_OPTIONS: { id: PropOption; label: string }[] = [
   { id: 'explorer-pack', label: 'Ba Lô' },
   { id: 'pastel-parasol', label: 'Ô Dù Hoa' },
   { id: 'star-lantern', label: 'Đèn Lồng Sao' },
+];
+
+export const MOUNT_OPTIONS: {
+  id: MountOption;
+  label: string;
+  tier?: MountTier;
+}[] = [
+  { id: 'none', label: 'Đi bộ' },
+  { id: 'roller-skates', label: 'Bánh xe patin', tier: 'A' },
 ];
 
 export const CAMERA_PRESETS: { id: CameraPreset; label: string }[] = [

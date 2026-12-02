@@ -10,6 +10,7 @@ import {
   Cherry,
   Cloud,
   Cog,
+  Coins,
   DoorOpen,
   Droplets,
   Egg,
@@ -252,8 +253,9 @@ export default function App() {
   const [jacobOpen, setJacobOpen] = useState(false);
   const [jacobWaveSignal, setJacobWaveSignal] = useState(0);
   const [jacobMessage, setJacobMessage] = useState(
-    'Chào bạn nhỏ! Chú là Jacob. Hôm nay đi dạo quanh đảo nhỏ thật thích phải không?',
+    'Chào bạn nhỏ! Chú là Jacob. Chú có thu mua cá và côn trùng bạn bắt được với giá 1 Xu/con nhé!',
   );
+  const [jacobCritterTab, setJacobCritterTab] = useState<'all' | 'fish' | 'bug'>('all');
   const [nearQuestBoard, setNearQuestBoard] = useState(false);
   const [questBoardOpen, setQuestBoardOpen] = useState(false);
   const [nearCaveSign, setNearCaveSign] = useState(false);
@@ -3952,6 +3954,7 @@ export default function App() {
             unlockedBottoms={townState.unlockedBottoms}
             unlockedHats={townState.unlockedHats}
             unlockedProps={townState.unlockedProps}
+            unlockedMounts={townState.unlockedMounts}
             heldShowcaseCritter={
               heldShowcaseCritter && heldShowcaseCritter.kind !== 'dish'
                 ? { kind: heldShowcaseCritter.kind, id: heldShowcaseCritter.id }
@@ -4384,70 +4387,276 @@ export default function App() {
       </div>
 
       {/* Jacob Brown Bear NPC Interaction Panel (triggered by tapping Jacob's body up close) */}
-      {jacobOpen && nearJacob && !phoneOpen && (
-        <section
-          aria-label="Trò chuyện với Jacob"
-          className="fixed bottom-24 left-1/2 z-20 w-[min(330px,calc(100vw-24px))] -translate-x-1/2 rounded-2xl border-2 border-[#C89B6E] bg-[#FFFDF7] p-3 shadow-lg sm:bottom-6"
-        >
-          <div className="mb-1.5 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#7C4B2C] text-[11px] font-extrabold text-[#FFF6EB]">
-                J
-              </span>
-              <div>
-                <h2 className="font-display text-xs font-extrabold leading-tight text-[#2D2620]">
-                  Jacob
-                </h2>
-                <p className="text-[10px] font-semibold text-[#7A6350]">
-                  Gấu nâu tuần đảo
-                </p>
+      {jacobOpen && nearJacob && !phoneOpen && (() => {
+        const fishCount = townState.fishBasket.length;
+        const bugCount = townState.bugBasket.length;
+        const totalCritters = fishCount + bugCount;
+        const fishList = [...townState.fishBasket].reverse();
+        const bugList = [...townState.bugBasket].reverse();
+
+        const handleSellOneFish = (entry: CaughtFishEntry) => {
+          const remainingSame = townState.fishBasket.filter(
+            (f) => f.uid !== entry.uid && f.fishId === entry.fishId,
+          ).length;
+          setTownState((prev) => ({
+            ...prev,
+            xuMay: prev.xuMay + 1,
+            fishBasket: prev.fishBasket.filter((f) => f.uid !== entry.uid),
+          }));
+          if (
+            remainingSame === 0 &&
+            heldShowcaseCritter?.kind === 'fish' &&
+            heldShowcaseCritter.id === entry.fishId
+          ) {
+            setHeldShowcaseCritter(null);
+          }
+          soundFX.tap();
+          setJacobWaveSignal((n) => n + 1);
+          setJacobMessage(
+            `Cảm ơn bạn đã bán ${getFishDef(entry.fishId).name}! Chú gửi bạn +1 Xu nhé.`,
+          );
+        };
+
+        const handleSellOneBug = (entry: CaughtBugEntry) => {
+          const remainingSame = townState.bugBasket.filter(
+            (b) => b.uid !== entry.uid && b.bugId === entry.bugId,
+          ).length;
+          setTownState((prev) => ({
+            ...prev,
+            xuMay: prev.xuMay + 1,
+            bugBasket: prev.bugBasket.filter((b) => b.uid !== entry.uid),
+          }));
+          if (
+            remainingSame === 0 &&
+            heldShowcaseCritter?.kind === 'bug' &&
+            heldShowcaseCritter.id === entry.bugId
+          ) {
+            setHeldShowcaseCritter(null);
+          }
+          soundFX.tap();
+          setJacobWaveSignal((n) => n + 1);
+          setJacobMessage(
+            `Cảm ơn bạn đã bán ${getBugDef(entry.bugId).name}! Chú gửi bạn +1 Xu nhé.`,
+          );
+        };
+
+        const handleSellAllCritters = () => {
+          if (totalCritters <= 0) return;
+          const earn = totalCritters;
+          setTownState((prev) => ({
+            ...prev,
+            xuMay: prev.xuMay + earn,
+            fishBasket: [],
+            bugBasket: [],
+          }));
+          if (
+            heldShowcaseCritter &&
+            (heldShowcaseCritter.kind === 'fish' || heldShowcaseCritter.kind === 'bug')
+          ) {
+            setHeldShowcaseCritter(null);
+          }
+          soundFX.sparkle();
+          setJacobWaveSignal((n) => n + 1);
+          setJacobMessage(
+            `Tuyệt vời! Chú đã thu mua hết ${earn} sinh vật và gửi bạn +${earn} Xu.`,
+          );
+        };
+
+        return (
+          <section
+            aria-label="Trò chuyện & Thu mua với Jacob"
+            className="fixed bottom-24 left-1/2 z-20 flex max-h-[min(82dvh,560px)] w-[min(460px,calc(100vw-20px))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border-2 border-[#C89B6E] bg-[#FFFDF7] p-3 shadow-xl sm:bottom-6"
+          >
+            <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#7C4B2C] text-xs font-extrabold text-[#FFF6EB]">
+                  J
+                </span>
+                <div>
+                  <h2 className="font-display text-xs font-extrabold leading-tight text-[#2D2620]">
+                    Jacob • Thu mua Cá &amp; Bọ
+                  </h2>
+                  <p className="text-[10px] font-semibold text-[#7A6350]">
+                    Gấu nâu tuần đảo • Giá 1 Xu / con
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#E5CFA4] bg-[#FFF4DC] px-2 py-0.5 text-[11px] font-extrabold text-[#945B12] tabular-nums">
+                  <Coins className="h-3 w-3 text-[#D97706]" />
+                  {townState.xuMay} Xu
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setJacobOpen(false)}
+                  aria-label="Đóng hội thoại Jacob"
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-[#F5EDE0] text-[#5A4E43] hover:bg-[#EAE0CE] active:scale-95"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setJacobOpen(false)}
-              aria-label="Đóng hội thoại Jacob"
-              className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F5EDE0] text-[#5A4E43] hover:bg-[#EAE0CE] active:scale-95"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
 
-          <p className="mb-2.5 rounded-xl bg-[#F7EFE2] px-2.5 py-2 text-xs font-medium leading-relaxed text-[#3B3128]">
-            {jacobMessage}
-          </p>
+            <p className="mb-2 shrink-0 rounded-xl bg-[#F7EFE2] px-2.5 py-1.5 text-[11.5px] font-medium leading-snug text-[#3B3128]">
+              {jacobMessage}
+            </p>
 
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setJacobWaveSignal((n) => n + 1);
-                setHappiness((h) => Math.min(100, h + 2));
-                setJacobMessage(
-                  'Haha, chào bạn nhé! Chúc bạn có một ngày thật vui trên Đảo Mây!',
-                );
-              }}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-[#469B6C] bg-[#469B6C] px-2.5 py-1.5 text-xs font-bold text-white active:scale-95"
-            >
-              <Hand className="h-3.5 w-3.5" />
-              <span>Chào hỏi</span>
-            </button>
+            <div className="mb-2 grid shrink-0 grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setJacobWaveSignal((n) => n + 1);
+                  setHappiness((h) => Math.min(100, h + 2));
+                  setJacobMessage(
+                    'Haha, chào bạn nhé! Chúc bạn câu được nhiều cá và bắt nhiều bọ trên Đảo Mây!',
+                  );
+                }}
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-[#469B6C] bg-[#469B6C] px-2.5 py-1.5 text-xs font-bold text-white active:scale-95"
+              >
+                <Hand className="h-3.5 w-3.5" />
+                <span>Chào hỏi</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setJacobMessage(
-                  'Hiện chú chưa có nhiệm vụ nào mới. Sau này chú sẽ nhờ bạn giúp một tay nhé!',
-                );
-              }}
-              className="flex items-center justify-center gap-1.5 rounded-xl border border-[#D9CCB8] bg-[#FAF4E8] px-2.5 py-1.5 text-xs font-bold text-[#4B3F35] hover:bg-[#F2E7D4] active:scale-95"
-            >
-              <ScrollText className="h-3.5 w-3.5 text-[#D97A38]" />
-              <span>Nhiệm vụ</span>
-            </button>
-          </div>
-        </section>
-      )}
+              <button
+                type="button"
+                onClick={() => {
+                  setJacobMessage(
+                    'Hiện chú chưa có nhiệm vụ nào mới. Bạn có thể bán cá và côn trùng cho chú tại đây nhé!',
+                  );
+                }}
+                className="flex items-center justify-center gap-1.5 rounded-xl border border-[#D9CCB8] bg-[#FAF4E8] px-2.5 py-1.5 text-xs font-bold text-[#4B3F35] hover:bg-[#F2E7D4] active:scale-95"
+              >
+                <ScrollText className="h-3.5 w-3.5 text-[#D97A38]" />
+                <span>Nhiệm vụ</span>
+              </button>
+            </div>
+
+            <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-t border-[#ECE1CE] pt-2">
+              <div className="flex items-center gap-1">
+                {(
+                  [
+                    ['all', `Tất cả (${totalCritters})`],
+                    ['fish', `Cá (${fishCount})`],
+                    ['bug', `Bọ (${bugCount})`],
+                  ] as const
+                ).map(([tabKey, label]) => (
+                  <button
+                    key={tabKey}
+                    type="button"
+                    onClick={() => setJacobCritterTab(tabKey)}
+                    className={`rounded-lg px-2 py-1 text-[10.5px] font-extrabold transition-colors active:scale-95 ${
+                      jacobCritterTab === tabKey
+                        ? 'bg-[#7C4B2C] text-white'
+                        : 'border border-[#E3D5BF] bg-[#FAF4E8] text-[#5A4E43]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {totalCritters > 0 && (
+                <button
+                  type="button"
+                  onClick={handleSellAllCritters}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#D97706] px-2.5 py-1 text-[10.5px] font-extrabold text-white shadow-sm active:scale-95"
+                >
+                  <Coins className="h-3 w-3" />
+                  <span>Bán tất cả (+{totalCritters} Xu)</span>
+                </button>
+              )}
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+              {(jacobCritterTab === 'all' && totalCritters === 0) ||
+              (jacobCritterTab === 'fish' && fishCount === 0) ||
+              (jacobCritterTab === 'bug' && bugCount === 0) ? (
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E2D4BE] bg-[#FAF5EB] px-3 py-5 text-center">
+                  <div className="mb-1 flex items-center gap-1.5 text-[#9C866E]">
+                    <Fish className="h-4 w-4" />
+                    <Bug className="h-4 w-4" />
+                  </div>
+                  <p className="text-[11px] font-bold text-[#7A6350]">
+                    {jacobCritterTab === 'fish'
+                      ? 'Trong giỏ chưa có cá để bán.'
+                      : jacobCritterTab === 'bug'
+                        ? 'Trong giỏ chưa có côn trùng để bán.'
+                        : 'Giỏ sinh vật đang trống. Hãy đi câu cá hoặc bắt côn trùng quanh đảo nhé!'}
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+                  {jacobCritterTab !== 'bug' &&
+                    fishList.map((entry) => {
+                      const def = getFishDef(entry.fishId);
+                      return (
+                        <div
+                          key={entry.uid}
+                          className="relative flex flex-col items-center justify-between rounded-xl border border-[#CFE3EE] bg-[#F4FAFD] p-1.5 text-center"
+                        >
+                          {def.rarity === 'rare' && (
+                            <span className="absolute right-1 top-1 rounded bg-[#D97706] px-1 py-[1px] text-[8px] font-black text-white">
+                              Hiếm
+                            </span>
+                          )}
+                          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/90">
+                            <Item3DIcon itemId={entry.fishId} className="h-8 w-8" />
+                          </div>
+                          <span className="mt-1 line-clamp-1 w-full text-[10px] font-extrabold text-[#1E3B4D]">
+                            {def.name}
+                          </span>
+                          <span className="text-[9px] font-semibold text-[#5C7A8C] tabular-nums">
+                            {entry.weightKg.toFixed(2)} kg
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleSellOneFish(entry)}
+                            className="mt-1 w-full rounded-md bg-[#2B82A6] py-0.5 text-[9.5px] font-extrabold text-white active:scale-95"
+                          >
+                            Bán +1 Xu
+                          </button>
+                        </div>
+                      );
+                    })}
+
+                  {jacobCritterTab !== 'fish' &&
+                    bugList.map((entry) => {
+                      const def = getBugDef(entry.bugId);
+                      return (
+                        <div
+                          key={entry.uid}
+                          className="relative flex flex-col items-center justify-between rounded-xl border border-[#CBE6D6] bg-[#F3FBF6] p-1.5 text-center"
+                        >
+                          {def.rarity === 'rare' && (
+                            <span className="absolute right-1 top-1 rounded bg-[#D97706] px-1 py-[1px] text-[8px] font-black text-white">
+                              Hiếm
+                            </span>
+                          )}
+                          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/90">
+                            <Item3DIcon itemId={entry.bugId} className="h-8 w-8" />
+                          </div>
+                          <span className="mt-1 line-clamp-1 w-full text-[10px] font-extrabold text-[#1E4631]">
+                            {def.name}
+                          </span>
+                          <span className="text-[9px] font-semibold text-[#537863] tabular-nums">
+                            {entry.weightKg.toFixed(2)} kg
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleSellOneBug(entry)}
+                            className="mt-1 w-full rounded-md bg-[#2B7A57] py-0.5 text-[9.5px] font-extrabold text-white active:scale-95"
+                          >
+                            Bán +1 Xu
+                          </button>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Town Square Quest Board Notice Card */}
       {questBoardOpen && nearQuestBoard && !phoneOpen && (

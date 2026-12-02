@@ -1279,6 +1279,72 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         }
       };
 
+      // Dual-track pooled roller-skate ground trail (4 triangles per stamp, zero GC)
+      const skateTrailGeo = new THREE.BufferGeometry();
+      const tw = 0.021;
+      const tl = 0.17;
+      const tx = 0.135;
+      skateTrailGeo.setAttribute(
+        'position',
+        new THREE.BufferAttribute(
+          new Float32Array([
+            -tx - tw, 0, -tl,
+            -tx + tw, 0, -tl,
+            -tx + tw, 0, tl,
+            -tx - tw, 0, tl,
+            tx - tw, 0, -tl,
+            tx + tw, 0, -tl,
+            tx + tw, 0, tl,
+            tx - tw, 0, tl,
+          ]),
+          3,
+        ),
+      );
+      skateTrailGeo.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+      skateTrailGeo.computeVertexNormals();
+      const skateTrailBaseMat = new THREE.MeshBasicMaterial({
+        color: '#F1F5F9',
+        transparent: true,
+        opacity: 0.32,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+      });
+      interface SkateTrailStamp {
+        mesh: THREE.Mesh;
+        active: boolean;
+        age: number;
+        life: number;
+      }
+      const skateTrailPool: SkateTrailStamp[] = [];
+      let skateTrailCursor = 0;
+      for (let i = 0; i < 24; i++) {
+        const tm = new THREE.Mesh(skateTrailGeo, skateTrailBaseMat.clone());
+        tm.visible = false;
+        tm.renderOrder = 3;
+        scene.add(tm);
+        skateTrailPool.push({ mesh: tm, active: false, age: 0, life: 0.34 });
+      }
+      const clearSkateTrails = () => {
+        for (let i = 0; i < skateTrailPool.length; i++) {
+          skateTrailPool[i].active = false;
+          skateTrailPool[i].mesh.visible = false;
+        }
+      };
+      const spawnSkateTrail = (wx: number, wy: number, wz: number, yaw: number) => {
+        const stamp = skateTrailPool[skateTrailCursor];
+        skateTrailCursor = (skateTrailCursor + 1) % skateTrailPool.length;
+        stamp.active = true;
+        stamp.age = 0;
+        stamp.life = 0.34;
+        stamp.mesh.position.set(wx, wy + 0.022, wz);
+        stamp.mesh.rotation.set(0, yaw, 0);
+        stamp.mesh.scale.set(1, 1, 1);
+        (stamp.mesh.material as THREE.MeshBasicMaterial).opacity = 0.32;
+        stamp.mesh.visible = true;
+      };
+
       // World-space Fishing Bobber, Swimming Fish Shadow & Live Line
       const bobberMesh = buildBobberMesh('wood_classic');
       bobberMesh.visible = false;
@@ -1415,6 +1481,20 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let activeCaughtBug: CaughtBugEntry | null = null;
       let lastSyncedShowcaseKey = '';
       let currentPlayerSpeed = 0;
+      let cavePortalCooldown = 0;
+      let lastMoveWorldAngle = 0;
+      let lastStickNormX = 0;
+      let lastStickNormZ = 0;
+      let lastMoveInputLen = 0;
+      let portalInputLock: {
+        stickX: number;
+        stickZ: number;
+        worldAngle: number;
+        remainingSec: number;
+      } | null = null;
+      let skateTrailDistAccum = 0;
+      let prevSkatePosX = spawn.x;
+      let prevSkatePosZ = spawn.z;
 
       // House interior dynamic runtime state (embedded cleanly inside Valley scene)
       const selectionRingGeo = new THREE.RingGeometry(0.84, 1.0, 28);
@@ -1539,6 +1619,18 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             );
             controls!.maxDistance = 58;
             isTransitioningCamRef.current = true;
+            clearSkateTrails();
+            prevSkatePosX = ret.x;
+            prevSkatePosZ = ret.z;
+            skateTrailDistAccum = 0;
+            if (lastMoveInputLen > 0.1) {
+              portalInputLock = {
+                stickX: lastStickNormX,
+                stickZ: lastStickNormZ,
+                worldAngle: lastMoveWorldAngle,
+                remainingSec: 2.0,
+              };
+            }
           }
           return;
         }
@@ -2378,9 +2470,20 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         if (manualCamCooldown > 0 && !isUserDraggingCam) {
           manualCamCooldown = Math.max(0, manualCamCooldown - delta);
         }
+        if (cavePortalCooldown > 0) {
+          cavePortalCooldown = Math.max(0, cavePortalCooldown - delta);
+        }
+        if (portalInputLock) {
+          portalInputLock.remainingSec -= delta;
+          if (portalInputLock.remainingSec <= 0) {
+            portalInputLock = null;
+          }
+        }
 
         if (pendingResetRef.current) {
           pendingResetRef.current = false;
+          clearSkateTrails();
+          portalInputLock = null;
           cancelFishingSession(true);
           cancelBugShowcase(true);
           if (inCaveRuntime && stage) {
@@ -2979,6 +3082,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             rig.root.rotation.x = 0;
             swingSeat?.setOccupied(false);
             let moveDirZ = 0;
+            if (inputLen <= moveDeadzone || isClimbing || swingLockTimer > 0) {
+              portalInputLock = null;
+              lastMoveInputLen = 0;
+            }
+
             if (
               inputLen > moveDeadzone &&
               swingLockTimer <= 0 &&
@@ -2986,11 +3094,33 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               !activeCaughtBug
             ) {
               _moveVec.normalize();
-              const camYaw = Math.atan2(
-                camera.position.x - controls.target.x,
-                camera.position.z - controls.target.z,
-              );
-              const worldAngle = Math.atan2(_moveVec.x, _moveVec.z) + camYaw;
+              lastStickNormX = _moveVec.x;
+              lastStickNormZ = _moveVec.z;
+              lastMoveInputLen = inputLen;
+
+              let worldAngle: number;
+              if (portalInputLock) {
+                const stickDot =
+                  _moveVec.x * portalInputLock.stickX +
+                  _moveVec.z * portalInputLock.stickZ;
+                if (stickDot > 0.72) {
+                  worldAngle = portalInputLock.worldAngle;
+                } else {
+                  portalInputLock = null;
+                  const camYaw = Math.atan2(
+                    camera.position.x - controls.target.x,
+                    camera.position.z - controls.target.z,
+                  );
+                  worldAngle = Math.atan2(_moveVec.x, _moveVec.z) + camYaw;
+                }
+              } else {
+                const camYaw = Math.atan2(
+                  camera.position.x - controls.target.x,
+                  camera.position.z - controls.target.z,
+                );
+                worldAngle = Math.atan2(_moveVec.x, _moveVec.z) + camYaw;
+              }
+              lastMoveWorldAngle = worldAngle;
               moveDirZ = Math.cos(worldAngle);
 
               let speed = inputLen > 0.62 ? 3.7 : 2.05;
@@ -3003,6 +3133,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                   const t = (inputLen - 0.58) / 0.42;
                   speed = THREE.MathUtils.lerp(1.95, 3.7, t);
                 }
+              }
+              if (!isSneaking) {
+                speed *= rig.getMountSpeedMultiplier();
               }
               currentPlayerSpeed = speed;
 
@@ -3112,7 +3245,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         }
 
         // Underground Cave Entry / Exit Transition (Lower Island North Cliff)
-        if (stage && !isClimbing) {
+        if (stage && !isClimbing && cavePortalCooldown <= 0) {
           const caveZone = stage.getCaveZone();
           if (!inCaveRuntime) {
             if (
@@ -3121,8 +3254,30 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               rig.root.position.z < caveZone.transitionZ
             ) {
               inCaveRuntime = true;
+              cavePortalCooldown = 0.85;
+              clearSkateTrails();
               stage.setInCave(true);
               onInCaveChangeRef.current?.(true);
+              rig.root.position.z = Math.min(
+                rig.root.position.z,
+                caveZone.transitionZ - 0.18,
+              );
+              const cavY = stage.getGroundHeight(
+                rig.root.position.x,
+                rig.root.position.z,
+                0,
+              );
+              playerY = cavY;
+              prevGroundY = cavY;
+              rig.root.position.y = cavY;
+              if (lastMoveInputLen > 0.1) {
+                portalInputLock = {
+                  stickX: lastStickNormX,
+                  stickZ: lastStickNormZ,
+                  worldAngle: lastMoveWorldAngle,
+                  remainingSec: 2.2,
+                };
+              }
               camera.position.set(
                 caveZone.portalX,
                 rig.root.position.y + 3.4,
@@ -3137,6 +3292,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             }
           } else if (rig.root.position.z > caveZone.exitZ) {
             inCaveRuntime = false;
+            cavePortalCooldown = 0.85;
+            clearSkateTrails();
             stage.setInCave(false);
             onInCaveChangeRef.current?.(false);
             rig.root.position.x = THREE.MathUtils.clamp(
@@ -3146,7 +3303,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             );
             rig.root.position.z = Math.max(
               rig.root.position.z,
-              caveZone.exitZ + 0.28,
+              caveZone.exitZ + 0.52,
             );
             const extY = stage.getGroundHeight(
               rig.root.position.x,
@@ -3156,6 +3313,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             playerY = extY;
             prevGroundY = extY;
             rig.root.position.y = extY;
+            if (lastMoveInputLen > 0.1) {
+              portalInputLock = {
+                stickX: lastStickNormX,
+                stickZ: lastStickNormZ,
+                worldAngle: lastMoveWorldAngle,
+                remainingSec: 2.2,
+              };
+            }
             camera.position.set(
               rig.root.position.x,
               extY + 3.1,
@@ -3199,7 +3364,39 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           activeSeatId !== null || housePoseState !== null,
           isSneaking,
           housePoseState ? housePoseState.kind : null,
+          swingLockTimer > 0,
         );
+
+        // Emit subtle short-lived wheel tracks while gliding on roller skates
+        const moveStepDist = Math.hypot(
+          rig.root.position.x - prevSkatePosX,
+          rig.root.position.z - prevSkatePosZ,
+        );
+        prevSkatePosX = rig.root.position.x;
+        prevSkatePosZ = rig.root.position.z;
+        if (
+          rig.isSkateActive() &&
+          !isAirborne &&
+          !isClimbing &&
+          !housePoseState &&
+          activeSeatId === null &&
+          inputLen > 0.12 &&
+          currentPlayerSpeed > 1.2 &&
+          moveStepDist < 1.2
+        ) {
+          skateTrailDistAccum += moveStepDist;
+          if (skateTrailDistAccum >= 0.24) {
+            skateTrailDistAccum = 0;
+            spawnSkateTrail(
+              rig.root.position.x,
+              groundY,
+              rig.root.position.z,
+              rig.root.rotation.y,
+            );
+          }
+        } else {
+          skateTrailDistAccum = 0;
+        }
         if (pendingPetJoyRef.current) {
           pendingPetJoyRef.current = false;
           if (pet && pet.root.visible) {
@@ -4034,6 +4231,21 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           (r.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.72;
         }
 
+        // Update pooled fading roller-skate wheel tracks
+        for (let i = 0; i < skateTrailPool.length; i++) {
+          const st = skateTrailPool[i];
+          if (!st.active) continue;
+          st.age += delta;
+          if (st.age >= st.life) {
+            st.active = false;
+            st.mesh.visible = false;
+            continue;
+          }
+          const t = st.age / st.life;
+          const fade = 1 - t;
+          (st.mesh.material as THREE.MeshBasicMaterial).opacity = 0.32 * fade * fade;
+        }
+
         // Lock OrbitControls while dragging a seed bag or harvest sickle across 3D farm plots
         controls.enabled = !(isFarmSweepActiveRef?.current);
 
@@ -4780,6 +4992,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         ringGeo.dispose();
         for (const r of ringPool) {
           (r.mesh.material as THREE.Material).dispose();
+        }
+        skateTrailGeo.dispose();
+        skateTrailBaseMat.dispose();
+        for (const st of skateTrailPool) {
+          (st.mesh.material as THREE.Material).dispose();
         }
         fishingLineGeo.dispose();
         fishingLineMat.dispose();

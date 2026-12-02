@@ -1,4 +1,4 @@
-import { BottomOption, PropOption, TopOption } from '../types/character';
+import { BottomOption, MountOption, PropOption, TopOption } from '../types/character';
 import { PlacedFurniture } from './furniture';
 import { STARTER_PLACED_FURNITURE } from '../data/furnitureCatalog';
 import { FISH_CATALOG, FishRarity } from '../features/fishing/fishingCatalog';
@@ -238,7 +238,7 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
     apronColor: '#6CB86B',
     hatKind: 'straw-hat',
     greeting:
-      'Quạc quạc! Quầy nội thất nhà cửa đã mở bán tất cả đồng giá 1 Xu Mây rồi nhé! Bạn cũng có thể bán cá, côn trùng và đồ thu hái tại đây cho Pip!',
+      'Quạc quạc! Quầy nội thất nhà cửa đã mở bán tất cả đồng giá 1 Xu Mây rồi nhé! Bạn cũng có thể bán đồ thu hái tại đây cho Pip!',
   },
   {
     id: 'accessories',
@@ -253,7 +253,7 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
     apronColor: '#F4A2C4',
     hatKind: 'bow',
     greeting:
-      'Xin chào! Lily có nhiều món phụ kiện cầm tay siêu xinh như Ô Dù Hoa và Đèn Lồng Sao nè — mua xong mang thử lên người ngay luôn nhé!',
+      'Xin chào! Lily vừa về Thú cưỡi Bánh xe patin cùng nhiều phụ kiện cầm tay & mũ xinh nè — mua xong thử lên người ngay luôn nhé!',
   },
   {
     id: 'fashion',
@@ -798,6 +798,7 @@ export interface TownPlayerState {
   unlockedBottoms: BottomOption[];
   unlockedHats: string[];
   unlockedProps: PropOption[];
+  unlockedMounts: MountOption[];
   wardrobeShopMigrationV1?: boolean;
   critterBookZeroMigrationV1?: boolean;
   starterEncyclopediaX1V2?: boolean;
@@ -975,6 +976,7 @@ export function getDefaultTownPlayerState(): TownPlayerState {
     unlockedBottoms: ['adventure-shorts'],
     unlockedHats: ['none'],
     unlockedProps: ['none'],
+    unlockedMounts: ['none'],
     wardrobeShopMigrationV1: true,
     critterBookZeroMigrationV1: true,
     starterEncyclopediaX1V2: true,
@@ -1279,6 +1281,16 @@ export function loadTownPlayerState(): TownPlayerState {
     const unlockedProps: PropOption[] = parsed.wardrobeShopMigrationV1 && Array.isArray(parsed.unlockedProps)
       ? Array.from(new Set<PropOption>(['none', ...(parsed.unlockedProps as PropOption[])]))
       : ['none'];
+    const unlockedMounts: MountOption[] = Array.isArray(parsed.unlockedMounts)
+      ? Array.from(
+          new Set<MountOption>([
+            'none',
+            ...parsed.unlockedMounts.filter(
+              (m): m is MountOption => m === 'none' || m === 'roller-skates',
+            ),
+          ]),
+        )
+      : ['none'];
 
     const hydrated: TownPlayerState = {
       ...def,
@@ -1348,6 +1360,7 @@ export function loadTownPlayerState(): TownPlayerState {
       unlockedBottoms,
       unlockedHats,
       unlockedProps,
+      unlockedMounts,
       furnitureInventory:
         parsed.furnitureInventory && typeof parsed.furnitureInventory === 'object'
           ? { ...parsed.furnitureInventory }

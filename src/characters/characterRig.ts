@@ -70,6 +70,11 @@ export class CritterCharacterRig {
   private readonly handAnchorRight = new THREE.Group();
   private readonly backAnchor = new THREE.Group();
   private readonly caughtFishAnchor = new THREE.Group();
+  private readonly mountRightGroup = new THREE.Group();
+  private readonly mountLeftGroup = new THREE.Group();
+  private readonly skateWheels: THREE.Object3D[] = [];
+  private mountVisibleCurrent = false;
+  private skateWheelSpinAngle = 0;
 
   // Dynamic umbrella upright pivot so umbrella never tilts into face
   private umbrellaStemGroup: THREE.Group | null = null;
@@ -175,6 +180,8 @@ export class CritterCharacterRig {
     this.armCharLeftPivot.add(this.armLeftOutfitGroup);
     this.legCharRightPivot.add(this.legRightOutfitGroup);
     this.legCharLeftPivot.add(this.legLeftOutfitGroup);
+    this.legCharRightPivot.add(this.mountRightGroup);
+    this.legCharLeftPivot.add(this.mountLeftGroup);
     this.headPivot.add(this.hatAnchor);
   }
 
@@ -634,7 +641,12 @@ export class CritterCharacterRig {
   private clearAnatomyFromPivot(pivot: THREE.Group, keepGroup: THREE.Group) {
     const toRemove: THREE.Object3D[] = [];
     for (const child of pivot.children) {
-      if (child !== keepGroup && child !== this.handAnchorRight) {
+      if (
+        child !== keepGroup &&
+        child !== this.handAnchorRight &&
+        child !== this.mountRightGroup &&
+        child !== this.mountLeftGroup
+      ) {
         toRemove.push(child);
       }
     }
@@ -675,6 +687,9 @@ export class CritterCharacterRig {
     disposeGroupChildren(this.hatAnchor);
     disposeGroupChildren(this.handAnchorRight);
     disposeGroupChildren(this.backAnchor);
+    disposeGroupChildren(this.mountRightGroup);
+    disposeGroupChildren(this.mountLeftGroup);
+    this.skateWheels.length = 0;
     this.umbrellaStemGroup = null;
     this.activeToolGroup = null;
     this.rodRig = null;
@@ -1716,7 +1731,74 @@ export class CritterCharacterRig {
       this.handAnchorRight.add(lanGroup);
     }
 
+    this.buildMountAttachments(outfit.mount ?? 'none');
     this.updateEarPlacementForHat(outfit.hat);
+  }
+
+  private buildMountAttachments(mount: OutfitConfig['mount']) {
+    if (mount !== 'roller-skates') return;
+
+    const whitePlateMat = createToonMaterial('#F8FAFC');
+    const blackFrameMat = createToonMaterial('#18181B');
+    const blackTireMat = createToonMaterial('#14161A');
+    const whiteHubMat = createToonMaterial('#FFFFFF');
+
+    const soleGeo = new THREE.BoxGeometry(0.168, 0.03, 0.248);
+    const strapGeo = new THREE.BoxGeometry(0.178, 0.024, 0.044);
+    const frameGeo = new THREE.BoxGeometry(0.112, 0.03, 0.19);
+    const axleGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.168, 8);
+    axleGeo.rotateZ(Math.PI / 2);
+    const stopGeo = new THREE.CylinderGeometry(0.022, 0.03, 0.032, 10);
+    const tireGeo = new THREE.CylinderGeometry(0.046, 0.046, 0.036, 14);
+    tireGeo.rotateZ(Math.PI / 2);
+    const hubGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.04, 12);
+    hubGeo.rotateZ(Math.PI / 2);
+    const nutGeo = new THREE.CylinderGeometry(0.009, 0.009, 0.044, 8);
+    nutGeo.rotateZ(Math.PI / 2);
+
+    const buildSkate = (targetGroup: THREE.Group) => {
+      const sole = new THREE.Mesh(soleGeo, whitePlateMat);
+      sole.position.set(0, -0.378, 0.042);
+      targetGroup.add(sole);
+
+      const ankleStrap = new THREE.Mesh(strapGeo, blackFrameMat);
+      ankleStrap.position.set(0, -0.354, 0.008);
+      targetGroup.add(ankleStrap);
+
+      const toeStrap = new THREE.Mesh(strapGeo, blackFrameMat);
+      toeStrap.position.set(0, -0.362, 0.105);
+      targetGroup.add(toeStrap);
+
+      const chassis = new THREE.Mesh(frameGeo, blackFrameMat);
+      chassis.position.set(0, -0.405, 0.042);
+      targetGroup.add(chassis);
+
+      const frontStop = new THREE.Mesh(stopGeo, blackTireMat);
+      frontStop.position.set(0, -0.422, 0.156);
+      targetGroup.add(frontStop);
+
+      for (const wz of [-0.025, 0.106]) {
+        const axle = new THREE.Mesh(axleGeo, whitePlateMat);
+        axle.position.set(0, -0.448, wz);
+        targetGroup.add(axle);
+
+        for (const wx of [-0.068, 0.068]) {
+          const wheelPivot = new THREE.Group();
+          wheelPivot.position.set(wx, -0.448, wz);
+
+          const tire = new THREE.Mesh(tireGeo, blackTireMat);
+          const hub = new THREE.Mesh(hubGeo, whiteHubMat);
+          const nut = new THREE.Mesh(nutGeo, blackFrameMat);
+          wheelPivot.add(tire, hub, nut);
+
+          targetGroup.add(wheelPivot);
+          this.skateWheels.push(wheelPivot);
+        }
+      }
+    };
+
+    buildSkate(this.mountRightGroup);
+    buildSkate(this.mountLeftGroup);
   }
 
   private updateEarPlacementForHat(hat: OutfitConfig['hat']) {
@@ -1950,6 +2032,14 @@ export class CritterCharacterRig {
     return this.currentAction;
   }
 
+  public isSkateActive(): boolean {
+    return this.mountVisibleCurrent && this.outfit.mount === 'roller-skates';
+  }
+
+  public getMountSpeedMultiplier(): number {
+    return this.isSkateActive() ? 1.48 : 1.0;
+  }
+
   public update(
     delta: number,
     elapsed: number,
@@ -1962,6 +2052,7 @@ export class CritterCharacterRig {
     forceSit = false,
     isSneaking = false,
     housePose: 'sit' | 'sleep' | 'bath' | null = null,
+    isLaborLocked = false,
   ) {
     const dt = Math.min(delta, 0.05);
     this.fishingPoseElapsed += dt;
@@ -1975,6 +2066,29 @@ export class CritterCharacterRig {
           : moveSpeedNormalized > 0.04
             ? 'walk'
             : this.currentAction;
+
+    const hasMount = (this.outfit.mount ?? 'none') !== 'none';
+    const isEmoteAction =
+      !isAirborne &&
+      (this.currentAction === 'wave' ||
+        this.currentAction === 'sit' ||
+        this.currentAction === 'cheer' ||
+        this.currentAction === 'jump');
+    const mountSuppressed =
+      isClimbing ||
+      forceSit ||
+      housePose !== null ||
+      this.swingKind !== null ||
+      isLaborLocked ||
+      this.fishingPose !== 'none' ||
+      (this.caughtKind !== null && !this.caughtIsShowcase) ||
+      isEmoteAction;
+    const showMount = hasMount && !mountSuppressed;
+    this.mountVisibleCurrent = showMount;
+    this.mountRightGroup.visible = showMount;
+    this.mountLeftGroup.visible = showMount;
+    const targetMountLift =
+      showMount && this.outfit.mount === 'roller-skates' ? 0.113 : 0;
 
     this.blinkTimer -= dt;
     if (this.blinkTimer <= 0) {
@@ -2108,40 +2222,79 @@ export class CritterCharacterRig {
       headPitch = breath * 0.03;
       tailYaw = Math.sin(elapsed * 5.2) * 0.25;
     } else if (effectiveAction === 'walk') {
-      const freq = 8.5;
-      const s = Math.sin(elapsed * freq);
-      const bounce = Math.abs(Math.cos(elapsed * freq));
-      pelvisY = 0.36 + bounce * 0.055;
-      torsoPitch = 0.07;
-      torsoRoll = s * 0.055;
-      legRX = s * 0.62;
-      legLX = -s * 0.62;
-      armCharRightX = -s * 0.48;
-      armCharLeftX = s * 0.52;
-      armCharRightZ = -0.35;
-      armCharLeftZ = 0.35;
-      headRoll = -s * 0.035;
-      tailYaw = Math.sin(elapsed * 10) * 0.32;
-      squashY = 0.975 + bounce * 0.05;
-      squashX = 1.015 - bounce * 0.025;
+      if (showMount && this.outfit.mount === 'roller-skates') {
+        const freq = 6.8;
+        const s = Math.sin(elapsed * freq);
+        const glide = Math.abs(Math.cos(elapsed * freq));
+        pelvisY = 0.36 + glide * 0.02;
+        torsoPitch = 0.09;
+        torsoRoll = s * 0.065;
+        legRX = s * 0.48;
+        legLX = -s * 0.48;
+        armCharRightX = -s * 0.38;
+        armCharLeftX = s * 0.42;
+        armCharRightZ = -0.4;
+        armCharLeftZ = 0.4;
+        headRoll = -s * 0.03;
+        tailYaw = Math.sin(elapsed * 8.5) * 0.28;
+        squashY = 0.99 + glide * 0.025;
+        squashX = 1.005 - glide * 0.012;
+      } else {
+        const freq = 8.5;
+        const s = Math.sin(elapsed * freq);
+        const bounce = Math.abs(Math.cos(elapsed * freq));
+        pelvisY = 0.36 + bounce * 0.055;
+        torsoPitch = 0.07;
+        torsoRoll = s * 0.055;
+        legRX = s * 0.62;
+        legLX = -s * 0.62;
+        armCharRightX = -s * 0.48;
+        armCharLeftX = s * 0.52;
+        armCharRightZ = -0.35;
+        armCharLeftZ = 0.35;
+        headRoll = -s * 0.035;
+        tailYaw = Math.sin(elapsed * 10) * 0.32;
+        squashY = 0.975 + bounce * 0.05;
+        squashX = 1.015 - bounce * 0.025;
+      }
     } else if (effectiveAction === 'run') {
-      const freq = 13.5;
-      const s = Math.sin(elapsed * freq);
-      const bounce = Math.abs(Math.cos(elapsed * freq));
-      pelvisY = 0.35 + bounce * 0.105;
-      torsoPitch = 0.2;
-      torsoRoll = s * 0.08;
-      headPitch = -0.12;
-      legRX = s * 0.92;
-      legLX = -s * 0.92;
-      armCharRightX = -s * 0.72;
-      armCharLeftX = s * 0.82;
-      armCharRightZ = -0.48;
-      armCharLeftZ = 0.48;
-      tailYaw = Math.sin(elapsed * 15) * 0.42;
-      squashY = 0.955 + bounce * 0.08;
-      squashX = 1.025 - bounce * 0.035;
-      isSmiling = true;
+      if (showMount && this.outfit.mount === 'roller-skates') {
+        const freq = 9.2;
+        const s = Math.sin(elapsed * freq);
+        const glide = Math.abs(Math.cos(elapsed * freq));
+        pelvisY = 0.355 + glide * 0.03;
+        torsoPitch = 0.18;
+        torsoRoll = s * 0.085;
+        headPitch = -0.1;
+        legRX = s * 0.66;
+        legLX = -s * 0.66;
+        armCharRightX = -s * 0.62;
+        armCharLeftX = s * 0.68;
+        armCharRightZ = -0.5;
+        armCharLeftZ = 0.5;
+        tailYaw = Math.sin(elapsed * 12) * 0.38;
+        squashY = 0.98 + glide * 0.03;
+        squashX = 1.01 - glide * 0.015;
+        isSmiling = true;
+      } else {
+        const freq = 13.5;
+        const s = Math.sin(elapsed * freq);
+        const bounce = Math.abs(Math.cos(elapsed * freq));
+        pelvisY = 0.35 + bounce * 0.105;
+        torsoPitch = 0.2;
+        torsoRoll = s * 0.08;
+        headPitch = -0.12;
+        legRX = s * 0.92;
+        legLX = -s * 0.92;
+        armCharRightX = -s * 0.72;
+        armCharLeftX = s * 0.82;
+        armCharRightZ = -0.48;
+        armCharLeftZ = 0.48;
+        tailYaw = Math.sin(elapsed * 15) * 0.42;
+        squashY = 0.955 + bounce * 0.08;
+        squashX = 1.025 - bounce * 0.035;
+        isSmiling = true;
+      }
     } else if (effectiveAction === 'jump') {
       if (isAirborne) {
         // Real world-space jump pose (root.position.y handles vertical arc)
@@ -2730,6 +2883,19 @@ export class CritterCharacterRig {
       tailPitch + rabbitIdleTailPitch,
     );
 
+    this.characterGroup.position.y = THREE.MathUtils.damp(
+      this.characterGroup.position.y,
+      targetMountLift,
+      22,
+      dt,
+    );
+    if (showMount && this.skateWheels.length > 0 && moveSpeedNormalized > 0.04 && !isClimbing && !isAirborne) {
+      this.skateWheelSpinAngle += dt * (effectiveAction === 'run' ? 24 : 14);
+      for (let i = 0; i < this.skateWheels.length; i++) {
+        this.skateWheels[i].rotation.x = this.skateWheelSpinAngle;
+      }
+    }
+
     this.characterGroup.rotation.x = damp(
       this.characterGroup.rotation.x,
       housePose === 'sleep' ? -Math.PI / 2 : 0,
@@ -2814,7 +2980,9 @@ export class CritterCharacterRig {
 
     this.shadowMesh.visible = !isClimbing && housePose !== 'sleep' && housePose !== 'bath';
     const heightAboveGround =
-      Math.max(0, this.pelvisGroup.position.y - 0.36) + Math.max(0, airHeight);
+      Math.max(0, this.pelvisGroup.position.y - 0.36) +
+      Math.max(0, this.characterGroup.position.y) +
+      Math.max(0, airHeight);
     this.shadowMesh.position.y = 0.024 - Math.max(0, airHeight);
     const shadowScale = THREE.MathUtils.clamp(
       1 - heightAboveGround * 0.36,

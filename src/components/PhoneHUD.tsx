@@ -32,6 +32,8 @@ import {
   CHARACTER_PRESETS,
   CharacterSpecies,
   HAT_OPTIONS,
+  MOUNT_OPTIONS,
+  MountOption,
   OutfitConfig,
   PROP_OPTIONS,
   PropOption,
@@ -51,6 +53,7 @@ import { Item3DIcon } from './Item3DIcon';
 import {
   BottomItemIcon,
   HatItemIcon,
+  MountItemIcon,
   PropItemIcon,
   SpeciesMiniAvatar,
   TopItemIcon,
@@ -64,7 +67,7 @@ type PhoneScreen =
   | 'pet'
   | 'encyclopedia'
   | 'camera';
-type WardrobeTab = 'top' | 'bottom' | 'hat' | 'prop';
+type WardrobeTab = 'top' | 'bottom' | 'hat' | 'prop' | 'mount';
 type EncyclopediaTab = 'fish' | 'bug' | 'mushroom';
 
 interface PhoneHUDProps {
@@ -104,6 +107,7 @@ interface PhoneHUDProps {
   unlockedBottoms?: BottomOption[];
   unlockedHats?: string[];
   unlockedProps?: PropOption[];
+  unlockedMounts?: MountOption[];
   heldShowcaseCritter?: { kind: 'fish' | 'bug' | 'crop' | 'mushroom'; id: string } | null;
   onSelectHoldCritter?: (kind: 'fish' | 'bug' | 'crop' | 'mushroom', id: string) => void;
   requestedScreen?: { screen: PhoneScreen; seq: number } | null;
@@ -137,6 +141,11 @@ const SHORT_PROP_LABELS: Record<string, string> = {
   'explorer-pack': 'Ba lô',
   'pastel-parasol': 'Ô dù hoa',
   'star-lantern': 'Đèn sao',
+};
+
+const SHORT_MOUNT_LABELS: Record<MountOption, string> = {
+  none: 'Không',
+  'roller-skates': 'Patin',
 };
 
 export const PhoneHUD: React.FC<PhoneHUDProps> = ({
@@ -176,6 +185,7 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
   unlockedBottoms = ['adventure-shorts'],
   unlockedHats = ['none'],
   unlockedProps = ['none'],
+  unlockedMounts = ['none'],
   heldShowcaseCritter = null,
   onSelectHoldCritter,
   requestedScreen = null,
@@ -256,7 +266,7 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
   return (
     <aside
       aria-label="Điện thoại Đảo Mây"
-      className="fixed right-2.5 top-2.5 z-30 flex max-h-[calc(100dvh-96px)] w-[min(266px,calc(100vw-20px))] flex-col rounded-[24px] border-[3px] border-[#8AD1AA] bg-[#FFFDF7] p-2.5 shadow-xl sm:right-4 sm:top-4"
+      className="fixed right-2.5 top-2.5 z-30 flex max-h-[calc(100dvh-96px)] w-[min(284px,calc(100vw-20px))] flex-col rounded-[24px] border-[3px] border-[#8AD1AA] bg-[#FFFDF7] p-2.5 shadow-xl sm:right-4 sm:top-4"
     >
       {/* Top Cute Phone Speaker Notch */}
       <div className="mb-1 flex items-center justify-center gap-1.5">
@@ -502,20 +512,21 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
         {/* Screen 2: Tabbed Wardrobe ("Tủ đồ" - zero clutter, instant tabs) */}
         {screen === 'wardrobe' && (
           <div className="space-y-2.5">
-            <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#F3E9D8] p-1">
+            <div className="grid grid-cols-5 gap-1 rounded-xl bg-[#F3E9D8] p-1">
               {(
                 [
                   ['top', 'Áo'],
                   ['bottom', 'Quần'],
                   ['hat', 'Mũ'],
                   ['prop', 'Đồ'],
+                  ['mount', 'Thú cưỡi'],
                 ] as [WardrobeTab, string][]
               ).map(([tabId, label]) => (
                 <button
                   key={tabId}
                   type="button"
                   onClick={() => setWardrobeTab(tabId)}
-                  className={`rounded-lg py-1 text-[11px] font-bold transition-colors ${
+                  className={`rounded-lg py-1 text-[10px] font-bold whitespace-nowrap transition-colors ${
                     wardrobeTab === tabId
                       ? 'bg-[#FFFDF7] text-[#2D2620] shadow-sm'
                       : 'text-[#6B5D50] hover:text-[#2D2620]'
@@ -673,6 +684,38 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                       <PropItemIcon id={opt.id} />
                       <span className="mt-0.5 whitespace-nowrap text-[9.5px] font-semibold leading-tight">
                         {SHORT_PROP_LABELS[opt.id]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {wardrobeTab === 'mount' && (
+              <div className="grid grid-cols-3 gap-1.5">
+                {MOUNT_OPTIONS.filter(
+                  (opt) => opt.id === 'none' || unlockedMounts.includes(opt.id),
+                ).map((opt) => {
+                  const selected = (outfit.mount ?? 'none') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangeOutfit({ ...outfit, mount: opt.id })}
+                      className={`relative flex flex-col items-center justify-center rounded-xl border p-1.5 transition-colors ${
+                        selected
+                          ? 'border-[#18181B] bg-[#F4F4F5] text-[#18181B]'
+                          : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
+                      }`}
+                    >
+                      {opt.tier && (
+                        <span className="absolute right-1 top-1 rounded bg-[#18181B] px-1 text-[8.5px] font-black leading-tight text-white">
+                          {opt.tier}
+                        </span>
+                      )}
+                      <MountItemIcon id={opt.id} />
+                      <span className="mt-0.5 whitespace-nowrap text-[9.5px] font-semibold leading-tight">
+                        {SHORT_MOUNT_LABELS[opt.id]}
                       </span>
                     </button>
                   );
