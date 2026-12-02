@@ -1452,6 +1452,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let lastHouseLampKey = '';
       let nearbyHouseDoorId: string | null = null;
       let nearbyHouseLampId: string | null = null;
+      const houseDarkBg = new THREE.Color('#000000');
+      let savedValleyBg: THREE.Color | THREE.Texture | null = null;
+      let savedValleyFog: THREE.Fog | THREE.FogExp2 | null = null;
+      let manualDoorLock: Record<string, 'open' | 'closed'> = {};
 
       const syncHouseEnvInPlace = () => {
         if (!houseStage) return;
@@ -1490,6 +1494,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             nearbyHouseLampId = null;
             lastHouseDoorKey = '';
             lastHouseLampKey = '';
+            manualDoorLock = {};
+            if (savedValleyBg) {
+              scene.background = savedValleyBg;
+              savedValleyBg = null;
+            }
+            if (savedValleyFog) {
+              scene.fog = savedValleyFog;
+              savedValleyFog = null;
+            }
             onHousePoseChangeRef.current?.(null);
             onNearbyHouseDoorChangeRef.current?.(null);
             onNearbyHouseLampChangeRef.current?.(null);
@@ -1551,6 +1564,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           activeBathtubId = null;
           lastHouseDoorKey = '';
           lastHouseLampKey = '';
+          manualDoorLock = {};
+          if (!savedValleyBg) {
+            savedValleyBg = scene.background as THREE.Color | THREE.Texture | null;
+          }
+          if (!savedValleyFog && scene.fog) {
+            savedValleyFog = scene.fog as THREE.Fog | THREE.FogExp2;
+          }
+          scene.background = houseDarkBg;
+          scene.fog = null;
           onHousePoseChangeRef.current?.(null);
           valleyStage!.group.visible = false;
           cancelFishingSession(true);
@@ -1878,6 +1900,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               if (door) {
                 const nextOpen = !door.isOpen;
                 door.setOpen(nextOpen);
+                manualDoorLock[door.id] = nextOpen ? 'open' : 'closed';
                 openDoorsRef.current = {
                   ...openDoorsRef.current,
                   [door.id]: nextOpen,
@@ -2392,6 +2415,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             activeSeatId = null;
             onActivePicnicSeatRef.current?.(null);
           }
+          pet?.resetNearPlayer(
+            sp.x,
+            sp.y,
+            sp.z,
+            houseStage ? Math.PI : 0,
+            activeGroundHeight,
+            activeResolveCollision,
+          );
+          isTransitioningCamRef.current = true;
         }
 
         if (pendingPicnicSeatRef.current) {
@@ -3107,8 +3139,34 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             inCaveRuntime = false;
             stage.setInCave(false);
             onInCaveChangeRef.current?.(false);
-            camera.position.z = Math.max(camera.position.z, rig.root.position.z + 3.6);
-            camera.position.y = Math.max(camera.position.y, rig.root.position.y + 2.6);
+            rig.root.position.x = THREE.MathUtils.clamp(
+              rig.root.position.x,
+              caveZone.portalX - 0.78,
+              caveZone.portalX + 0.78,
+            );
+            rig.root.position.z = Math.max(
+              rig.root.position.z,
+              caveZone.exitZ + 0.28,
+            );
+            const extY = stage.getGroundHeight(
+              rig.root.position.x,
+              rig.root.position.z,
+              0,
+            );
+            playerY = extY;
+            prevGroundY = extY;
+            rig.root.position.y = extY;
+            camera.position.set(
+              rig.root.position.x,
+              extY + 3.1,
+              rig.root.position.z + 4.8,
+            );
+            controls.target.set(
+              rig.root.position.x,
+              extY + 0.55,
+              rig.root.position.z,
+            );
+            controls.update();
           }
         }
         controls.maxDistance = houseStage ? 26 : inCaveRuntime ? 34 : 58;
@@ -3236,8 +3294,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             !editFurnitureModeRef.current &&
             !housePoseState &&
             !houseExitDispatched &&
-            Math.abs(rig.root.position.x + 1.8) < 1.05 &&
-            rig.root.position.z >= 6.84
+            Math.abs(rig.root.position.x + 1.8) < 1.12 &&
+            rig.root.position.z >= 6.72
           ) {
             houseExitDispatched = true;
             soundFX.enterDoor();
@@ -3267,7 +3325,43 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             selectionRing.visible = false;
           }
 
-          // Nearest door proximity & quick toggle signal
+          // Smart doors: auto-open when walking right up to the door, auto-close when stepping away, or tap door in 3D
+          let smartDoorSynced = false;
+          for (const d of houseStage.doors) {
+            const dist = Math.hypot(rig.root.position.x - d.x, rig.root.position.z - d.z);
+            if (dist < 1.38) {
+              if (manualDoorLock[d.id] !== 'closed' && !d.isOpen) {
+                d.setOpen(true);
+                openDoorsRef.current = {
+                  ...openDoorsRef.current,
+                  [d.id]: true,
+                };
+                smartDoorSynced = true;
+                soundFX.enterDoor();
+              }
+            } else if (dist > 2.25) {
+              if (manualDoorLock[d.id] === 'closed') {
+                delete manualDoorLock[d.id];
+              }
+              if (manualDoorLock[d.id] !== 'open' && d.isOpen) {
+                d.setOpen(false);
+                openDoorsRef.current = {
+                  ...openDoorsRef.current,
+                  [d.id]: false,
+                };
+                smartDoorSynced = true;
+                soundFX.enterDoor();
+              }
+            }
+          }
+          if (smartDoorSynced) {
+            onHouseEnvChangeRef.current?.({
+              houseLightsOn: houseLightsOnRef.current,
+              openDoors: { ...openDoorsRef.current },
+              lampStates: { ...lampStatesRef.current },
+            });
+          }
+
           let bestDoor: (typeof houseStage.doors)[number] | null = null;
           let bestDoorDist = 2.35;
           for (const d of houseStage.doors) {
@@ -3286,6 +3380,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             if (targetDoor) {
               const nextOpen = !targetDoor.isOpen;
               targetDoor.setOpen(nextOpen);
+              manualDoorLock[targetDoor.id] = nextOpen ? 'open' : 'closed';
               openDoorsRef.current = {
                 ...openDoorsRef.current,
                 [targetDoor.id]: nextOpen,

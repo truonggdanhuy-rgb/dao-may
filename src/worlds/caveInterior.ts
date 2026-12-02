@@ -1759,9 +1759,10 @@ export function createCaveSystem(
     let rx = x;
     let rz = z;
 
-    const stairInnerHalfW = stairWalkHalfW - actorRadius * 0.2;
+    const stairInnerHalfW = stairWalkHalfW - actorRadius * 0.22;
     const onStairCorridor =
-      rz > stairBotZ + 0.05 && Math.abs(rx - CAVE_PORTAL_X) <= stairInnerHalfW + 0.35;
+      rz >= stairBotZ - actorRadius * 0.65 &&
+      Math.abs(rx - CAVE_PORTAL_X) <= stairInnerHalfW;
 
     if (onStairCorridor) {
       rx = THREE.MathUtils.clamp(
@@ -1769,7 +1770,7 @@ export function createCaveSystem(
         CAVE_PORTAL_X - stairInnerHalfW,
         CAVE_PORTAL_X + stairInnerHalfW,
       );
-      rz = Math.min(rz, exitZ + 0.2);
+      rz = Math.min(rz, exitZ + 0.25);
       return { x: rx, z: rz };
     }
 
@@ -1786,9 +1787,10 @@ export function createCaveSystem(
     const stairCurbHalfW = stairWalkHalfW + 0.42 + actorRadius;
     if (
       rz > stairBotZ - actorRadius * 0.4 &&
-      Math.abs(rx - CAVE_PORTAL_X) < stairCurbHalfW
+      Math.abs(rx - CAVE_PORTAL_X) < stairCurbHalfW &&
+      Math.abs(rx - CAVE_PORTAL_X) > stairInnerHalfW
     ) {
-      if (rz < stairBotZ + 0.45) {
+      if (rz < stairBotZ + 0.35) {
         rz = stairBotZ - actorRadius * 0.4;
       } else {
         rx =

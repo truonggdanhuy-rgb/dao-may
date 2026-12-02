@@ -2223,13 +2223,13 @@ export const FurnitureModal: React.FC<FurnitureModalProps> = ({
       }}
     >
       <div
-        className="flex h-full max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border-4 border-[#9C734B] bg-[#FAF3E8] shadow-2xl md:h-[min(85dvh,640px)]"
+        className="flex h-full max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border-4 border-[#9C734B] bg-[#FAF3E8] shadow-2xl md:h-[min(86dvh,650px)]"
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-[#E5D5BE] bg-[#F2E5D2] px-4 py-2.5">
+        <div className="flex shrink-0 items-center justify-between border-b border-[#E5D5BE] bg-[#F2E5D2] px-3.5 py-2">
           <div className="flex items-center gap-2">
             <Armchair className="h-4.5 w-4.5 text-amber-800" />
-            <h2 className="font-display text-base font-extrabold text-[#4A3525]">
+            <h2 className="font-display text-sm font-extrabold text-[#4A3525]">
               Tủ Nội Thất ({totalStored} món trong tủ)
             </h2>
           </div>
@@ -2240,13 +2240,13 @@ export const FurnitureModal: React.FC<FurnitureModalProps> = ({
               onClose();
             }}
             aria-label="Đóng tủ nội thất"
-            className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#E3CEB2] text-[#4A3525] transition-transform active:scale-95"
+            className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#E3CEB2] text-[#4A3525] transition-transform active:scale-95"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4.5 w-4.5" />
           </button>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[#E5D5BE] bg-[#F6ECDC] px-3 py-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-[#E5D5BE] bg-[#F6ECDC] px-2.5 py-1.5">
           {FURNITURE_CATEGORIES.map((c) => (
             <button
               key={c.key}
@@ -2255,7 +2255,7 @@ export const FurnitureModal: React.FC<FurnitureModalProps> = ({
                 soundFX.tap();
                 setTab(c.key);
               }}
-              className={`min-h-[36px] shrink-0 rounded-xl px-3.5 py-1.5 text-xs font-bold whitespace-nowrap transition-colors ${
+              className={`min-h-[28px] shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition-colors ${
                 tab === c.key
                   ? 'bg-[#6F4E37] text-amber-50 shadow-xs'
                   : 'bg-[#EADBC6] text-[#5B422E] hover:bg-[#DFCCB0]'
@@ -2266,32 +2266,34 @@ export const FurnitureModal: React.FC<FurnitureModalProps> = ({
           ))}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-3 text-[#4A3525]">
-          <div className="grid grid-cols-2 gap-2.5 pb-2 sm:grid-cols-3 md:grid-cols-4">
+        <div className="flex-1 overflow-y-auto p-2 text-[#4A3525]">
+          <div className="grid grid-cols-4 gap-1.5 pb-2 sm:grid-cols-5 md:grid-cols-6">
             {visibleItems.map((item) => {
               const storedCount = inventory[item.id] || 0;
               const placedCount = placedCounts[item.id] || 0;
               return (
                 <div
                   key={item.id}
-                  className="flex flex-col overflow-hidden rounded-2xl border border-[#E0CEB6] bg-white shadow-2xs"
+                  className="flex flex-col overflow-hidden rounded-xl border border-[#E0CEB6] bg-white shadow-2xs"
                 >
-                  <div className="relative flex h-24 w-full items-center justify-center bg-[#FBF6EE] p-2">
-                    <FurnitureSvgPreview item={item} />
+                  <div className="relative flex h-12 w-full items-center justify-center overflow-hidden bg-[#FBF6EE] p-0.5">
+                    <div className="scale-[0.72] transform">
+                      <FurnitureSvgPreview item={item} />
+                    </div>
                     {storedCount > 0 && (
-                      <span className="absolute top-1.5 right-1.5 rounded-lg bg-[#6F4E37] px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-amber-50">
+                      <span className="absolute top-0.5 right-0.5 rounded bg-[#6F4E37] px-1 py-[1px] text-[8.5px] font-bold tabular-nums text-amber-50">
                         x{storedCount}
                       </span>
                     )}
                     {placedCount > 0 && (
-                      <span className="absolute top-1.5 left-1.5 flex items-center gap-0.5 rounded-lg bg-[#E7F3EC] px-1.5 py-0.5 text-[10px] font-bold text-[#3B7A57]">
-                        <PackageCheck className="h-3 w-3" />
+                      <span className="absolute top-0.5 left-0.5 flex items-center gap-0.5 rounded bg-[#E7F3EC] px-1 py-[1px] text-[8.5px] font-bold text-[#3B7A57]">
+                        <PackageCheck className="h-2.5 w-2.5" />
                         {placedCount}
                       </span>
                     )}
                   </div>
-                  <div className="flex flex-1 flex-col justify-between gap-2 p-2.5">
-                    <span className="line-clamp-2 min-h-[32px] text-xs font-bold leading-snug text-[#4A3525]">
+                  <div className="flex flex-1 flex-col justify-between gap-1 p-1.5">
+                    <span className="line-clamp-2 min-h-[24px] text-[9.5px] font-bold leading-tight text-[#4A3525]">
                       {item.name}
                     </span>
                     <button
@@ -2302,7 +2304,7 @@ export const FurnitureModal: React.FC<FurnitureModalProps> = ({
                         soundFX.sparkle();
                         onPlaceItem(item.id);
                       }}
-                      className={`flex min-h-[36px] w-full items-center justify-center gap-1 rounded-xl px-2 text-xs font-bold transition-transform active:scale-95 ${
+                      className={`flex min-h-[24px] w-full items-center justify-center gap-0.5 rounded-lg px-1 text-[9.5px] font-extrabold transition-transform active:scale-95 ${
                         storedCount > 0
                           ? 'bg-[#6BA383] text-white shadow-xs'
                           : 'cursor-not-allowed bg-[#EAE2D6] text-[#9A8B7C]'
@@ -2310,11 +2312,11 @@ export const FurnitureModal: React.FC<FurnitureModalProps> = ({
                     >
                       {storedCount > 0 ? (
                         <>
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>Đặt ra nhà</span>
+                          <Plus className="h-2.5 w-2.5" />
+                          <span>Đặt</span>
                         </>
                       ) : (
-                        <span>Đã đặt hết</span>
+                        <span>Hết</span>
                       )}
                     </button>
                   </div>
@@ -2323,7 +2325,7 @@ export const FurnitureModal: React.FC<FurnitureModalProps> = ({
             })}
           </div>
           {visibleItems.length === 0 && (
-            <div className="flex h-40 items-center justify-center px-6 text-center text-xs font-semibold leading-relaxed text-[#7A6048]">
+            <div className="flex h-36 items-center justify-center px-6 text-center text-xs font-semibold leading-relaxed text-[#7A6048]">
               Tủ nội thất hiện chưa có món nào trong mục này. Hãy ghé Tiệm Tạp Hóa gặp Pip ở Đảo Mây để mua nội thất đồng giá 1 Xu Mây nhé!
             </div>
           )}

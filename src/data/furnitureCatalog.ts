@@ -7,22 +7,18 @@ import {
 
 export const FURNITURE_CATEGORIES: {key: 'all' | FurnitureCategory; label: string}[] = [
   {key: 'all', label: 'Tất cả'},
-  {key: 'tet', label: 'Tết Việt'},
-  {key: 'xmas', label: 'Giáng Sinh'},
-  {key: 'living', label: 'Phòng khách'},
-  {key: 'bedroom', label: 'Phòng ngủ'},
-  {key: 'kitchen', label: 'Nhà bếp'},
-  {key: 'bath', label: 'Nhà tắm'},
-  {key: 'wall', label: 'Cửa sổ & Tường'},
-  {key: 'decor', label: 'Trang trí'},
-  {key: 'paint', label: 'Sơn tường & sàn'},
+  {key: 'wall', label: 'Treo tường'},
+  {key: 'seating', label: 'Bàn ghế'},
+  {key: 'cabinet', label: 'Tủ'},
+  {key: 'electric', label: 'Đồ điện'},
+  {key: 'other', label: 'Nội thất khác'},
 ];
 
 export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'sofa_sage',
     kind: 'sofa',
-    category: 'living',
+    category: 'seating',
     name: 'Sofa Xanh Bạc Hà',
     price: 390,
     color: '#7BAE8B',
@@ -35,7 +31,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'armchair_cream',
     kind: 'armchair',
-    category: 'living',
+    category: 'seating',
     name: 'Ghế Bành Kem Ấm',
     price: 260,
     color: '#F4D8B8',
@@ -48,7 +44,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'coffee_table_oak',
     kind: 'coffee_table',
-    category: 'living',
+    category: 'seating',
     name: 'Bàn Trà Gỗ Sồi',
     price: 185,
     color: '#C7925E',
@@ -60,7 +56,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'wooden_table_study',
     kind: 'wooden_table',
-    category: 'living',
+    category: 'seating',
     name: 'Bàn Gỗ Tự Nhiên',
     price: 220,
     color: '#C58E58',
@@ -72,7 +68,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'wooden_chair_classic',
     kind: 'wooden_chair',
-    category: 'living',
+    category: 'seating',
     name: 'Ghế Gỗ Tựa Nan',
     price: 95,
     color: '#B87E4A',
@@ -85,7 +81,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'tv_stand_cream',
     kind: 'tv_stand',
-    category: 'living',
+    category: 'cabinet',
     name: 'Kệ Tivi Gỗ Kem',
     price: 340,
     color: '#EAD8C0',
@@ -97,7 +93,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'table_tv_slim',
     kind: 'table_tv',
-    category: 'living',
+    category: 'electric',
     name: 'Tivi Để Bàn Hiện Đại',
     price: 360,
     color: '#2D3748',
@@ -108,7 +104,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'bookshelf_oak',
     kind: 'bookshelf',
-    category: 'living',
+    category: 'cabinet',
     name: 'Kệ Sách Nhiều Ngăn',
     price: 290,
     color: '#B57F4F',
@@ -120,7 +116,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'bookshelf_pine',
     kind: 'bookshelf',
-    category: 'living',
+    category: 'cabinet',
     name: 'Giá Sách Gỗ Thông Sáng',
     price: 265,
     color: '#DEC196',
@@ -132,7 +128,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'rug_coral',
     kind: 'rug_round',
-    category: 'living',
+    category: 'other',
     name: 'Thảm Tròn Đào Mơ',
     price: 160,
     color: '#E69B8B',
@@ -145,7 +141,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'rug_mint',
     kind: 'rug_round',
-    category: 'living',
+    category: 'other',
     name: 'Thảm Tròn Xanh Mây',
     price: 160,
     color: '#88C4B4',
@@ -158,7 +154,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'bed_peach',
     kind: 'bed',
-    category: 'bedroom',
+    category: 'other',
     name: 'Giường Đôi Đào Mơ',
     price: 460,
     color: '#E5887B',
@@ -171,7 +167,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'wardrobe_oak',
     kind: 'wardrobe',
-    category: 'bedroom',
+    category: 'cabinet',
     name: 'Tủ Quần Áo Có Gương',
     price: 410,
     color: '#A87449',
@@ -184,7 +180,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'nightstand_oak',
     kind: 'nightstand',
-    category: 'bedroom',
+    category: 'cabinet',
     name: 'Táp Đầu Giường',
     price: 150,
     color: '#C5905C',
@@ -196,7 +192,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'kitchen_l_cream',
     kind: 'kitchen_l_counter',
-    category: 'kitchen',
+    category: 'cabinet',
     name: 'Tủ Bếp Chữ L Đá Trắng',
     price: 680,
     color: '#F4EBDC',
@@ -208,7 +204,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'dining_table_oak',
     kind: 'dining_table',
-    category: 'kitchen',
+    category: 'seating',
     name: 'Bàn Ăn Gỗ Gia Đình',
     price: 360,
     color: '#C9925D',
@@ -220,7 +216,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'dining_chair_oak',
     kind: 'dining_chair',
-    category: 'kitchen',
+    category: 'seating',
     name: 'Ghế Ăn Gỗ Tựa Lưng',
     price: 110,
     color: '#C7925E',
@@ -233,7 +229,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'fridge_cream',
     kind: 'fridge',
-    category: 'kitchen',
+    category: 'electric',
     name: 'Tủ Lạnh Hai Cánh Kem',
     price: 540,
     color: '#FFF6E8',
@@ -245,7 +241,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'dish_cabinet_oak',
     kind: 'dish_cabinet',
-    category: 'kitchen',
+    category: 'cabinet',
     name: 'Tủ Chén Bát Kính',
     price: 380,
     color: '#B88454',
@@ -257,7 +253,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'microwave_pastel',
     kind: 'microwave',
-    category: 'kitchen',
+    category: 'electric',
     name: 'Lò Vi Sóng Mây Tiện Lợi',
     price: 320,
     color: '#FFF6EA',
@@ -270,7 +266,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'mini_oven_retro',
     kind: 'mini_oven',
-    category: 'kitchen',
+    category: 'electric',
     name: 'Lò Nướng Mini Đa Năng',
     price: 440,
     color: '#A9D6C3',
@@ -283,7 +279,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'bathtub_white',
     kind: 'bathtub',
-    category: 'bath',
+    category: 'other',
     name: 'Bồn Tắm Sứ Trắng',
     price: 620,
     color: '#FFFFFF',
@@ -295,7 +291,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'vanity_sink_white',
     kind: 'vanity_sink',
-    category: 'bath',
+    category: 'cabinet',
     name: 'Tủ Lavabo & Gương',
     price: 330,
     color: '#F5EFE6',
@@ -420,7 +416,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'floor_lamp_gold',
     kind: 'floor_lamp',
-    category: 'decor',
+    category: 'electric',
     name: 'Đèn Cây Ánh Vàng',
     price: 145,
     color: '#FFE6A7',
@@ -432,7 +428,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'table_lamp_warm',
     kind: 'table_lamp',
-    category: 'decor',
+    category: 'electric',
     name: 'Đèn Bàn Ngủ Ấm',
     price: 110,
     color: '#FFF0C2',
@@ -444,7 +440,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'plant_monstera',
     kind: 'potted_plant',
-    category: 'decor',
+    category: 'other',
     name: 'Chậu Cây Monstera',
     price: 95,
     color: '#55B362',
@@ -455,7 +451,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'plant_lavender',
     kind: 'potted_plant',
-    category: 'decor',
+    category: 'other',
     name: 'Chậu Hoa Oải Hương',
     price: 75,
     color: '#B589D6',
@@ -466,7 +462,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'plant_fiddle',
     kind: 'plant_fiddle',
-    category: 'decor',
+    category: 'other',
     name: 'Cây Bàng Singapore',
     price: 115,
     color: '#4F9E5A',
@@ -477,7 +473,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'plant_snake',
     kind: 'plant_snake',
-    category: 'decor',
+    category: 'other',
     name: 'Chậu Lưỡi Hổ Gốm Sứ',
     price: 90,
     color: '#6BB86B',
@@ -488,7 +484,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'flower_basket_daisy',
     kind: 'flower_basket',
-    category: 'decor',
+    category: 'other',
     name: 'Giỏ Hoa Cúc Mây',
     price: 85,
     color: '#F79BB4',
@@ -496,11 +492,11 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
     halfW: 0.28,
     halfD: 0.28,
   },
-  // === THÙNG SƠN SÀN & SƠN TƯỜNG (Chỉ hiện trong chế độ Di chuyển) ===
+  // === THÙNG SƠN SÀN & SƠN TƯỜNG ===
   {
     id: 'paint_floor_walnut',
     kind: 'floor_paint',
-    category: 'paint',
+    category: 'other',
     name: 'Thùng Sơn Sàn Gỗ Óc Chó',
     price: 160,
     color: '#8C5B38',
@@ -519,7 +515,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'paint_floor_birch',
     kind: 'floor_paint',
-    category: 'paint',
+    category: 'other',
     name: 'Thùng Sơn Sàn Gỗ Sáng',
     price: 150,
     color: '#E9D5B5',
@@ -538,7 +534,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'paint_floor_checker_mint',
     kind: 'floor_paint',
-    category: 'paint',
+    category: 'other',
     name: 'Thùng Sơn Sàn Caro Mint',
     price: 180,
     color: '#B8E3D4',
@@ -557,7 +553,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'paint_floor_checker_peach',
     kind: 'floor_paint',
-    category: 'paint',
+    category: 'other',
     name: 'Thùng Sơn Sàn Caro Đào Ấm',
     price: 180,
     color: '#F3C7B8',
@@ -576,7 +572,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'paint_floor_terrazzo',
     kind: 'floor_paint',
-    category: 'paint',
+    category: 'other',
     name: 'Thùng Sơn Sàn Đá Terrazzo',
     price: 210,
     color: '#F2ECE2',
@@ -595,7 +591,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'paint_wall_mint',
     kind: 'wall_paint',
-    category: 'paint',
+    category: 'other',
     name: 'Thùng Sơn Tường Xanh Mint',
     price: 140,
     color: '#CDE8DA',
@@ -614,7 +610,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'paint_wall_peach',
     kind: 'wall_paint',
-    category: 'paint',
+    category: 'other',
     name: 'Thùng Sơn Tường Hồng Đào',
     price: 140,
     color: '#F7D8CE',
@@ -633,7 +629,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'paint_wall_stripe_sky',
     kind: 'wall_paint',
-    category: 'paint',
+    category: 'other',
     name: 'Thùng Sơn Tường Sọc Xanh Mây',
     price: 175,
     color: '#CBE4F5',
@@ -652,7 +648,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'paint_wall_polka_butter',
     kind: 'wall_paint',
-    category: 'paint',
+    category: 'other',
     name: 'Thùng Sơn Tường Chấm Bi Bơ',
     price: 175,
     color: '#FBEBC2',
@@ -671,7 +667,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'paint_wall_lavender',
     kind: 'wall_paint',
-    category: 'paint',
+    category: 'other',
     name: 'Thùng Sơn Tường Oải Hương',
     price: 165,
     color: '#DFD2F2',
@@ -687,11 +683,11 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
       roughness: 0.78,
     },
   },
-  // ========== TẾT VIỆT NAM ==========
+  // ========== ĐỒ TRANG TRÍ LỄ HỘI & THEO MÙA ==========
   {
     id: 'tet_mai_pot',
     kind: 'tet_mai_pot',
-    category: 'tet',
+    category: 'other',
     name: 'Chậu Hoa Mai Vàng Tết',
     price: 420,
     color: '#FFD43B',
@@ -702,7 +698,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'tet_peach_pot',
     kind: 'tet_peach_pot',
-    category: 'tet',
+    category: 'other',
     name: 'Chậu Hoa Đào Nhật Tân',
     price: 420,
     color: '#FF9EB5',
@@ -713,7 +709,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'tet_tea_table',
     kind: 'tet_tea_table',
-    category: 'tet',
+    category: 'seating',
     name: 'Bàn Trà Gỗ Gụ Tết',
     price: 360,
     color: '#7C361C',
@@ -725,7 +721,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'tet_chair',
     kind: 'tet_chair',
-    category: 'tet',
+    category: 'seating',
     name: 'Ghế Gỗ Tết Chạm Khắc',
     price: 220,
     color: '#7C361C',
@@ -738,7 +734,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'tet_five_fruit_tray',
     kind: 'tet_five_fruit_tray',
-    category: 'tet',
+    category: 'other',
     name: 'Mâm Ngũ Quả Tết',
     price: 240,
     color: '#F2B705',
@@ -749,7 +745,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'tet_banh_chung',
     kind: 'tet_banh_chung',
-    category: 'tet',
+    category: 'other',
     name: 'Đĩa Bánh Chưng & Dưa Hấu',
     price: 190,
     color: '#3B9C52',
@@ -760,7 +756,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'tea_set_ceramic',
     kind: 'tea_set_ceramic',
-    category: 'tet',
+    category: 'other',
     name: 'Bộ Ấm Chén Gốm Bát Tràng',
     price: 180,
     color: '#6BB8A8',
@@ -771,7 +767,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'tet_couplets',
     kind: 'tet_couplets',
-    category: 'tet',
+    category: 'wall',
     name: 'Cặp Câu Đối Đỏ Thư Pháp',
     price: 260,
     color: '#C92424',
@@ -784,7 +780,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'wall_calendar_tet',
     kind: 'wall_calendar_tet',
-    category: 'tet',
+    category: 'wall',
     name: 'Tờ Lịch Tết Việt Nam',
     price: 185,
     color: '#C92424',
@@ -797,7 +793,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'tet_flower_wreath',
     kind: 'tet_flower_wreath',
-    category: 'tet',
+    category: 'wall',
     name: 'Vòng Hoa Mai Tết Treo Tường',
     price: 280,
     color: '#FFD43B',
@@ -810,7 +806,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'tet_lantern_lamp',
     kind: 'tet_lantern_lamp',
-    category: 'tet',
+    category: 'electric',
     name: 'Đèn Lồng Đỏ Hội An',
     price: 250,
     color: '#E63946',
@@ -822,7 +818,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'tet_vase_blossom',
     kind: 'tet_vase_blossom',
-    category: 'tet',
+    category: 'other',
     name: 'Chậu Gốm Cắm Cành Hoa Đào',
     price: 220,
     color: '#34689A',
@@ -833,7 +829,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'tet_rug_red',
     kind: 'tet_rug_red',
-    category: 'tet',
+    category: 'other',
     name: 'Thảm Nhung Đỏ Hoa Mai',
     price: 290,
     color: '#B8232A',
@@ -843,11 +839,10 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
     surfaceHeight: 0.03,
     walkable: true,
   },
-  // ========== GIÁNG SINH ==========
   {
     id: 'xmas_tree',
     kind: 'xmas_tree',
-    category: 'xmas',
+    category: 'other',
     name: 'Cây Thông Noel Lấp Lánh',
     price: 490,
     color: '#237447',
@@ -859,7 +854,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'xmas_snowman',
     kind: 'xmas_snowman',
-    category: 'xmas',
+    category: 'other',
     name: 'Người Tuyết Mùa Đông',
     price: 310,
     color: '#F4F8FC',
@@ -870,7 +865,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'xmas_wreath',
     kind: 'xmas_wreath',
-    category: 'xmas',
+    category: 'wall',
     name: 'Vòng Nguyệt Quế Giáng Sinh',
     price: 270,
     color: '#226E43',
@@ -883,7 +878,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'xmas_gift_boxes',
     kind: 'xmas_gift_boxes',
-    category: 'xmas',
+    category: 'other',
     name: 'Bộ Hộp Quà Ông Già Noel',
     price: 195,
     color: '#D9383A',
@@ -895,7 +890,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'moon_lamp',
     kind: 'moon_lamp',
-    category: 'decor',
+    category: 'electric',
     name: 'Đèn Mặt Trăng Pha Lê',
     price: 230,
     color: '#FFE9A8',
@@ -907,7 +902,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'bonsai_zen',
     kind: 'bonsai_zen',
-    category: 'decor',
+    category: 'other',
     name: 'Chậu Bonsai Tùng Bách',
     price: 245,
     color: '#4E945B',
@@ -918,7 +913,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'vinyl_corner',
     kind: 'vinyl_corner',
-    category: 'living',
+    category: 'electric',
     name: 'Máy Đĩa Than Cổ Điển',
     price: 330,
     color: '#8D5836',
@@ -930,7 +925,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'white_study_desk',
     kind: 'white_desk',
-    category: 'living',
+    category: 'seating',
     name: 'Bàn Học Gỗ Trắng Bắc Âu',
     price: 280,
     color: '#FAF8F4',
@@ -942,7 +937,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'white_study_chair',
     kind: 'white_study_chair',
-    category: 'living',
+    category: 'seating',
     name: 'Ghế Gỗ Trắng Làm Việc',
     price: 135,
     color: '#FAF8F4',
@@ -955,7 +950,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'office_swivel_chair',
     kind: 'office_swivel_chair',
-    category: 'living',
+    category: 'seating',
     name: 'Ghế Xoay Văn Phòng Êm Ái',
     price: 240,
     color: '#F4F6F9',
@@ -982,7 +977,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'study_laptop_pastel',
     kind: 'study_laptop',
-    category: 'decor',
+    category: 'electric',
     name: 'Laptop Siêu Mỏng Pastel',
     price: 210,
     color: '#E6EBF2',
@@ -993,7 +988,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'desktop_pc_set',
     kind: 'desktop_pc_set',
-    category: 'decor',
+    category: 'electric',
     name: 'Bộ Máy Tính PC Cực Đẹp',
     price: 480,
     color: '#F4F6FA',
@@ -1004,7 +999,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'study_desk_lamp',
     kind: 'study_desk_lamp',
-    category: 'decor',
+    category: 'electric',
     name: 'Đèn Bàn Học Cổ Ngỗng',
     price: 135,
     color: '#FFF2BF',
@@ -1016,7 +1011,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'pen_holder_pastel',
     kind: 'pen_holder',
-    category: 'decor',
+    category: 'other',
     name: 'Ống Đựng Bút Gốm Pastel',
     price: 45,
     color: '#9FD4C0',
@@ -1027,7 +1022,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'art_supply_rack',
     kind: 'art_supply_rack',
-    category: 'decor',
+    category: 'other',
     name: 'Kệ Đựng Họa Cụ Vẽ Tranh',
     price: 95,
     color: '#E8C597',
@@ -1038,7 +1033,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'pencil_case_cute',
     kind: 'pencil_case',
-    category: 'decor',
+    category: 'other',
     name: 'Hộp Bút Vải Mềm Xinh Xắn',
     price: 50,
     color: '#F4A6BE',
@@ -1049,7 +1044,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'book_stack_study',
     kind: 'book_stack',
-    category: 'decor',
+    category: 'other',
     name: 'Chồng Sách Học Tập',
     price: 65,
     color: '#79A7C7',
@@ -1060,7 +1055,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'open_book_notes',
     kind: 'open_book',
-    category: 'decor',
+    category: 'other',
     name: 'Sách Đang Mở Ghi Chú',
     price: 55,
     color: '#FFFDF7',
@@ -1071,7 +1066,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'headphone_stand_pastel',
     kind: 'headphone_stand',
-    category: 'decor',
+    category: 'other',
     name: 'Giá Treo Tai Nghe Gaming',
     price: 125,
     color: '#F2ECE3',
@@ -1082,7 +1077,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'table_snack_tray',
     kind: 'table_snack_tray',
-    category: 'decor',
+    category: 'other',
     name: 'Mâm Bánh Ngọt & Cốc Nước',
     price: 85,
     color: '#E7CEA9',
@@ -1093,7 +1088,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'cozy_fireplace_cream',
     kind: 'cozy_fireplace',
-    category: 'living',
+    category: 'other',
     name: 'Lò Sưởi Gỗ Ấm Áp',
     price: 390,
     color: '#F3ECE2',
@@ -1105,7 +1100,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'fish_aquarium_blue',
     kind: 'fish_aquarium',
-    category: 'living',
+    category: 'other',
     name: 'Bể Cá Thủy Sinh Mini',
     price: 340,
     color: '#D8C5A3',
@@ -1116,7 +1111,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'beanbag_chair_peach',
     kind: 'beanbag_chair',
-    category: 'living',
+    category: 'seating',
     name: 'Ghế Lười Hạt Xốp Đào',
     price: 145,
     color: '#F59CA9',
@@ -1129,7 +1124,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'cat_tree_tower_beige',
     kind: 'cat_tree_tower',
-    category: 'decor',
+    category: 'other',
     name: 'Tháp Mèo Leo Trèo Kem',
     price: 260,
     color: '#EDE0CF',
@@ -1168,7 +1163,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'plush_bear_giant_honey',
     kind: 'plush_bear_giant',
-    category: 'decor',
+    category: 'other',
     name: 'Gấu Bông Khổng Lồ Mật Ong',
     price: 180,
     color: '#D79E68',
@@ -1179,7 +1174,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'coffee_maker_bar_sage',
     kind: 'coffee_maker_bar',
-    category: 'kitchen',
+    category: 'electric',
     name: 'Máy Pha Cà Phê Mini Bơ',
     price: 210,
     color: '#98C4AE',
@@ -1190,7 +1185,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'toast_toaster_set_butter',
     kind: 'toast_toaster_set',
-    category: 'kitchen',
+    category: 'electric',
     name: 'Máy Nướng Bánh Mì Kem Bơ',
     price: 130,
     color: '#F5E4B7',
@@ -1201,7 +1196,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'piano_keyboard_ivory',
     kind: 'piano_keyboard',
-    category: 'living',
+    category: 'electric',
     name: 'Đàn Piano Điện Trắng Sữa',
     price: 420,
     color: '#FAF6EE',
@@ -1213,7 +1208,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'record_shelf_cabinet_oak',
     kind: 'record_shelf_cabinet',
-    category: 'living',
+    category: 'cabinet',
     name: 'Tủ Đĩa Than & Loa Cổ Điển',
     price: 290,
     color: '#C7925B',
@@ -1225,7 +1220,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'terrace_swing_egg_cream',
     kind: 'terrace_swing_egg',
-    category: 'bedroom',
+    category: 'seating',
     name: 'Ghế Xích Đu Mây Trứng',
     price: 350,
     color: '#E2C397',
@@ -1239,7 +1234,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'bed_pompompurin',
     kind: 'bed_pompompurin',
-    category: 'bedroom',
+    category: 'other',
     name: 'Giường Ngủ Pompompurin Pudding',
     price: 540,
     color: '#FAD75A',
@@ -1252,7 +1247,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'shelf_pompompurin',
     kind: 'shelf_pompompurin',
-    category: 'bedroom',
+    category: 'cabinet',
     name: 'Kệ Sách Gấu Pompompurin',
     price: 360,
     color: '#F6CD4C',
@@ -1264,7 +1259,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'stool_pompompurin',
     kind: 'stool_pompompurin',
-    category: 'bedroom',
+    category: 'seating',
     name: 'Ghế Đôn Bánh Flan Pompompurin',
     price: 195,
     color: '#FCE076',
@@ -1277,7 +1272,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'pudding_flan_plate',
     kind: 'pudding_flan_plate',
-    category: 'decor',
+    category: 'other',
     name: 'Đĩa Bánh Flan Caramen Mini',
     price: 95,
     color: '#F7C948',
@@ -1303,7 +1298,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'vampire_coffin_sofa',
     kind: 'vampire_coffin_sofa',
-    category: 'living',
+    category: 'seating',
     name: 'Ghế Quan Tài Nhung Ma Cà Rồng',
     price: 460,
     color: '#221F27',
@@ -1316,7 +1311,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'candelabra_gothic',
     kind: 'candelabra_gothic',
-    category: 'decor',
+    category: 'electric',
     name: 'Chân Nến Gothic Hoa Hồng Đỏ',
     price: 295,
     color: '#342F39',
@@ -1328,7 +1323,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'picnic_gingham_set',
     kind: 'picnic_gingham_set',
-    category: 'living',
+    category: 'other',
     name: 'Thảm & Giỏ Mây Picnic Caro Đỏ',
     price: 270,
     color: '#E84F5E',
@@ -1338,11 +1333,11 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
     surfaceHeight: 0.04,
     walkable: true,
   },
-  // === KỆ TRƯNG BÀY DOLL, BỂ CÁ & TỦ BỌ / BƯỚM (PLAY TOGETHER STYLE) ===
+  // === KỆ TRƯNG BÀY DOLL, BỂ CÁ & TỦ BỌ / BƯỚM ===
   {
     id: 'doll_shelf_small',
     kind: 'doll_shelf_small',
-    category: 'decor',
+    category: 'other',
     name: 'Kệ Trưng Bày Doll Bé',
     price: 240,
     color: '#F5E1C8',
@@ -1355,7 +1350,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'doll_shelf_large',
     kind: 'doll_shelf_large',
-    category: 'decor',
+    category: 'other',
     name: 'Kệ Trưng Bày Doll Lớn',
     price: 520,
     color: '#F7E5CF',
@@ -1368,7 +1363,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'aquarium_small',
     kind: 'aquarium_small',
-    category: 'decor',
+    category: 'other',
     name: 'Bể Cá Thủy Sinh Bé',
     price: 280,
     color: '#5ECBF5',
@@ -1381,7 +1376,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'aquarium_large',
     kind: 'aquarium_large',
-    category: 'living',
+    category: 'other',
     name: 'Bể Cá Đại Dương Lớn',
     price: 620,
     color: '#38BDF8',
@@ -1394,7 +1389,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'insect_display_small',
     kind: 'insect_display_small',
-    category: 'decor',
+    category: 'other',
     name: 'Tủ Bọ & Bướm Bé',
     price: 260,
     color: '#D8B48A',
@@ -1407,7 +1402,7 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   {
     id: 'insect_display_large',
     kind: 'insect_display_large',
-    category: 'living',
+    category: 'other',
     name: 'Tủ Sinh Thái Bọ & Bướm Lớn',
     price: 580,
     color: '#8D6242',

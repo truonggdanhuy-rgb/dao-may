@@ -1,13 +1,9 @@
 export type FurnitureCategory =
-  | 'tet'
-  | 'xmas'
-  | 'living'
-  | 'bedroom'
-  | 'kitchen'
-  | 'bath'
   | 'wall'
-  | 'decor'
-  | 'paint';
+  | 'seating'
+  | 'cabinet'
+  | 'electric'
+  | 'other';
 
 export type FurnitureKind =
   | 'sofa'

@@ -609,13 +609,16 @@ export function buildHouseStage(options: HouseStageOptions): HouseStageWorld {
       doorWoodMat,
     );
     panel.position.set(cfg.width / 2, leafH / 2, 0);
+    panel.userData = { kind: 'house_door', doorId: cfg.id };
     const knob = new THREE.Mesh(new THREE.SphereGeometry(0.065, 7, 7), handleGoldMat);
     knob.position.set(cfg.width - 0.18, 1.0, 0.07);
+    knob.userData = { kind: 'house_door', doorId: cfg.id };
     ownedGeometries.push(panel.geometry, knob.geometry);
     pivot.add(panel, knob);
     pivot.rotation.y = isOpenInit ? cfg.openAngle : 0;
     group.add(pivot);
     cfg.wallGroup.attachedItems.push(pivot);
+    clickTargets.push(panel);
 
     const doorCollider: HouseCollider = {
       type: 'box',
@@ -629,7 +632,7 @@ export function buildHouseStage(options: HouseStageOptions): HouseStageWorld {
 
     addBoxProxy(
       group,
-      [cfg.width + 0.2, DOOR_H, 0.9],
+      [cfg.width + 0.2, DOOR_H, 0.72],
       [cfg.centerX, DOOR_H / 2, cfg.centerZ],
       { kind: 'house_door', doorId: cfg.id },
       clickTargets,

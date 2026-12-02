@@ -318,12 +318,6 @@ export default function App() {
   const [furnitureModalTab, setFurnitureModalTab] = useState<'all' | FurnitureCategory>('all');
   const [activeDisplayFurnitureId, setActiveDisplayFurnitureId] = useState<string | null>(null);
   const [houseToolsOpen, setHouseToolsOpen] = useState(false);
-  const [nearbyHouseDoor, setNearbyHouseDoor] = useState<{
-    id: string;
-    label: string;
-    isOpen: boolean;
-  } | null>(null);
-  const [houseDoorToggleSignal, setHouseDoorToggleSignal] = useState(0);
   const [nearbyHouseLamp, setNearbyHouseLamp] = useState<{
     id: string;
     label: string;
@@ -1208,7 +1202,6 @@ export default function App() {
       setFurnitureModalOpen(false);
       setActiveDisplayFurnitureId(null);
       setHouseToolsOpen(false);
-      setNearbyHouseDoor(null);
       setNearbyHouseLamp(null);
       setHousePose(null);
       returnToFurnitureModalRef.current = false;
@@ -2599,7 +2592,6 @@ export default function App() {
     setFurnitureModalOpen(false);
     setActiveDisplayFurnitureId(null);
     setHouseToolsOpen(false);
-    setNearbyHouseDoor(null);
     setNearbyHouseLamp(null);
     setHousePose(null);
     returnToFurnitureModalRef.current = false;
@@ -2614,7 +2606,6 @@ export default function App() {
     setFurnitureModalOpen(false);
     setActiveDisplayFurnitureId(null);
     setHouseToolsOpen(false);
-    setNearbyHouseDoor(null);
     setNearbyHouseLamp(null);
     setHousePose(null);
     returnToFurnitureModalRef.current = false;
@@ -3095,8 +3086,6 @@ export default function App() {
         onHomeSpotChange={(x, z) => {
           homeSpotRef.current = { x, z };
         }}
-        onNearbyHouseDoorChange={setNearbyHouseDoor}
-        houseDoorToggleSignal={houseDoorToggleSignal}
         onNearbyHouseLampChange={setNearbyHouseLamp}
         houseLampToggleSignal={houseLampToggleSignal}
         onHousePoseChange={setHousePose}
@@ -3923,7 +3912,12 @@ export default function App() {
             onSelectAction={handleSelectAction}
             cameraPreset={cameraPreset}
             onSelectCameraPreset={setCameraPreset}
-            onResetPosition={() => setResetPoseSignal((n) => n + 1)}
+            onResetPosition={() => {
+              if (worldMap === 'valley' && inHouse) {
+                handleExitHouse();
+              }
+              setResetPoseSignal((n) => n + 1);
+            }}
             arrivalDateLabel={arrivalDateLabel}
             energy={energy}
             happiness={happiness}
@@ -4074,16 +4068,7 @@ export default function App() {
                 }`}
               >
                 <Home className="h-3.5 w-3.5" />
-                <span>Nhà & Đèn</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleExitHouse}
-                className="flex items-center gap-1.5 rounded-2xl border-2 border-[#C87442] bg-[#FFFDF8] px-3 py-1.5 text-[11px] font-extrabold text-[#B55426] shadow-md active:scale-95"
-              >
-                <DoorOpen className="h-3.5 w-3.5" />
-                <span>Rời nhà</span>
+                <span>Nhà &amp; Đèn</span>
               </button>
             </div>
 
@@ -4914,7 +4899,7 @@ export default function App() {
                 </button>
               </div>
             ) : (
-              (housePose !== null || nearbyHouseDoor !== null || nearbyHouseLamp !== null) && (
+              (housePose !== null || nearbyHouseLamp !== null) && (
                 <div className="fixed bottom-24 left-1/2 z-20 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 sm:bottom-6">
                   {housePose !== null && (
                     <button
@@ -4927,22 +4912,6 @@ export default function App() {
                       className="flex items-center gap-1.5 rounded-2xl border-2 border-[#C87442] bg-[#FFFDF7]/95 px-3.5 py-1.5 text-xs font-extrabold text-[#9E4E24] shadow-lg active:scale-95"
                     >
                       <span>Đứng dậy</span>
-                    </button>
-                  )}
-
-                  {nearbyHouseDoor && (
-                    <button
-                      type="button"
-                      onPointerDown={(e) => {
-                        e.stopPropagation();
-                        setHouseDoorToggleSignal((n) => n + 1);
-                      }}
-                      className="flex items-center gap-1.5 rounded-2xl border-2 border-[#8D6E63] bg-[#FFFDF7]/95 px-3.5 py-1.5 text-xs font-extrabold text-[#4B3F35] shadow-lg active:scale-95"
-                    >
-                      <DoorOpen className="h-3.5 w-3.5 text-[#8D6E63]" />
-                      <span>
-                        {nearbyHouseDoor.isOpen ? 'Đóng' : 'Mở'} {nearbyHouseDoor.label}
-                      </span>
                     </button>
                   )}
 

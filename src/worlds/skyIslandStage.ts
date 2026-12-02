@@ -2259,7 +2259,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
 
     // Stop player smoothly in front of towering North cliff wall EXCEPT inside Cave Archway!
     const cliffLimitZ = getSouthCliffFaceZ(rx, 0) + 0.34;
-    const inCaveCorridor = Math.abs(rx - CAVE_PORTAL_X) <= 0.86;
+    const inCaveCorridor = Math.abs(rx - CAVE_PORTAL_X) <= 1.08;
     if (rz < cliffLimitZ && !inCaveCorridor) {
       rz = cliffLimitZ;
     }
