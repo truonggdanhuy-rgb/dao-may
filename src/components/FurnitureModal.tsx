@@ -2326,7 +2326,7 @@ export const FurnitureModal: React.FC<FurnitureModalProps> = ({
           </div>
           {visibleItems.length === 0 && (
             <div className="flex h-36 items-center justify-center px-6 text-center text-xs font-semibold leading-relaxed text-[#7A6048]">
-              Tủ nội thất hiện chưa có món nào trong mục này. Hãy ghé Tiệm Tạp Hóa gặp Pip ở Đảo Mây để mua nội thất đồng giá 1 Xu Mây nhé!
+              Tủ nội thất hiện chưa có món nào trong mục này. Hãy ghé Tiệm Tạp Hóa gặp Pip ở Đảo Mây để mua thêm nội thất nhé!
             </div>
           )}
         </div>

@@ -20,7 +20,9 @@ import {
 } from '../features/farming/farmingCatalog';
 import {
   MAX_TOOL_STACK,
+  MAX_WILD_FRUIT_STACK,
   TOOL_CATALOG,
+  TOOL_REPAIR_COST,
   ToolCategory,
   ToolId,
   TownPlayerState,
@@ -121,7 +123,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
   }, [townState.inventory, townState.mutatedCropBasket]);
 
   const dishItems = useMemo(() => {
-    const list: { id: string; name: string; qty: number }[] = [];
+    const list: { id: string; name: string; qty: number; sellPriceXu: number }[] = [];
     for (const recipe of KITCHEN_RECIPES) {
       const qty = townState.dishInventory[recipe.id] ?? 0;
       if (qty > 0) {
@@ -129,6 +131,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
           id: recipe.id,
           name: recipe.name,
           qty,
+          sellPriceXu: recipe.sellPriceXu,
         });
       }
     }
@@ -140,6 +143,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
         id,
         name: def?.name ?? getItemDisplayName(id),
         qty,
+        sellPriceXu: def?.sellPriceXu ?? 20,
       });
     }
     return list;
@@ -521,6 +525,9 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                             <span className="mt-1.5 line-clamp-1 text-[10.5px] font-extrabold text-[#2D2620]">
                               {dish.name}
                             </span>
+                            <span className="text-[9.5px] font-extrabold tabular-nums text-[#92400E]">
+                              Giá trị ~{dish.sellPriceXu} Xu
+                            </span>
                             <div className="mt-1.5 flex w-full items-center gap-1">
                               {onHoldDish && (
                                 <button
@@ -558,35 +565,50 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                 </div>
               ) : (
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {gatherItems.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex flex-col items-center justify-between rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2 text-center shadow-xs"
-                    >
-                      <div className="flex flex-col items-center">
-                        <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-[#FFFDF7]">
-                          <Item3DIcon itemId={item.id} className="h-12 w-12" />
-                          <span className="absolute -bottom-1 -right-1 rounded-md bg-[#2D2620] px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-white">
-                            x{item.qty}
+                  {gatherItems.map((item) => {
+                    const isFullFruit =
+                      item.edibleFruit && item.qty >= MAX_WILD_FRUIT_STACK;
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex flex-col items-center justify-between rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2 text-center shadow-xs"
+                      >
+                        <div className="flex flex-col items-center">
+                          <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-[#FFFDF7]">
+                            <Item3DIcon itemId={item.id} className="h-12 w-12" />
+                            <span
+                              className={`absolute -bottom-1 -right-1 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums text-white ${
+                                isFullFruit ? 'bg-[#B91C1C]' : 'bg-[#2D2620]'
+                              }`}
+                            >
+                              {item.edibleFruit
+                                ? `x${item.qty}/${MAX_WILD_FRUIT_STACK}`
+                                : `x${item.qty}`}
+                            </span>
+                          </div>
+                          <span className="mt-1.5 line-clamp-2 text-[10.5px] font-bold leading-tight text-[#2D2620]">
+                            {item.name}
                           </span>
+                          {isFullFruit && (
+                            <span className="mt-0.5 text-[8.5px] font-extrabold text-[#B91C1C]">
+                              Đầy x99 — ăn để chứa thêm
+                            </span>
+                          )}
                         </div>
-                        <span className="mt-1.5 line-clamp-2 text-[10.5px] font-bold leading-tight text-[#2D2620]">
-                          {item.name}
-                        </span>
-                      </div>
 
-                      {item.edibleFruit && onEatFruit && (
-                        <button
-                          type="button"
-                          onClick={() => onEatFruit(item.id)}
-                          className="mt-1.5 flex w-full items-center justify-center gap-0.5 rounded-lg bg-[#D97706] py-1 text-[9.5px] font-extrabold text-white active:scale-95"
-                        >
-                          <UtensilsCrossed className="h-2.5 w-2.5" />
-                          <span>Ăn</span>
-                        </button>
-                      )}
-                    </div>
-                  ))}
+                        {item.edibleFruit && onEatFruit && (
+                          <button
+                            type="button"
+                            onClick={() => onEatFruit(item.id)}
+                            className="mt-1.5 flex w-full items-center justify-center gap-0.5 rounded-lg bg-[#D97706] py-1 text-[9.5px] font-extrabold text-white active:scale-95"
+                          >
+                            <UtensilsCrossed className="h-2.5 w-2.5" />
+                            <span>Ăn (+5% TL)</span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -651,7 +673,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                             onClick={() => onRepairTool(equippedDef.id)}
                             className="rounded-xl bg-[#D97706] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-xs active:scale-95"
                           >
-                            Sửa • 1 Gỗ + 1 Đá
+                            Sửa • {TOOL_REPAIR_COST.wood} Gỗ + {TOOL_REPAIR_COST.stone} Đá
                           </button>
                         )}
                       <button
@@ -797,7 +819,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                           }}
                           className="mt-1 w-full rounded-lg bg-[#D97706] py-0.5 text-[9.5px] font-extrabold text-white active:scale-95"
                         >
-                          Sửa • 1 Gỗ + 1 Đá
+                          Sửa • {TOOL_REPAIR_COST.wood} Gỗ + {TOOL_REPAIR_COST.stone} Đá
                         </button>
                       ) : (
                         <div className="mt-1 w-full">

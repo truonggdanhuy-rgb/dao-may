@@ -374,6 +374,46 @@ export function getFishDef(fishId: string): FishDef {
   return FISH_CATALOG.find((f) => f.id === fishId) ?? FISH_CATALOG[0];
 }
 
+const FISH_XU_RANGES: Record<string, [number, number]> = {
+  fish_glass_shrimp: [6, 10],
+  fish_clown_sky: [6, 10],
+  fish_gold_stream: [7, 11],
+  fish_red_crab: [8, 13],
+  fish_tiny_squid: [8, 14],
+  fish_puffer_cloud: [9, 14],
+  fish_pink_octopus: [10, 16],
+  fish_cloud_carp: [10, 16],
+  fish_salmon_mist: [12, 19],
+  fish_whisker_catfish: [15, 24],
+  fish_golden_koi: [34, 50],
+  fish_royal_lobster: [48, 68],
+  fish_giant_squid: [64, 92],
+  fish_moon_sunfish: [80, 115],
+  fish_pink_dolphin: [105, 145],
+  fish_cave_glow_puffer: [14, 21],
+  fish_cave_crystal_carp: [15, 22],
+  fish_cave_lantern: [16, 24],
+  fish_cave_lumina_squid: [72, 102],
+};
+
+export function computeFishXuValue(def: FishDef, weightKg: number): number {
+  const span = def.maxWeightKg - def.minWeightKg;
+  const ratio =
+    span > 0
+      ? Math.max(0, Math.min(1, (weightKg - def.minWeightKg) / span))
+      : 0.5;
+  const range =
+    FISH_XU_RANGES[def.id] ??
+    (def.rarity === 'rare'
+      ? def.habitat === 'cave'
+        ? [72, 102]
+        : [45, 75]
+      : def.habitat === 'cave'
+        ? [14, 23]
+        : [8, 15]);
+  return Math.round(range[0] + ratio * (range[1] - range[0]));
+}
+
 export function rollFishCatch(inCave = false): {
   def: FishDef;
   weightKg: number;
@@ -406,6 +446,6 @@ export function rollFishCatch(inCave = false): {
   const rawWeight =
     def.minWeightKg + Math.random() * (def.maxWeightKg - def.minWeightKg);
   const weightKg = Math.round(rawWeight * 100) / 100;
-  // All catches sell for 1 Xu Mây each
-  return { def, weightKg, xuValue: 1 };
+  const xuValue = computeFishXuValue(def, weightKg);
+  return { def, weightKg, xuValue };
 }

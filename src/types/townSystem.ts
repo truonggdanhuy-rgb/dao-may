@@ -1,8 +1,8 @@
 import { BottomOption, MountOption, PropOption, TopOption } from '../types/character';
 import { PlacedFurniture } from './furniture';
 import { STARTER_PLACED_FURNITURE } from '../data/furnitureCatalog';
-import { FISH_CATALOG, FishRarity } from '../features/fishing/fishingCatalog';
-import { BUG_CATALOG, BugRarity } from '../features/bugs/bugCatalog';
+import { FISH_CATALOG, FishRarity, computeFishXuValue, getFishDef } from '../features/fishing/fishingCatalog';
+import { BUG_CATALOG, BugRarity, computeBugXuValue, getBugDef } from '../features/bugs/bugCatalog';
 import { MUSHROOM_CATALOG } from '../features/mushrooms/mushroomCatalog';
 import {
   ANIMAL_HUNGRY_TICK_RATE,
@@ -23,10 +23,21 @@ import {
   MutatedCropEntry,
   NectarBushEntry,
   VALLEY_INGREDIENT_DEFS,
+  computeMutatedCropXuValue,
   createInitialFarmPlots,
   getCropById,
   rollCropMutationVariant,
 } from '../features/farming/farmingCatalog';
+import {
+  DailyQuestEntry,
+  generateDailyQuests,
+  getLocalDateKey,
+} from '../features/quests/dailyQuests';
+import {
+  MonkiOrderSlot,
+  createInitialMonkiOrderSlots,
+  ensureMonkiDailyState,
+} from '../features/orders/monkiOrders';
 
 export type TownBuildingId =
   | 'mayor'
@@ -178,7 +189,7 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
     apronColor: '#E5BC5B',
     hatKind: 'mayor-tophat',
     greeting:
-      'Chào mừng công dân Đảo Mây! Ta là Thị trưởng Barnaby. Bạn có thể đặt tên thị trấn và nhận quà Xu Mây mỗi ngày tại đây.',
+      'Chào mừng công dân Đảo Mây! Ta là Thị trưởng Barnaby. Bạn có thể đặt tên thị trấn và xem danh bạ 9 công trình tại đây.',
   },
   {
     id: 'blueprint',
@@ -193,7 +204,7 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
     apronColor: '#C98A52',
     hatKind: 'glasses',
     greeting:
-      'Meow! Tôi là Milo. Hãy mua bản vẽ kiến trúc với giá 1 Xu Mây, sau đó kết hợp nguyên liệu để tự tay chế tạo thành phẩm!',
+      'Meow! Tôi là Milo. Xưởng bản vẽ kiến trúc đang được nâng cấp cho phiên bản sắp tới!',
   },
   {
     id: 'blacksmith',
@@ -208,7 +219,7 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
     apronColor: '#8B4F2E',
     hatKind: 'forge-bandana',
     greeting:
-      'Khà khà! Lò rèn luôn đỏ lửa! Mang gỗ và đá tới đây để chú Bruno rèn Rìu và Cuốc thật bền cho hành trình khám phá Đảo Mây nhé!',
+      'Khà khà! Lò rèn luôn đỏ lửa! Mang gỗ, đá và quặng tới đây để chú Bruno rèn Rìu, Cuốc thật bền cho hành trình khám phá Đảo Mây nhé!',
   },
   {
     id: 'restaurant',
@@ -223,7 +234,7 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
     apronColor: '#FFFDF8',
     hatKind: 'chef-toque',
     greeting:
-      'Chào bạn nhỏ! Bếp của Coco thơm lừng bánh bơ và súp nấm nóng hổi rồi đây. Ăn một bữa thật ngon để hồi đầy Sức khỏe nhé!',
+      'Chào bạn nhỏ! Bếp của Coco thơm lừng bánh bơ và mì nóng hổi rồi đây. Ghé ăn một bữa thật ngon để hồi đầy Thể lực nhé!',
   },
   {
     id: 'grocery',
@@ -238,7 +249,7 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
     apronColor: '#6CB86B',
     hatKind: 'straw-hat',
     greeting:
-      'Quạc quạc! Quầy nội thất nhà cửa đã mở bán tất cả đồng giá 1 Xu Mây rồi nhé! Bạn cũng có thể bán đồ thu hái tại đây cho Pip!',
+      'Quạc quạc! Cửa hàng nội thất của Pip có đủ bàn ghế, đèn, bếp, giường xinh xắn cho ngôi nhà Thung Lũng của bạn nhé!',
   },
   {
     id: 'accessories',
@@ -268,7 +279,7 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
     apronColor: '#F3D27A',
     hatKind: 'beret',
     greeting:
-      'Bonjour! Ghé tiệm may của Chloe để chọn áo váy sành điệu và đổi bảng màu chỉ với 1 Xu Mây thôi nào!',
+      'Bonjour! Ghé tiệm may của Chloe để chọn áo váy sành điệu và phối bảng màu theo phong cách riêng của bạn!',
   },
   {
     id: 'pets',
@@ -329,6 +340,43 @@ export type ToolId =
   | 'tool_hoe_gold';
 
 export const MAX_TOOL_STACK = 99;
+export const MAX_WILD_FRUIT_STACK = 99;
+export const TOOL_REPAIR_COST = { wood: 2, stone: 2 } as const;
+export const PET_FOOD_PACK = { qty: 3, priceXu: 18 } as const;
+
+export const TOP_PRICES: Record<TopOption, number> = {
+  'explorer-vest': 0,
+  'cozy-sweater': 220,
+  'garden-overalls': 320,
+  'forest-hoodie': 440,
+};
+
+export const BOTTOM_PRICES: Record<BottomOption, number> = {
+  'adventure-shorts': 0,
+  'comfy-pants': 190,
+  'pleated-skirt': 280,
+};
+
+export const HAT_PRICES: Record<string, number> = {
+  none: 0,
+  'pot-hat': 160,
+  'straw-hat': 220,
+  beret: 300,
+};
+
+export const PROP_PRICES: Record<PropOption, number> = {
+  none: 0,
+  'wooden-stick': 140,
+  'leaf-umbrella': 220,
+  'explorer-pack': 360,
+  'pastel-parasol': 420,
+  'star-lantern': 580,
+};
+
+export const MOUNT_PRICES: Record<MountOption, number> = {
+  none: 0,
+  'roller-skates': 1250,
+};
 
 export interface ToolDef {
   id: ToolId;
@@ -337,6 +385,7 @@ export interface ToolDef {
   category: ToolCategory;
   tier: 'wood' | 'stone' | 'iron' | 'gold';
   maxDurability: number;
+  craftable?: boolean;
   recipe: { itemId: string; qty: number }[];
   color: string;
 }
@@ -348,8 +397,8 @@ export const TOOL_CATALOG: ToolDef[] = [
     shortName: 'Rìu gỗ',
     category: 'axe',
     tier: 'wood',
-    maxDurability: 15,
-    recipe: [{ itemId: 'mat_wood', qty: 3 }],
+    maxDurability: 18,
+    recipe: [{ itemId: 'mat_wood', qty: 4 }],
     color: '#B87A4B',
   },
   {
@@ -358,8 +407,8 @@ export const TOOL_CATALOG: ToolDef[] = [
     shortName: 'Cuốc gỗ',
     category: 'pickaxe',
     tier: 'wood',
-    maxDurability: 15,
-    recipe: [{ itemId: 'mat_wood', qty: 3 }],
+    maxDurability: 18,
+    recipe: [{ itemId: 'mat_wood', qty: 4 }],
     color: '#A76E44',
   },
   {
@@ -368,10 +417,10 @@ export const TOOL_CATALOG: ToolDef[] = [
     shortName: 'Rìu đá',
     category: 'axe',
     tier: 'stone',
-    maxDurability: 35,
+    maxDurability: 40,
     recipe: [
-      { itemId: 'mat_stone', qty: 3 },
-      { itemId: 'mat_wood', qty: 2 },
+      { itemId: 'mat_stone', qty: 5 },
+      { itemId: 'mat_wood', qty: 3 },
     ],
     color: '#64748B',
   },
@@ -381,10 +430,10 @@ export const TOOL_CATALOG: ToolDef[] = [
     shortName: 'Cuốc đá',
     category: 'pickaxe',
     tier: 'stone',
-    maxDurability: 35,
+    maxDurability: 40,
     recipe: [
-      { itemId: 'mat_stone', qty: 3 },
-      { itemId: 'mat_wood', qty: 2 },
+      { itemId: 'mat_stone', qty: 5 },
+      { itemId: 'mat_wood', qty: 3 },
     ],
     color: '#475569',
   },
@@ -394,10 +443,10 @@ export const TOOL_CATALOG: ToolDef[] = [
     shortName: 'Rìu sắt',
     category: 'axe',
     tier: 'iron',
-    maxDurability: 65,
+    maxDurability: 75,
     recipe: [
-      { itemId: 'ore_iron', qty: 3 },
-      { itemId: 'mat_wood', qty: 2 },
+      { itemId: 'ore_iron', qty: 5 },
+      { itemId: 'mat_wood', qty: 3 },
     ],
     color: '#94A3B8',
   },
@@ -407,10 +456,10 @@ export const TOOL_CATALOG: ToolDef[] = [
     shortName: 'Cuốc sắt',
     category: 'pickaxe',
     tier: 'iron',
-    maxDurability: 65,
+    maxDurability: 75,
     recipe: [
-      { itemId: 'ore_iron', qty: 3 },
-      { itemId: 'mat_wood', qty: 2 },
+      { itemId: 'ore_iron', qty: 5 },
+      { itemId: 'mat_wood', qty: 3 },
     ],
     color: '#64748B',
   },
@@ -420,9 +469,10 @@ export const TOOL_CATALOG: ToolDef[] = [
     shortName: 'Rìu vàng',
     category: 'axe',
     tier: 'gold',
-    maxDurability: 110,
+    maxDurability: 125,
     recipe: [
-      { itemId: 'ore_gold', qty: 3 },
+      { itemId: 'ore_gold', qty: 4 },
+      { itemId: 'ore_iron', qty: 2 },
       { itemId: 'mat_wood', qty: 2 },
     ],
     color: '#EAB308',
@@ -433,9 +483,10 @@ export const TOOL_CATALOG: ToolDef[] = [
     shortName: 'Cuốc vàng',
     category: 'pickaxe',
     tier: 'gold',
-    maxDurability: 110,
+    maxDurability: 125,
     recipe: [
-      { itemId: 'ore_gold', qty: 3 },
+      { itemId: 'ore_gold', qty: 4 },
+      { itemId: 'ore_iron', qty: 2 },
       { itemId: 'mat_wood', qty: 2 },
     ],
     color: '#CA8A04',
@@ -446,8 +497,9 @@ export const TOOL_CATALOG: ToolDef[] = [
     shortName: 'Cần câu gỗ',
     category: 'fishing_rod',
     tier: 'wood',
-    maxDurability: 20,
-    recipe: [{ itemId: 'mat_wood', qty: 3 }],
+    maxDurability: 25,
+    craftable: false,
+    recipe: [{ itemId: 'mat_wood', qty: 4 }],
     color: '#C68B56',
   },
   {
@@ -456,10 +508,11 @@ export const TOOL_CATALOG: ToolDef[] = [
     shortName: 'Vợt bắt bọ',
     category: 'bug_net',
     tier: 'wood',
-    maxDurability: 20,
+    maxDurability: 25,
+    craftable: false,
     recipe: [
-      { itemId: 'mat_wood', qty: 2 },
-      { itemId: 'mat_cloth', qty: 1 },
+      { itemId: 'mat_wood', qty: 3 },
+      { itemId: 'ing_wool', qty: 1 },
     ],
     color: '#D99B62',
   },
@@ -470,7 +523,7 @@ export const TOOL_CATALOG: ToolDef[] = [
     category: 'hoe',
     tier: 'wood',
     maxDurability: 48,
-    recipe: [{ itemId: 'mat_wood', qty: 3 }],
+    recipe: [{ itemId: 'mat_wood', qty: 4 }],
     color: '#B87B49',
   },
   {
@@ -481,8 +534,8 @@ export const TOOL_CATALOG: ToolDef[] = [
     tier: 'stone',
     maxDurability: 144,
     recipe: [
-      { itemId: 'mat_stone', qty: 3 },
-      { itemId: 'mat_wood', qty: 2 },
+      { itemId: 'mat_stone', qty: 5 },
+      { itemId: 'mat_wood', qty: 3 },
     ],
     color: '#64748B',
   },
@@ -494,8 +547,8 @@ export const TOOL_CATALOG: ToolDef[] = [
     tier: 'iron',
     maxDurability: 240,
     recipe: [
-      { itemId: 'ore_iron', qty: 3 },
-      { itemId: 'mat_wood', qty: 2 },
+      { itemId: 'ore_iron', qty: 5 },
+      { itemId: 'mat_wood', qty: 3 },
     ],
     color: '#94A3B8',
   },
@@ -507,7 +560,8 @@ export const TOOL_CATALOG: ToolDef[] = [
     tier: 'gold',
     maxDurability: 380,
     recipe: [
-      { itemId: 'ore_gold', qty: 3 },
+      { itemId: 'ore_gold', qty: 4 },
+      { itemId: 'ore_iron', qty: 2 },
       { itemId: 'mat_wood', qty: 2 },
     ],
     color: '#EAB308',
@@ -566,8 +620,8 @@ export const GROCERY_CATALOG: GroceryItemDef[] = [
   { id: 'mat_wood', name: 'Gỗ Thông Mây', category: 'material', desc: 'Nguyên liệu chế tạo đồ gỗ & nhà cửa', color: '#B87A4B' },
   { id: 'mat_cloth', name: 'Vải Lanh Mềm', category: 'material', desc: 'Dùng may lều, buồm & đồ trang trí', color: '#E88DA8' },
   { id: 'ing_flour', name: 'Bột Mì Thơm', category: 'ingredient', desc: 'Nguyên liệu làm bánh & nấu ăn', color: '#F5E7C6' },
-  { id: 'ing_apple', name: 'Táo Đỏ Tươi', category: 'ingredient', desc: 'Giòn ngọt, dùng nấu ăn hoặc bán', color: '#E64840' },
-  { id: 'ing_berry', name: 'Quả Mọng Rừng', category: 'ingredient', desc: 'Quả mọng tím ngọt thanh hái trên đảo', color: '#6366F1' },
+  { id: 'ing_apple', name: 'Táo Đỏ Tươi', category: 'ingredient', desc: 'Giòn ngọt, ăn hồi sức hoặc nấu ăn (tối đa x99)', color: '#E64840' },
+  { id: 'ing_berry', name: 'Quả Mọng Rừng', category: 'ingredient', desc: 'Quả mọng tím ngọt thanh, ăn hồi sức hoặc nấu ăn (tối đa x99)', color: '#6366F1' },
   { id: 'ing_honey', name: 'Mật Ong Rừng', category: 'ingredient', desc: 'Mật ngọt tự nhiên từ rừng hoa', color: '#F59E0B' },
   { id: 'seed_strawberry', name: 'Hạt Giống Dâu', category: 'seed', desc: 'Chuẩn bị trồng tại thung lũng trang trại', color: '#EC4899' },
   { id: 'seed_wheat', name: 'Hạt Lúa Mì', category: 'seed', desc: 'Giống cây lương thực dễ trồng', color: '#EAB308' },
@@ -577,18 +631,20 @@ export interface ForgeItemDef {
   id: string;
   name: string;
   kind: 'tool' | 'material';
+  priceXu: number;
+  deferred?: boolean;
   desc: string;
   color: string;
 }
 
 export const BLACKSMITH_CATALOG: ForgeItemDef[] = [
-  { id: 'mat_stone', name: 'Đá Khoáng', kind: 'material', desc: 'Đá cứng đào từ tảng đá ngoài đảo & trong hang', color: '#7D8590' },
-  { id: 'ore_iron', name: 'Quặng Sắt', kind: 'material', desc: 'Quặng sắt đào từ đá hang động để rèn dụng cụ Sắt', color: '#94A3B8' },
-  { id: 'ore_gold', name: 'Quặng Vàng', kind: 'material', desc: 'Quặng vàng lấp lánh đào bằng Cuốc Sắt trở lên', color: '#FACC15' },
-  { id: 'mat_diamond', name: 'Kim Cương', kind: 'material', desc: 'Đá quý hiếm trong hang động (chưa có công thức rèn)', color: '#38BDF8' },
-  { id: 'mat_fossil_shell', name: 'Vỏ Ốc Hóa Thạch', kind: 'material', desc: 'Cổ vật hóa thạch rơi ra khi đào đá hang (chưa có tính năng)', color: '#D6C3A5' },
-  { id: 'mat_iron', name: 'Thỏi Sắt Rèn', kind: 'material', desc: 'Kim loại rèn tinh luyện cho bản vẽ', color: '#94A3B8' },
-  { id: 'mat_crystal', name: 'Pha Lê Mây', kind: 'material', desc: 'Đá phát sáng dùng chế tạo đồ cao cấp', color: '#38BDF8' },
+  { id: 'mat_stone', name: 'Đá Khoáng', kind: 'material', priceXu: 15, desc: 'Đá cứng đào từ tảng đá ngoài đảo & trong hang', color: '#7D8590' },
+  { id: 'ore_iron', name: 'Quặng Sắt', kind: 'material', priceXu: 42, desc: 'Quặng sắt đào từ đá hang động để rèn dụng cụ Sắt', color: '#94A3B8' },
+  { id: 'ore_gold', name: 'Quặng Vàng', kind: 'material', priceXu: 95, desc: 'Quặng vàng lấp lánh đào bằng Cuốc Sắt trở lên', color: '#FACC15' },
+  { id: 'mat_diamond', name: 'Kim Cương', kind: 'material', priceXu: 0, deferred: true, desc: 'Đá quý hiếm trong hang động (tạm gác — bản cập nhật sau)', color: '#38BDF8' },
+  { id: 'mat_fossil_shell', name: 'Vỏ Ốc Hóa Thạch', kind: 'material', priceXu: 0, deferred: true, desc: 'Cổ vật hóa thạch rơi ra khi đào đá hang (tạm gác — bản sau)', color: '#D6C3A5' },
+  { id: 'mat_iron', name: 'Thỏi Sắt Rèn', kind: 'material', priceXu: 0, deferred: true, desc: 'Kim loại rèn tinh luyện cho bản vẽ Milo (bản sau)', color: '#94A3B8' },
+  { id: 'mat_crystal', name: 'Pha Lê Mây', kind: 'material', priceXu: 0, deferred: true, desc: 'Đá phát sáng cho bản vẽ cao cấp (bản sau)', color: '#38BDF8' },
 ];
 
 export interface BlueprintDef {
@@ -606,6 +662,7 @@ export interface RestaurantMealDef {
   id: string;
   name: string;
   desc: string;
+  priceXu: number;
   energyGain: number;
   happinessGain: number;
   color: string;
@@ -616,22 +673,16 @@ export const RESTAURANT_MENU: RestaurantMealDef[] = [
     id: 'meal_cloud_croissant',
     name: 'Bánh Sừng Bò Mây',
     desc: 'Vỏ ngàn lớp bơ thơm nóng hổi vừa ra lò (ăn cầm tay)',
+    priceXu: 18,
     energyGain: 18,
     happinessGain: 8,
     color: '#F59E0B',
   },
   {
-    id: 'meal_mushroom_ramen',
-    name: 'Mì Ramen Nấm Rừng',
-    desc: 'Tô mì nóng nghi ngút khói, hồi phục Thể lực cực nhanh',
-    energyGain: 28,
-    happinessGain: 10,
-    color: '#EA580C',
-  },
-  {
     id: 'meal_matcha_float',
     name: 'Trà Matcha Kem Mây',
     desc: 'Trà xanh mát lạnh phủ kem tuyết béo ngậy giải nhiệt',
+    priceXu: 22,
     energyGain: 20,
     happinessGain: 12,
     color: '#22C55E',
@@ -640,9 +691,19 @@ export const RESTAURANT_MENU: RestaurantMealDef[] = [
     id: 'meal_berry_waffle',
     name: 'Waffle Hoa Quả Mật Ong',
     desc: 'Bánh tổ ong giòn tan rưới mật vàng & quả mọng tươi',
+    priceXu: 26,
     energyGain: 24,
     happinessGain: 14,
     color: '#EC4899',
+  },
+  {
+    id: 'meal_mushroom_ramen',
+    name: 'Mì Ramen Nấm Rừng',
+    desc: 'Tô mì nóng nghi ngút khói, hồi phục Thể lực cực nhanh',
+    priceXu: 32,
+    energyGain: 28,
+    happinessGain: 10,
+    color: '#EA580C',
   },
 ];
 
@@ -659,6 +720,7 @@ export interface PetCatalogDef {
   name: string;
   speciesLabel: string;
   category: PetCategory;
+  priceXu: number;
   trait: string;
   color: string;
 }
@@ -669,6 +731,7 @@ export const PET_CATALOG: PetCatalogDef[] = [
     name: 'Chuột Bé',
     speciesLabel: 'Chuột Trắng',
     category: 'ground',
+    priceXu: 0,
     trait: 'Trắng muốt dễ thương, chạy lon ton bên bạn',
     color: '#F8FAFC',
   },
@@ -677,6 +740,7 @@ export const PET_CATALOG: PetCatalogDef[] = [
     name: 'Chuột Bé Chíp',
     speciesLabel: 'Chuột Vàng Nắng',
     category: 'ground',
+    priceXu: 780,
     trait: 'Lông vàng rực rỡ đáng yêu như nắng mai',
     color: '#FACC15',
   },
@@ -687,6 +751,7 @@ export interface EggTypeDef {
   eggName: string;
   creatureName: string;
   rarityLabel: string;
+  priceXu: number;
   eggColor: string;
   spotColor: string;
   creatureColor: string;
@@ -698,6 +763,7 @@ export const EGG_CATALOG: EggTypeDef[] = [
     eggName: 'Trứng Rùa Mây',
     creatureName: 'Bé Rùa Mai Ngọc',
     rarityLabel: 'Hiền hòa',
+    priceXu: 180,
     eggColor: '#A7F3D0',
     spotColor: '#059669',
     creatureColor: '#34D399',
@@ -707,6 +773,7 @@ export const EGG_CATALOG: EggTypeDef[] = [
     eggName: 'Trứng Đom Đóm Pha Lê',
     creatureName: 'Linh Thú Ánh Sao',
     rarityLabel: 'Lấp lánh',
+    priceXu: 320,
     eggColor: '#BAE6FD',
     spotColor: '#0284C7',
     creatureColor: '#38BDF8',
@@ -716,6 +783,7 @@ export const EGG_CATALOG: EggTypeDef[] = [
     eggName: 'Trứng Cáo Lửa Mini',
     creatureName: 'Tiểu Hồ Ly Mây',
     rarityLabel: 'Quý hiếm',
+    priceXu: 540,
     eggColor: '#FECDD3',
     spotColor: '#E11D48',
     creatureColor: '#FB7185',
@@ -802,6 +870,15 @@ export interface TownPlayerState {
   wardrobeShopMigrationV1?: boolean;
   critterBookZeroMigrationV1?: boolean;
   starterEncyclopediaX1V2?: boolean;
+  economyUpdateV2Migrated?: boolean;
+  economyUpdateV3Migrated?: boolean;
+  dailyQuestDate: string;
+  dailyQuests: DailyQuestEntry[];
+  dailyQuestBonusClaimed: boolean;
+  monkiOrders: MonkiOrderSlot[];
+  monkiDailyDate: string;
+  monkiDailyCount: number;
+  monkiClaimedMilestones: number[];
   furnitureInventory: Record<string, number>;
   placedFurniture: PlacedFurniture[];
   houseLightsOn: boolean;
@@ -842,10 +919,10 @@ function mealIdOrItem(id: string): string {
 
 export function getDefaultToolStacks(): Partial<Record<ToolId, ToolStackEntry>> {
   return {
-    tool_axe_wood: { count: 1, currentDurability: 15 },
-    tool_pick_wood: { count: 1, currentDurability: 15 },
-    tool_rod_wood: { count: 1, currentDurability: 20 },
-    tool_net_wood: { count: 1, currentDurability: 20 },
+    tool_axe_wood: { count: 1, currentDurability: 18 },
+    tool_pick_wood: { count: 1, currentDurability: 18 },
+    tool_rod_wood: { count: 1, currentDurability: 25 },
+    tool_net_wood: { count: 1, currentDurability: 25 },
     tool_hoe_wood: { count: 1, currentDurability: 48 },
   };
 }
@@ -915,7 +992,7 @@ export function getDefaultAnimalCare(): Record<AnimalGroupKey, AnimalCareEntry> 
 export function getDefaultTownPlayerState(): TownPlayerState {
   const now = Date.now();
   return {
-    xuMay: 12,
+    xuMay: 25,
     townName: 'Thị Trấn Đảo Mây',
     lastDailyGiftDate: null,
     inventory: {
@@ -980,6 +1057,15 @@ export function getDefaultTownPlayerState(): TownPlayerState {
     wardrobeShopMigrationV1: true,
     critterBookZeroMigrationV1: true,
     starterEncyclopediaX1V2: true,
+    economyUpdateV2Migrated: true,
+    economyUpdateV3Migrated: true,
+    dailyQuestDate: getLocalDateKey(now),
+    dailyQuests: generateDailyQuests(getLocalDateKey(now)),
+    dailyQuestBonusClaimed: false,
+    monkiOrders: createInitialMonkiOrderSlots(),
+    monkiDailyDate: getLocalDateKey(now),
+    monkiDailyCount: 0,
+    monkiClaimedMilestones: [],
     furnitureInventory: {},
     placedFurniture: STARTER_PLACED_FURNITURE.map((f) => ({ ...f })),
     houseLightsOn: true,
@@ -1023,7 +1109,7 @@ export function applyOfflineFarmProgression(
 
   const nextIncubators = state.incubatorSlots.map((slot) =>
     slot.progress < 100
-      ? { ...slot, progress: Math.min(100, slot.progress + 2.5 * deltaSec) }
+      ? { ...slot, progress: Math.min(100, slot.progress + 1.0 * deltaSec) }
       : slot,
   );
 
@@ -1096,10 +1182,20 @@ export function loadTownPlayerState(): TownPlayerState {
     delete (migratedToolStacks as Record<string, unknown>).tool_watering_can;
 
     if (!migratedToolStacks.tool_rod_wood || migratedToolStacks.tool_rod_wood.count <= 0) {
-      migratedToolStacks.tool_rod_wood = { count: 1, currentDurability: 20 };
+      migratedToolStacks.tool_rod_wood = { count: 1, currentDurability: 25 };
+    } else if (migratedToolStacks.tool_rod_wood.count > 1) {
+      migratedToolStacks.tool_rod_wood = {
+        ...migratedToolStacks.tool_rod_wood,
+        count: 1,
+      };
     }
     if (!migratedToolStacks.tool_net_wood || migratedToolStacks.tool_net_wood.count <= 0) {
-      migratedToolStacks.tool_net_wood = { count: 1, currentDurability: 20 };
+      migratedToolStacks.tool_net_wood = { count: 1, currentDurability: 25 };
+    } else if (migratedToolStacks.tool_net_wood.count > 1) {
+      migratedToolStacks.tool_net_wood = {
+        ...migratedToolStacks.tool_net_wood,
+        count: 1,
+      };
     }
     if (!parsed.valleyEconomyRebalanceGranted && (!migratedToolStacks.tool_hoe_wood || migratedToolStacks.tool_hoe_wood.count <= 0)) {
       migratedToolStacks.tool_hoe_wood = { count: 1, currentDurability: 48 };
@@ -1137,8 +1233,28 @@ export function loadTownPlayerState(): TownPlayerState {
         ? 'pet_mouse'
         : sanitizedActive;
 
-    const loadedFishBasket = Array.isArray(parsed.fishBasket) ? parsed.fishBasket : [];
-    const loadedBugBasket = Array.isArray(parsed.bugBasket) ? parsed.bugBasket : [];
+    const rawFishBasket = Array.isArray(parsed.fishBasket) ? parsed.fishBasket : [];
+    const rawBugBasket = Array.isArray(parsed.bugBasket) ? parsed.bugBasket : [];
+    const loadedFishBasket = parsed.economyUpdateV2Migrated
+      ? rawFishBasket
+      : rawFishBasket.map((f) =>
+          f && f.fishId
+            ? {
+                ...f,
+                xuValue: computeFishXuValue(getFishDef(f.fishId), f.weightKg ?? 1),
+              }
+            : f,
+        );
+    const loadedBugBasket = parsed.economyUpdateV2Migrated
+      ? rawBugBasket
+      : rawBugBasket.map((b) =>
+          b && b.bugId
+            ? {
+                ...b,
+                xuValue: computeBugXuValue(getBugDef(b.bugId), b.weightKg ?? 0.05),
+              }
+            : b,
+        );
 
     const fishBasketCounts: Record<string, number> = {};
     for (const f of loadedFishBasket) {
@@ -1238,6 +1354,12 @@ export function loadTownPlayerState(): TownPlayerState {
       mergedInventory.mat_wood = Math.max(4, mergedInventory.mat_wood ?? 0);
       mergedInventory.mat_stone = Math.max(3, mergedInventory.mat_stone ?? 0);
     }
+    if (typeof mergedInventory.ing_apple === 'number') {
+      mergedInventory.ing_apple = Math.max(0, Math.min(MAX_WILD_FRUIT_STACK, mergedInventory.ing_apple));
+    }
+    if (typeof mergedInventory.ing_berry === 'number') {
+      mergedInventory.ing_berry = Math.max(0, Math.min(MAX_WILD_FRUIT_STACK, mergedInventory.ing_berry));
+    }
 
     const basePlots = createInitialFarmPlots();
     const mergedFarmPlots: Record<string, FarmPlotState> = { ...basePlots };
@@ -1317,6 +1439,37 @@ export function loadTownPlayerState(): TownPlayerState {
       wardrobeShopMigrationV1: true,
       critterBookZeroMigrationV1: true,
       starterEncyclopediaX1V2: true,
+      economyUpdateV2Migrated: true,
+      economyUpdateV3Migrated: true,
+      dailyQuestDate:
+        typeof parsed.dailyQuestDate === 'string' && parsed.dailyQuestDate === getLocalDateKey()
+          ? parsed.dailyQuestDate
+          : getLocalDateKey(),
+      dailyQuests:
+        parsed.dailyQuestDate === getLocalDateKey() &&
+        Array.isArray(parsed.dailyQuests) &&
+        parsed.dailyQuests.length === 5
+          ? parsed.dailyQuests
+          : generateDailyQuests(getLocalDateKey()),
+      dailyQuestBonusClaimed:
+        parsed.dailyQuestDate === getLocalDateKey()
+          ? Boolean(parsed.dailyQuestBonusClaimed)
+          : false,
+      monkiOrders:
+        Array.isArray(parsed.monkiOrders) && parsed.monkiOrders.length === 8
+          ? parsed.monkiOrders
+          : createInitialMonkiOrderSlots(),
+      monkiDailyDate:
+        typeof parsed.monkiDailyDate === 'string'
+          ? parsed.monkiDailyDate
+          : getLocalDateKey(),
+      monkiDailyCount:
+        typeof parsed.monkiDailyCount === 'number'
+          ? Math.max(0, parsed.monkiDailyCount)
+          : 0,
+      monkiClaimedMilestones: Array.isArray(parsed.monkiClaimedMilestones)
+        ? parsed.monkiClaimedMilestones
+        : [],
       farmPlots: mergedFarmPlots,
       farmTickAt: typeof parsed.farmTickAt === 'number' ? parsed.farmTickAt : Date.now(),
       cowMilkReadyAt:
@@ -1333,7 +1486,19 @@ export function loadTownPlayerState(): TownPlayerState {
       artisanSlots: Array.isArray(parsed.artisanSlots) ? parsed.artisanSlots : [],
       feedMillSlots: Array.isArray(parsed.feedMillSlots) ? parsed.feedMillSlots : [],
       cropRecords: mergedCropRecords,
-      mutatedCropBasket: Array.isArray(parsed.mutatedCropBasket) ? parsed.mutatedCropBasket : [],
+      mutatedCropBasket: Array.isArray(parsed.mutatedCropBasket)
+        ? parsed.economyUpdateV2Migrated
+          ? parsed.mutatedCropBasket
+          : parsed.mutatedCropBasket.map((m) => {
+              const c = getCropById(m.cropId);
+              return c
+                ? {
+                    ...m,
+                    xuValue: computeMutatedCropXuValue(c, m.variant, m.weightKg),
+                  }
+                : m;
+            })
+        : [],
       fishBasket: loadedFishBasket,
       bugBasket: loadedBugBasket,
       fishRecords: mergedFishRecords,
@@ -1380,7 +1545,8 @@ export function loadTownPlayerState(): TownPlayerState {
           : {},
     };
 
-    return applyOfflineFarmProgression(hydrated, Date.now());
+    const progressed = applyOfflineFarmProgression(hydrated, Date.now());
+    return ensureMonkiDailyState(progressed, Date.now());
   } catch {
     return def;
   }

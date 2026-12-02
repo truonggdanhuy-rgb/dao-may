@@ -692,34 +692,48 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
             )}
 
             {wardrobeTab === 'mount' && (
-              <div className="grid grid-cols-3 gap-1.5">
-                {MOUNT_OPTIONS.filter(
-                  (opt) => opt.id === 'none' || unlockedMounts.includes(opt.id),
-                ).map((opt) => {
-                  const selected = (outfit.mount ?? 'none') === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => onChangeOutfit({ ...outfit, mount: opt.id })}
-                      className={`relative flex flex-col items-center justify-center rounded-xl border p-1.5 transition-colors ${
-                        selected
-                          ? 'border-[#18181B] bg-[#F4F4F5] text-[#18181B]'
-                          : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
-                      }`}
-                    >
-                      {opt.tier && (
-                        <span className="absolute right-1 top-1 rounded bg-[#18181B] px-1 text-[8.5px] font-black leading-tight text-white">
-                          {opt.tier}
+              <div className="space-y-2">
+                {happiness <= 0 && (
+                  <div className="rounded-xl border border-[#F5C2C7] bg-[#FFF1F2] px-2.5 py-1.5 text-[10px] font-bold text-[#B91C1C]">
+                    Vui vẻ đang ở 0%! Hãy hồi phục Vui vẻ trước khi cưỡi thú cưỡi.
+                  </div>
+                )}
+                <div className="grid grid-cols-3 gap-1.5">
+                  {MOUNT_OPTIONS.filter(
+                    (opt) => opt.id === 'none' || unlockedMounts.includes(opt.id),
+                  ).map((opt) => {
+                    const selected = (outfit.mount ?? 'none') === opt.id;
+                    const blockedByHappiness = happiness <= 0 && opt.id !== 'none';
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={blockedByHappiness}
+                        onClick={() => {
+                          if (blockedByHappiness) return;
+                          onChangeOutfit({ ...outfit, mount: opt.id });
+                        }}
+                        className={`relative flex flex-col items-center justify-center rounded-xl border p-1.5 transition-colors ${
+                          blockedByHappiness
+                            ? 'cursor-not-allowed border-[#E6DAC6] bg-[#F5EFE6] text-[#9A8B7A] opacity-60'
+                            : selected
+                              ? 'border-[#18181B] bg-[#F4F4F5] text-[#18181B]'
+                              : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#5A4E43] hover:bg-[#F3E9D8]'
+                        }`}
+                      >
+                        {opt.tier && (
+                          <span className="absolute right-1 top-1 rounded bg-[#18181B] px-1 text-[8.5px] font-black leading-tight text-white">
+                            {opt.tier}
+                          </span>
+                        )}
+                        <MountItemIcon id={opt.id} />
+                        <span className="mt-0.5 whitespace-nowrap text-[9.5px] font-semibold leading-tight">
+                          {SHORT_MOUNT_LABELS[opt.id]}
                         </span>
-                      )}
-                      <MountItemIcon id={opt.id} />
-                      <span className="mt-0.5 whitespace-nowrap text-[9.5px] font-semibold leading-tight">
-                        {SHORT_MOUNT_LABELS[opt.id]}
-                      </span>
-                    </button>
-                  );
-                })}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>

@@ -35,6 +35,7 @@ import {
 import { buildBug3DMesh, BugRigMesh } from '../features/bugs/bugAssets';
 import {
   BugDef,
+  computeBugXuValue,
   pickBugForBehavior,
   rollBugWeight,
 } from '../features/bugs/bugCatalog';
@@ -2418,7 +2419,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
 
     const def = bestSlot.def;
     const weightKg = rollBugWeight(def);
-    const xuValue = def.rarity === 'rare' ? 2 : 1;
+    const xuValue = computeBugXuValue(def, weightKg);
 
     bestSlot.active = false;
     bestSlot.cooldown = 28.0 + Math.random() * 18.0;

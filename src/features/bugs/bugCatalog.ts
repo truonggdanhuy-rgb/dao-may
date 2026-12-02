@@ -390,3 +390,44 @@ export function rollBugWeight(def: BugDef): number {
     def.minWeightKg + Math.random() * (def.maxWeightKg - def.minWeightKg);
   return Math.round(raw * 100) / 100;
 }
+
+const BUG_XU_RANGES: Record<string, [number, number]> = {
+  bug_ladybug: [5, 9],
+  bug_yellow_butterfly: [5, 9],
+  bug_sky_butterfly: [6, 10],
+  bug_mist_firefly: [6, 10],
+  bug_red_dragonfly: [7, 12],
+  bug_jade_dragonfly: [8, 13],
+  bug_summer_cicada: [7, 12],
+  bug_brown_dung: [9, 14],
+  bug_rhino_beetle: [10, 15],
+  bug_stream_frog: [10, 16],
+  bug_sakura_butterfly: [28, 42],
+  bug_jewel_beetle: [38, 56],
+  bug_golden_stag: [50, 74],
+  bug_golden_frog: [62, 90],
+  bug_cave_firefly: [12, 18],
+  bug_cave_glow_moth: [13, 19],
+  bug_cave_fairy_butterfly: [13, 20],
+  bug_cave_crystal_beetle: [15, 22],
+  bug_cave_moss_ladybug: [42, 60],
+  bug_cave_star_stag: [58, 84],
+};
+
+export function computeBugXuValue(def: BugDef, weightKg: number): number {
+  const span = def.maxWeightKg - def.minWeightKg;
+  const ratio =
+    span > 0
+      ? Math.max(0, Math.min(1, (weightKg - def.minWeightKg) / span))
+      : 0.5;
+  const range =
+    BUG_XU_RANGES[def.id] ??
+    (def.rarity === 'rare'
+      ? def.habitat === 'cave'
+        ? [42, 76]
+        : [34, 65]
+      : def.habitat === 'cave'
+        ? [12, 20]
+        : [6, 12]);
+  return Math.round(range[0] + ratio * (range[1] - range[0]));
+}

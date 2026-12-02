@@ -15,6 +15,7 @@ import {
   HIVE_FORAGE_SECONDS,
   HIVE_MAX_HONEY,
   HIVE_NECTAR_PER_JAR,
+  VALLEY_SUPPLY_CATALOG,
 } from '../features/farming/farmingCatalog';
 import { TownPlayerState } from '../types/townSystem';
 import { Item3DIcon } from './Item3DIcon';
@@ -65,6 +66,8 @@ export const ValleyAnimalModal: React.FC<ValleyAnimalModalProps> = ({
   const feedCount = townState.inventory.item_animal_feed ?? 0;
   const medCount = townState.inventory.item_animal_med ?? 0;
   const bushInBag = townState.inventory.item_nectar_bush ?? 0;
+  const nectarCost =
+    VALLEY_SUPPLY_CATALOG.find((s) => s.id === 'item_nectar_bush')?.costXu ?? 18;
 
   const activeBushes = townState.nectarBushes.filter((b) => b.nectarLeft > 0);
   const totalNectarDrops = activeBushes.reduce((s, b) => s + b.nectarLeft, 0);
@@ -289,16 +292,16 @@ export const ValleyAnimalModal: React.FC<ValleyAnimalModalProps> = ({
                   {onBuyNectarBush && (
                     <button
                       type="button"
-                      disabled={townState.xuMay < 1}
+                      disabled={townState.xuMay < nectarCost}
                       onClick={onBuyNectarBush}
                       className={`flex items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-extrabold whitespace-nowrap ${
-                        townState.xuMay >= 1
+                        townState.xuMay >= nectarCost
                           ? 'bg-[#D97706] text-white hover:bg-[#B45309] active:scale-95'
                           : 'cursor-not-allowed bg-[#EAE2D4] text-[#8F8070]'
                       }`}
                     >
                       <Sparkles className="h-3.5 w-3.5" />
-                      <span>Mua bụi · 1 Xu</span>
+                      <span>Mua bụi · {nectarCost} Xu</span>
                     </button>
                   )}
                 </div>

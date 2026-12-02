@@ -10,6 +10,7 @@ import {
 import { createCompatibleRenderer } from '../engine/rendererSetup';
 import { CritterCharacterRig } from '../characters/characterRig';
 import { JACOB_INITIAL_SPAWN, JacobBearNpc } from '../characters/jacobNpc';
+import { MonkiNpc } from '../characters/monkiNpc';
 import { PetCompanion } from '../characters/petCompanion';
 import { TownNpcManager } from '../characters/townNpcs';
 import {
@@ -110,6 +111,7 @@ interface CharacterViewportProps {
   jumpSignal: number;
   balloonLabelRef: React.RefObject<HTMLDivElement | null>;
   jacobLabelRef: React.RefObject<HTMLDivElement | null>;
+  monkiLabelRef?: React.RefObject<HTMLDivElement | null>;
   questBoardLabelRef: React.RefObject<HTMLDivElement | null>;
   caveSignLabelRef?: React.RefObject<HTMLDivElement | null>;
   soupPotLabelRef?: React.RefObject<HTMLDivElement | null>;
@@ -129,6 +131,8 @@ interface CharacterViewportProps {
   picnicSeatSignal?: number;
   jacobOpen?: boolean;
   jacobWaveSignal?: number;
+  monkiOpen?: boolean;
+  monkiWaveSignal?: number;
   activeTownNpcId?: TownBuildingId | null;
   townNpcWaveSignal?: { id: TownBuildingId; seq: number } | null;
   onActionCancel?: () => void;
@@ -139,6 +143,8 @@ interface CharacterViewportProps {
   onActivePicnicSeatChange?: (seatId: number | null) => void;
   onJacobProximityChange?: (near: boolean) => void;
   onInteractJacob?: () => void;
+  onMonkiProximityChange?: (near: boolean) => void;
+  onInteractMonki?: () => void;
   onQuestBoardProximityChange?: (near: boolean) => void;
   onInteractQuestBoard?: () => void;
   onCaveSignProximityChange?: (near: boolean) => void;
@@ -278,6 +284,8 @@ const _targetLookAt = new THREE.Vector3();
 const _balloonProj = new THREE.Vector3();
 const _jacobProj = new THREE.Vector3();
 const _jacobHead = new THREE.Vector3();
+const _monkiProj = new THREE.Vector3();
+const _monkiHead = new THREE.Vector3();
 const _townNpcProj = new THREE.Vector3();
 const _townNpcHead = new THREE.Vector3();
 const _petProj = new THREE.Vector3();
@@ -301,6 +309,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   jumpSignal,
   balloonLabelRef,
   jacobLabelRef,
+  monkiLabelRef,
   questBoardLabelRef,
   caveSignLabelRef,
   soupPotLabelRef,
@@ -320,6 +329,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   picnicSeatSignal = 0,
   jacobOpen = false,
   jacobWaveSignal = 0,
+  monkiOpen = false,
+  monkiWaveSignal = 0,
   activeTownNpcId = null,
   townNpcWaveSignal = null,
   onActionCancel,
@@ -330,6 +341,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onActivePicnicSeatChange,
   onJacobProximityChange,
   onInteractJacob,
+  onMonkiProximityChange,
+  onInteractMonki,
   onQuestBoardProximityChange,
   onInteractQuestBoard,
   onCaveSignProximityChange,
@@ -420,6 +433,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
   const rigRef = useRef<CritterCharacterRig | null>(null);
   const jacobRef = useRef<JacobBearNpc | null>(null);
+  const monkiRef = useRef<MonkiNpc | null>(null);
   const petRef = useRef<PetCompanion | null>(null);
   const townNpcManagerRef = useRef<TownNpcManager | null>(null);
   const stageRef = useRef<ReturnType<typeof createSkyIslandStage> | null>(null);
@@ -430,6 +444,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   const actionRef = useRef<ActionType>(action);
   const jacobOpenRef = useRef<boolean>(jacobOpen);
   jacobOpenRef.current = jacobOpen;
+  const monkiOpenRef = useRef<boolean>(monkiOpen);
+  monkiOpenRef.current = monkiOpen;
   const activeTownNpcIdRef = useRef<TownBuildingId | null>(activeTownNpcId);
   activeTownNpcIdRef.current = activeTownNpcId;
   const selectedPicnicSeatRef = useRef<number | null>(selectedPicnicSeat);
@@ -450,6 +466,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onJacobProximityRef.current = onJacobProximityChange;
   const onInteractJacobRef = useRef(onInteractJacob);
   onInteractJacobRef.current = onInteractJacob;
+  const onMonkiProximityRef = useRef(onMonkiProximityChange);
+  onMonkiProximityRef.current = onMonkiProximityChange;
+  const onInteractMonkiRef = useRef(onInteractMonki);
+  onInteractMonkiRef.current = onInteractMonki;
   const onQuestBoardProximityRef = useRef(onQuestBoardProximityChange);
   onQuestBoardProximityRef.current = onQuestBoardProximityChange;
   const onInteractQuestBoardRef = useRef(onInteractQuestBoard);
@@ -665,6 +685,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   }, [jacobWaveSignal]);
 
   useEffect(() => {
+    if (monkiWaveSignal > 0) {
+      monkiRef.current?.triggerWave();
+    }
+  }, [monkiWaveSignal]);
+
+  useEffect(() => {
     if (townNpcWaveSignal) {
       townNpcManagerRef.current?.triggerWave(townNpcWaveSignal.id);
     }
@@ -785,6 +811,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
     let houseStage: HouseStageWorld | null = null;
     let rig: CritterCharacterRig | null = null;
     let jacob: JacobBearNpc | null = null;
+    let monki: MonkiNpc | null = null;
     let pet: PetCompanion | null = null;
     let townNpcs: TownNpcManager | null = null;
     let bugManager: BugWorldManager | null = null;
@@ -1383,8 +1410,13 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         );
         jacobRef.current = jacob;
         scene.add(jacob.root);
+
+        monki = new MonkiNpc(10.6);
+        monkiRef.current = monki;
+        scene.add(monki.root);
       } else {
         jacobRef.current = null;
+        monkiRef.current = null;
       }
 
       pet = new PetCompanion(activePetIdRef.current ?? 'pet_mouse');
@@ -1424,6 +1456,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let lastSeatZoneKey = '';
       let activeZoneSeats: PicnicSeatInfo[] = [];
       let lastNearJacob = false;
+      let lastNearMonki = false;
       let lastNearQuestBoard = false;
       let lastNearCaveSign = false;
       let lastNearSoupPot = false;
@@ -2301,6 +2334,21 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
 
           if (questBoardAnchor && playerY >= 9.5 && playerY < 16.5) {
+            if (monki) {
+              const mDist = Math.hypot(
+                rig.root.position.x - monki.monkiGroup.position.x,
+                rig.root.position.z - monki.monkiGroup.position.z,
+              );
+              if (mDist <= 4.3) {
+                const monkiHits = _raycaster.intersectObjects(monki.rayTargets, false);
+                if (monkiHits.length > 0) {
+                  onClosePetMenuRef.current?.();
+                  onInteractMonkiRef.current?.();
+                  return;
+                }
+              }
+            }
+
             if (townNpcs) {
               const npcHits = _raycaster.intersectObjects(townNpcs.allRayTargets, false);
               if (npcHits.length > 0) {
@@ -3170,16 +3218,30 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                     curAirHeight,
                   );
                 }
-              } else if (townNpcs && playerY >= 10.2 && playerY < 15.8) {
-                const afterNpc = townNpcs.resolvePlayerCollision(resolved.x, resolved.z, 0.36);
-                if (afterNpc.x !== resolved.x || afterNpc.z !== resolved.z) {
-                  resolved = activeResolveCollision(
-                    afterNpc.x,
-                    afterNpc.z,
-                    0.36,
-                    playerY,
-                    curAirHeight,
-                  );
+              } else if (playerY >= 10.2 && playerY < 15.8) {
+                if (townNpcs) {
+                  const afterNpc = townNpcs.resolvePlayerCollision(resolved.x, resolved.z, 0.36);
+                  if (afterNpc.x !== resolved.x || afterNpc.z !== resolved.z) {
+                    resolved = activeResolveCollision(
+                      afterNpc.x,
+                      afterNpc.z,
+                      0.36,
+                      playerY,
+                      curAirHeight,
+                    );
+                  }
+                }
+                if (monki) {
+                  const afterMonki = monki.resolveCollision(resolved.x, resolved.z, 0.36);
+                  if (afterMonki.x !== resolved.x || afterMonki.z !== resolved.z) {
+                    resolved = activeResolveCollision(
+                      afterMonki.x,
+                      afterMonki.z,
+                      0.36,
+                      playerY,
+                      curAirHeight,
+                    );
+                  }
                 }
               }
 
@@ -3442,6 +3504,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             rig.root.position.z,
             !isClimbing && playerY >= 10.2 && playerY < 15.8,
             activeTownNpcIdRef.current ?? null,
+          );
+          monki?.update(
+            delta,
+            elapsed,
+            rig.root.position.x,
+            rig.root.position.z,
+            !isClimbing && playerY >= 10.2 && playerY < 15.8,
+            monkiOpenRef.current,
+            activeGroundHeight,
           );
         }
         bugManager?.update(
@@ -4624,6 +4695,33 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onJacobProximityRef.current?.(isNearJacob);
         }
 
+        // Zero-GC 3D-to-2D projection for "Monki" merchant NPC beside his produce cart
+        let isNearMonki = false;
+        if (monki && !isClimbing && !inCaveRuntime && playerY >= 10.2 && playerY < 15.8) {
+          const mDist = Math.hypot(
+            charPos.x - monki.monkiGroup.position.x,
+            charPos.z - monki.monkiGroup.position.z,
+          );
+          if (mDist < 4.0) {
+            monki.getHeadAnchor(_monkiHead);
+            _monkiProj.copy(_monkiHead).project(camera);
+            if (_monkiProj.z <= 1) {
+              isNearMonki = true;
+              if (monkiLabelRef?.current) {
+                const w = container.clientWidth || window.innerWidth;
+                const h = container.clientHeight || window.innerHeight;
+                const sx = (_monkiProj.x * 0.5 + 0.5) * w;
+                const sy = (-_monkiProj.y * 0.5 + 0.5) * h;
+                monkiLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+              }
+            }
+          }
+        }
+        if (isNearMonki !== lastNearMonki) {
+          lastNearMonki = isNearMonki;
+          onMonkiProximityRef.current?.(isNearMonki);
+        }
+
         // Zero-GC 3D-to-2D projection for "Bảng nhiệm vụ" in Upper Town Square
         let isNearQuestBoard = false;
         if (questBoardAnchor && !isClimbing && !inCaveRuntime && playerY >= 10.2 && playerY < 15.8) {
@@ -4761,6 +4859,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           !isClimbing &&
           activeSeatId === null &&
           !jacobOpenRef.current &&
+          !monkiOpenRef.current &&
           activeTownNpcIdRef.current === null
         ) {
           const isAxe = isAxeTool(activeToolId);
@@ -4814,6 +4913,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           activeSeatId === null &&
           fishingPhase === 'idle' &&
           !jacobOpenRef.current &&
+          !monkiOpenRef.current &&
           activeTownNpcIdRef.current === null
         ) {
           const activePlateau: 'lower' | 'upper' | null =
@@ -4849,6 +4949,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           !isAirborne &&
           activeSeatId === null &&
           !jacobOpenRef.current &&
+          !monkiOpenRef.current &&
           activeTownNpcIdRef.current === null
         ) {
           nextWaterSpot = findWaterFishingSpot(
@@ -4973,6 +5074,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         controls?.dispose();
         rig?.dispose();
         jacob?.dispose();
+        monki?.dispose();
         pet?.dispose();
         townNpcs?.dispose();
         bugManager?.dispose();
@@ -5041,6 +5143,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         }
         rigRef.current = null;
         jacobRef.current = null;
+        monkiRef.current = null;
         petRef.current = null;
         townNpcManagerRef.current = null;
         stageRef.current = null;

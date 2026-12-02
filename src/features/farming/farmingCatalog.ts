@@ -28,12 +28,12 @@ export const CROP_CATALOG: CropDef[] = [
     harvestItemId: 'ing_strawberry',
     harvestName: 'Dâu Tây Mọng',
     harvestQty: 2,
-    growSeconds: 32,
+    growSeconds: 45,
     waterSpeedMultiplier: 1.35,
     minWeightKg: 0.25,
     maxWeightKg: 0.75,
     color: '#EC4899',
-    seedBarter: { itemId: 'mat_wood', qty: 1 },
+    seedBarter: { itemId: 'mat_wood', qty: 2 },
   },
   {
     id: 'wheat',
@@ -42,12 +42,12 @@ export const CROP_CATALOG: CropDef[] = [
     harvestItemId: 'ing_flour',
     harvestName: 'Bột Mì Thơm',
     harvestQty: 2,
-    growSeconds: 40,
+    growSeconds: 55,
     waterSpeedMultiplier: 1.35,
     minWeightKg: 0.4,
     maxWeightKg: 1.2,
     color: '#EAB308',
-    seedBarter: { itemId: 'mat_wood', qty: 1 },
+    seedBarter: { itemId: 'mat_wood', qty: 2 },
   },
   {
     id: 'carrot',
@@ -56,12 +56,12 @@ export const CROP_CATALOG: CropDef[] = [
     harvestItemId: 'ing_carrot',
     harvestName: 'Cà Rốt Giòn',
     harvestQty: 2,
-    growSeconds: 48,
+    growSeconds: 70,
     waterSpeedMultiplier: 1.35,
     minWeightKg: 0.35,
     maxWeightKg: 1.15,
     color: '#F97316',
-    seedBarter: { itemId: 'mat_wood', qty: 1 },
+    seedBarter: { itemId: 'mat_wood', qty: 2 },
   },
   {
     id: 'tomato',
@@ -70,12 +70,12 @@ export const CROP_CATALOG: CropDef[] = [
     harvestItemId: 'ing_tomato',
     harvestName: 'Cà Chua Bi',
     harvestQty: 2,
-    growSeconds: 56,
+    growSeconds: 85,
     waterSpeedMultiplier: 1.35,
     minWeightKg: 0.3,
     maxWeightKg: 0.95,
     color: '#EF4444',
-    seedBarter: { itemId: 'mat_wood', qty: 1 },
+    seedBarter: { itemId: 'mat_wood', qty: 2 },
   },
   {
     id: 'corn',
@@ -84,12 +84,12 @@ export const CROP_CATALOG: CropDef[] = [
     harvestItemId: 'ing_corn',
     harvestName: 'Bắp Ngọt Vàng',
     harvestQty: 2,
-    growSeconds: 68,
+    growSeconds: 105,
     waterSpeedMultiplier: 1.35,
     minWeightKg: 0.45,
     maxWeightKg: 1.35,
     color: '#FACC15',
-    seedCostXu: 1,
+    seedCostXu: 12,
   },
   {
     id: 'pumpkin',
@@ -98,12 +98,12 @@ export const CROP_CATALOG: CropDef[] = [
     harvestItemId: 'ing_pumpkin',
     harvestName: 'Bí Ngô Tròn',
     harvestQty: 1,
-    growSeconds: 88,
+    growSeconds: 140,
     waterSpeedMultiplier: 1.35,
     minWeightKg: 3.2,
     maxWeightKg: 6.4,
     color: '#EA580C',
-    seedCostXu: 1,
+    seedCostXu: 21,
   },
   // Base Flowers (Sold by Farmer Tom, cross-breed when planted adjacent & watered!)
   {
@@ -113,14 +113,14 @@ export const CROP_CATALOG: CropDef[] = [
     harvestItemId: 'ing_tulip_red',
     harvestName: 'Hoa Tulip Đỏ',
     harvestQty: 1,
-    growSeconds: 36,
+    growSeconds: 50,
     waterSpeedMultiplier: 1.35,
     minWeightKg: 0.12,
     maxWeightKg: 0.28,
     color: '#EF4444',
     isFlower: true,
     flowerSpecies: 'tulip',
-    seedBarter: { itemId: 'mat_stone', qty: 1 },
+    seedBarter: { itemId: 'mat_stone', qty: 2 },
   },
   {
     id: 'tulip_white',
@@ -129,14 +129,14 @@ export const CROP_CATALOG: CropDef[] = [
     harvestItemId: 'ing_tulip_white',
     harvestName: 'Hoa Tulip Trắng',
     harvestQty: 1,
-    growSeconds: 36,
+    growSeconds: 50,
     waterSpeedMultiplier: 1.35,
     minWeightKg: 0.12,
     maxWeightKg: 0.28,
     color: '#F8FAFC',
     isFlower: true,
     flowerSpecies: 'tulip',
-    seedBarter: { itemId: 'mat_stone', qty: 1 },
+    seedBarter: { itemId: 'mat_stone', qty: 2 },
   },
   {
     id: 'tulip_yellow',
@@ -145,14 +145,14 @@ export const CROP_CATALOG: CropDef[] = [
     harvestItemId: 'ing_tulip_yellow',
     harvestName: 'Hoa Tulip Vàng',
     harvestQty: 1,
-    growSeconds: 36,
+    growSeconds: 50,
     waterSpeedMultiplier: 1.35,
     minWeightKg: 0.12,
     maxWeightKg: 0.28,
     color: '#FACC15',
     isFlower: true,
     flowerSpecies: 'tulip',
-    seedBarter: { itemId: 'mat_stone', qty: 1 },
+    seedBarter: { itemId: 'mat_stone', qty: 2 },
   },
   {
     id: 'rose_red',
@@ -161,14 +161,14 @@ export const CROP_CATALOG: CropDef[] = [
     harvestItemId: 'ing_rose_red',
     harvestName: 'Hoa Hồng Đỏ',
     harvestQty: 1,
-    growSeconds: 42,
+    growSeconds: 65,
     waterSpeedMultiplier: 1.35,
     minWeightKg: 0.15,
     maxWeightKg: 0.34,
     color: '#E11D48',
     isFlower: true,
     flowerSpecies: 'rose',
-    seedCostXu: 1,
+    seedCostXu: 15,
   },
   {
     id: 'rose_white',
@@ -177,14 +177,14 @@ export const CROP_CATALOG: CropDef[] = [
     harvestItemId: 'ing_rose_white',
     harvestName: 'Hoa Hồng Trắng',
     harvestQty: 1,
-    growSeconds: 42,
+    growSeconds: 65,
     waterSpeedMultiplier: 1.35,
     minWeightKg: 0.15,
     maxWeightKg: 0.34,
     color: '#FFFDF7',
     isFlower: true,
     flowerSpecies: 'rose',
-    seedCostXu: 1,
+    seedCostXu: 15,
   },
 ];
 
@@ -245,6 +245,7 @@ export interface KitchenRecipeDef {
   name: string;
   category?: 'savory' | 'sweet';
   cookSeconds: number;
+  sellPriceXu: number;
   ingredients: { itemId: string; qty: number }[];
   energyGain: number;
   happinessGain: number;
@@ -256,7 +257,8 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     id: 'dish_tomato_egg',
     name: 'Đĩa Trứng Cà Chua',
     category: 'savory',
-    cookSeconds: 8,
+    cookSeconds: 12,
+    sellPriceXu: 20,
     ingredients: [
       { itemId: 'ing_egg', qty: 1 },
       { itemId: 'ing_tomato', qty: 1 },
@@ -269,7 +271,8 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     id: 'dish_strawberry_cake',
     name: 'Bánh Kem Dâu Mây',
     category: 'sweet',
-    cookSeconds: 10,
+    cookSeconds: 16,
+    sellPriceXu: 30,
     ingredients: [
       { itemId: 'ing_strawberry', qty: 1 },
       { itemId: 'ing_milk', qty: 1 },
@@ -283,7 +286,8 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     id: 'dish_honey_pancake',
     name: 'Bánh Kếch Mật Ong',
     category: 'sweet',
-    cookSeconds: 9,
+    cookSeconds: 16,
+    sellPriceXu: 40,
     ingredients: [
       { itemId: 'ing_flour', qty: 1 },
       { itemId: 'ing_milk', qty: 1 },
@@ -297,7 +301,8 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     id: 'dish_berry_crepe',
     name: 'Bánh Crepe Quả Mọng',
     category: 'sweet',
-    cookSeconds: 9,
+    cookSeconds: 15,
+    sellPriceXu: 26,
     ingredients: [
       { itemId: 'ing_flour', qty: 1 },
       { itemId: 'ing_egg', qty: 1 },
@@ -311,7 +316,8 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     id: 'dish_strawberry_parfait',
     name: 'Kem Ly Dâu Tây Mây',
     category: 'sweet',
-    cookSeconds: 8,
+    cookSeconds: 15,
+    sellPriceXu: 42,
     ingredients: [
       { itemId: 'ing_strawberry', qty: 1 },
       { itemId: 'ing_milk', qty: 1 },
@@ -325,7 +331,8 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     id: 'dish_floral_macaron',
     name: 'Đĩa Macaron Hoa Ngọt',
     category: 'sweet',
-    cookSeconds: 10,
+    cookSeconds: 18,
+    sellPriceXu: 46,
     ingredients: [
       { itemId: 'ing_flour', qty: 1 },
       { itemId: 'ing_egg', qty: 1 },
@@ -340,7 +347,8 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     id: 'dish_pumpkin_soup',
     name: 'Súp Bí Ngô Kem Sữa',
     category: 'savory',
-    cookSeconds: 10,
+    cookSeconds: 16,
+    sellPriceXu: 44,
     ingredients: [
       { itemId: 'ing_pumpkin', qty: 1 },
       { itemId: 'ing_milk', qty: 1 },
@@ -353,7 +361,8 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     id: 'dish_butter_corn',
     name: 'Bắp Nướng Bơ Mật',
     category: 'savory',
-    cookSeconds: 8,
+    cookSeconds: 14,
+    sellPriceXu: 28,
     ingredients: [
       { itemId: 'ing_corn', qty: 1 },
       { itemId: 'ing_milk', qty: 1 },
@@ -366,7 +375,8 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     id: 'dish_carrot_cookies',
     name: 'Bánh Quy Cà Rốt',
     category: 'sweet',
-    cookSeconds: 9,
+    cookSeconds: 14,
+    sellPriceXu: 28,
     ingredients: [
       { itemId: 'ing_carrot', qty: 1 },
       { itemId: 'ing_egg', qty: 1 },
@@ -380,7 +390,8 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     id: 'dish_custard_pudding',
     name: 'Pudding Trứng Sữa',
     category: 'sweet',
-    cookSeconds: 8,
+    cookSeconds: 12,
+    sellPriceXu: 28,
     ingredients: [
       { itemId: 'ing_egg', qty: 1 },
       { itemId: 'ing_milk', qty: 1 },
@@ -393,7 +404,8 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     id: 'dish_farm_salad',
     name: 'Salad Cầu Vồng Vườn',
     category: 'savory',
-    cookSeconds: 8,
+    cookSeconds: 14,
+    sellPriceXu: 24,
     ingredients: [
       { itemId: 'ing_carrot', qty: 1 },
       { itemId: 'ing_tomato', qty: 1 },
@@ -407,7 +419,8 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     id: 'dish_apple_pie',
     name: 'Bánh Pie Táo Thung Lũng',
     category: 'sweet',
-    cookSeconds: 11,
+    cookSeconds: 16,
+    sellPriceXu: 28,
     ingredients: [
       { itemId: 'ing_apple', qty: 1 },
       { itemId: 'ing_egg', qty: 1 },
@@ -421,7 +434,8 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     id: 'dish_cheese_toast',
     name: 'Bánh Mì Nướng Phô Mai',
     category: 'savory',
-    cookSeconds: 10,
+    cookSeconds: 20,
+    sellPriceXu: 74,
     ingredients: [
       { itemId: 'art_butter_bread', qty: 1 },
       { itemId: 'art_cheese', qty: 1 },
@@ -434,7 +448,8 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     id: 'dish_jam_tea_set',
     name: 'Set Trà Hoa & Mứt Dâu',
     category: 'sweet',
-    cookSeconds: 10,
+    cookSeconds: 20,
+    sellPriceXu: 70,
     ingredients: [
       { itemId: 'art_flower_tea', qty: 1 },
       { itemId: 'art_strawberry_jam', qty: 1 },
@@ -454,6 +469,7 @@ export interface ArtisanRecipeDef {
   name: string;
   machineLabel: string;
   processSeconds: number;
+  sellPriceXu: number;
   ingredients: { itemId: string; qty: number; anyFlower?: boolean }[];
   energyGain: number;
   happinessGain: number;
@@ -465,7 +481,8 @@ export const ARTISAN_RECIPES: ArtisanRecipeDef[] = [
     id: 'art_strawberry_jam',
     name: 'Mứt Dâu Tây',
     machineLabel: 'Nồi Ép Mứt',
-    processSeconds: 14,
+    processSeconds: 20,
+    sellPriceXu: 14,
     ingredients: [{ itemId: 'ing_strawberry', qty: 2 }],
     energyGain: 16,
     happinessGain: 18,
@@ -475,7 +492,8 @@ export const ARTISAN_RECIPES: ArtisanRecipeDef[] = [
     id: 'art_cheese',
     name: 'Phô Mai Vàng',
     machineLabel: 'Máy Ủ Phô Mai',
-    processSeconds: 16,
+    processSeconds: 24,
+    sellPriceXu: 28,
     ingredients: [{ itemId: 'ing_milk', qty: 2 }],
     energyGain: 20,
     happinessGain: 14,
@@ -485,7 +503,8 @@ export const ARTISAN_RECIPES: ArtisanRecipeDef[] = [
     id: 'art_apple_juice',
     name: 'Nước Ép Táo',
     machineLabel: 'Máy Ép Trái Cây',
-    processSeconds: 12,
+    processSeconds: 18,
+    sellPriceXu: 12,
     ingredients: [{ itemId: 'ing_apple', qty: 2 }],
     energyGain: 18,
     happinessGain: 16,
@@ -495,7 +514,8 @@ export const ARTISAN_RECIPES: ArtisanRecipeDef[] = [
     id: 'art_flower_tea',
     name: 'Trà Hoa Mật Ong',
     machineLabel: 'Ấm Ủ Trà Hoa',
-    processSeconds: 14,
+    processSeconds: 22,
+    sellPriceXu: 32,
     ingredients: [
       { itemId: 'any_flower', qty: 1, anyFlower: true },
       { itemId: 'ing_honey', qty: 1 },
@@ -508,7 +528,8 @@ export const ARTISAN_RECIPES: ArtisanRecipeDef[] = [
     id: 'art_butter_bread',
     name: 'Bánh Mì Bơ Sữa',
     machineLabel: 'Cối Xay & Lò Nướng',
-    processSeconds: 15,
+    processSeconds: 22,
+    sellPriceXu: 22,
     ingredients: [
       { itemId: 'ing_flour', qty: 1 },
       { itemId: 'ing_milk', qty: 1 },
@@ -521,6 +542,35 @@ export const ARTISAN_RECIPES: ArtisanRecipeDef[] = [
 
 export function getArtisanRecipe(artId: string): ArtisanRecipeDef | undefined {
   return ARTISAN_RECIPES.find((r) => r.id === artId);
+}
+
+const FARM_RAW_XU_PRICES: Record<string, number> = {
+  ing_strawberry: 4,
+  ing_flour: 4,
+  ing_carrot: 5,
+  ing_tomato: 5,
+  ing_corn: 6,
+  ing_pumpkin: 18,
+  ing_tulip_red: 7,
+  ing_tulip_white: 7,
+  ing_tulip_yellow: 7,
+  ing_rose_red: 12,
+  ing_rose_white: 12,
+  ing_egg: 7,
+  ing_milk: 10,
+  ing_wool: 14,
+  ing_honey: 13,
+};
+
+export function getFarmItemSellPriceXu(itemId: string): number {
+  if (itemId in FARM_RAW_XU_PRICES) {
+    return FARM_RAW_XU_PRICES[itemId];
+  }
+  const art = getArtisanRecipe(itemId);
+  if (art) return art.sellPriceXu;
+  const dish = getKitchenRecipe(itemId);
+  if (dish) return dish.sellPriceXu;
+  return 0;
 }
 
 export const FLOWER_ITEM_IDS = CROP_CATALOG.filter((c) => c.isFlower).map(
@@ -562,7 +612,7 @@ export interface NectarBushEntry {
 export const NECTAR_BUSH_MAX_DROPS = 15;
 export const HIVE_NECTAR_PER_JAR = 3;
 export const HIVE_MAX_HONEY = 5;
-export const HIVE_FORAGE_SECONDS = 12;
+export const HIVE_FORAGE_SECONDS = 15;
 
 export interface ValleySupplyDef {
   id: 'item_fertilizer' | 'item_animal_feed' | 'item_animal_med' | 'item_nectar_bush';
@@ -579,7 +629,7 @@ export const VALLEY_SUPPLY_CATALOG: ValleySupplyDef[] = [
     name: 'Phân Bón Hữu Cơ',
     effectLabel: 'Lớn nhanh + x2 tỉ lệ đột biến',
     packQty: 3,
-    costXu: 1,
+    costXu: 16,
     color: '#65A30D',
   },
   {
@@ -587,7 +637,7 @@ export const VALLEY_SUPPLY_CATALOG: ValleySupplyDef[] = [
     name: 'Thức Ăn Chăn Nuôi',
     effectLabel: 'Cho Bò / Gà / Cừu ăn no',
     packQty: 4,
-    costXu: 1,
+    costXu: 14,
     color: '#D97706',
   },
   {
@@ -595,7 +645,7 @@ export const VALLEY_SUPPLY_CATALOG: ValleySupplyDef[] = [
     name: 'Thuốc Thú Y',
     effectLabel: 'Chữa khỏi bệnh cho vật nuôi',
     packQty: 2,
-    costXu: 1,
+    costXu: 20,
     color: '#E11D48',
   },
   {
@@ -603,7 +653,7 @@ export const VALLEY_SUPPLY_CATALOG: ValleySupplyDef[] = [
     name: 'Bụi Hoa Mật',
     effectLabel: 'Đặt gần Cây Tổ Ong để ong hút mật (15 giọt)',
     packQty: 1,
-    costXu: 1,
+    costXu: 24,
     color: '#F59E0B',
   },
 ];
@@ -720,11 +770,18 @@ export function computeMutatedCropXuValue(
 ): number {
   if (variant === 'normal') return 0;
   const isPremiumSeed = Boolean(crop.seedCostXu || crop.hybridOnly);
+  if (crop.id === 'pumpkin') {
+    if (variant === 'gold') return 44;
+    if (variant === 'rainbow') return 65;
+    if (weightKg >= 20) return 56;
+    if (weightKg >= 15) return 42;
+    return 30;
+  }
   if (variant === 'gold') {
-    return isPremiumSeed ? 2 : 1;
+    return isPremiumSeed ? 36 : 24;
   }
   if (variant === 'rainbow') {
-    return isPremiumSeed ? 3 : 2;
+    return isPremiumSeed ? 54 : 38;
   }
   // 'giant': scales upward cleanly with weightKg
   const minGiant = crop.minWeightKg * 2.8;
@@ -733,15 +790,10 @@ export function computeMutatedCropXuValue(
     maxGiant > minGiant
       ? Math.max(0, Math.min(1, (weightKg - minGiant) / (maxGiant - minGiant)))
       : 0.5;
-  if (crop.id === 'pumpkin') {
-    if (weightKg >= 20) return 4;
-    if (weightKg >= 14) return 3;
-    return 2;
-  }
   if (isPremiumSeed) {
-    return ratio >= 0.52 ? 3 : 2;
+    return Math.round(22 + ratio * 16); // 22..38 Xu
   }
-  return ratio >= 0.48 ? 2 : 1;
+  return Math.round(14 + ratio * 12); // 14..26 Xu
 }
 
 export interface FeedMillRecipeDef {
@@ -759,7 +811,7 @@ export const FEED_MILL_RECIPES: FeedMillRecipeDef[] = [
     cropItemId: 'ing_flour',
     name: 'Cám Lúa Mì',
     yieldQty: 3,
-    processSeconds: 8,
+    processSeconds: 12,
     color: '#EAB308',
   },
   {
@@ -767,7 +819,7 @@ export const FEED_MILL_RECIPES: FeedMillRecipeDef[] = [
     cropItemId: 'ing_carrot',
     name: 'Viên Cà Rốt',
     yieldQty: 3,
-    processSeconds: 8,
+    processSeconds: 12,
     color: '#F97316',
   },
   {
@@ -775,7 +827,7 @@ export const FEED_MILL_RECIPES: FeedMillRecipeDef[] = [
     cropItemId: 'ing_tomato',
     name: 'Cám Cà Chua',
     yieldQty: 3,
-    processSeconds: 8,
+    processSeconds: 13,
     color: '#EF4444',
   },
   {
@@ -783,7 +835,7 @@ export const FEED_MILL_RECIPES: FeedMillRecipeDef[] = [
     cropItemId: 'ing_corn',
     name: 'Bắp Nghiền Bổ Dưỡng',
     yieldQty: 4,
-    processSeconds: 9,
+    processSeconds: 14,
     color: '#FACC15',
   },
   {
@@ -791,7 +843,7 @@ export const FEED_MILL_RECIPES: FeedMillRecipeDef[] = [
     cropItemId: 'ing_pumpkin',
     name: 'Bánh Nén Bí Ngô',
     yieldQty: 5,
-    processSeconds: 10,
+    processSeconds: 16,
     color: '#EA580C',
   },
 ];
@@ -800,11 +852,11 @@ export function getFeedMillRecipe(id: string): FeedMillRecipeDef | undefined {
   return FEED_MILL_RECIPES.find((r) => r.id === id);
 }
 
-export const COW_MILK_COOLDOWN_MS = 40_000;
-export const COOP_EGG_COOLDOWN_MS = 32_000;
+export const COW_MILK_COOLDOWN_MS = 60_000;
+export const COOP_EGG_COOLDOWN_MS = 45_000;
 export const COOP_MAX_EGGS = 3;
-export const SHEEP_WOOL_COOLDOWN_MS = 45_000;
-export const HIVE_HONEY_COOLDOWN_MS = 36_000;
+export const SHEEP_WOOL_COOLDOWN_MS = 70_000;
+export const HIVE_HONEY_COOLDOWN_MS = 45_000;
 export const MAX_SIMULTANEOUS_COOK_SLOTS = 3;
 export const MAX_ARTISAN_SLOTS = 3;
 export const MAX_FEED_MILL_SLOTS = 3;

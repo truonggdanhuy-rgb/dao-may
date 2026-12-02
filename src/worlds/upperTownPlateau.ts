@@ -1539,6 +1539,7 @@ export function buildUpperTownAndLandmarks(
     }
     if (Math.hypot(px - sakuraX, pz - sakuraZ) < 3.6) return true;
     if (Math.hypot(px - PICNIC_X, pz - PICNIC_Z) < 2.75) return true;
+    if (Math.hypot(px - (-0.35), pz - (-17.8)) < 2.65) return true;
     if (isInsideTownPlazaClearZone(px, pz)) return true;
     return false;
   };

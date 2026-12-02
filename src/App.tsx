@@ -16,6 +16,7 @@ import {
   Egg,
   Fish,
   Flower2,
+  Gift,
   Home,
   LayoutGrid,
   Lightbulb,
@@ -24,6 +25,7 @@ import {
   Moon,
   Move,
   Navigation,
+  PackageCheck,
   PackageMinus,
   Pickaxe,
   RotateCw,
@@ -57,6 +59,7 @@ import { FurnitureModal } from './components/FurnitureModal';
 import { Item3DIcon } from './components/Item3DIcon';
 import { PhoneHUD } from './components/PhoneHUD';
 import { ShopNpcModal } from './components/ShopNpcModal';
+import { MonkiOrderModal } from './components/MonkiOrderModal';
 import { TouchJoystick } from './components/TouchJoystick';
 import {
   ValleyAnimalKind,
@@ -87,8 +90,11 @@ import {
 import {
   CaughtBugEntry,
   CaughtFishEntry,
+  MAX_WILD_FRUIT_STACK,
   PET_CATALOG,
+  PET_FOOD_PACK,
   RestaurantMealDef,
+  TOOL_REPAIR_COST,
   ToolId,
   TownBuildingId,
   TownNpcSpec,
@@ -139,6 +145,7 @@ import {
   NECTAR_BUSH_MAX_DROPS,
   NectarBushEntry,
   SHEEP_WOOL_COOLDOWN_MS,
+  VALLEY_SUPPLY_CATALOG,
   ValleySupplyDef,
   computeMutatedCropXuValue,
   getArtisanRecipe,
@@ -149,6 +156,20 @@ import {
   rollCropHarvestOutcome,
   rollCropMutationVariant,
 } from './features/farming/farmingCatalog';
+import {
+  DAILY_QUEST_ALL_BONUS_XU,
+  DailyQuestKind,
+  applyDailyQuestProgress,
+  ensureDailyQuestState,
+} from './features/quests/dailyQuests';
+import {
+  MONKI_MAX_DAILY_ORDERS,
+  MONKI_MILESTONES,
+  MONKI_TEAR_COOLDOWN_MS,
+  ensureMonkiDailyState,
+  generateMonkiOrder,
+  previewMonkiOrderDelivery,
+} from './features/orders/monkiOrders';
 
 function getOrInitArrivalDate(): string {
   const key = 'daomay_arrival_date';
@@ -252,11 +273,15 @@ export default function App() {
   const [jacobOpen, setJacobOpen] = useState(false);
   const [jacobWaveSignal, setJacobWaveSignal] = useState(0);
   const [jacobMessage, setJacobMessage] = useState(
-    'Chào bạn nhỏ! Chú là Jacob. Chú có thu mua cá và côn trùng bạn bắt được với giá 1 Xu/con nhé!',
+    'Chào bạn nhỏ! Chú là Jacob. Chú thu mua cá và côn trùng theo độ hiếm, cân nặng và khu vực bắt nhé!',
   );
   const [jacobCritterTab, setJacobCritterTab] = useState<'all' | 'fish' | 'bug'>('all');
   const [nearQuestBoard, setNearQuestBoard] = useState(false);
   const [questBoardOpen, setQuestBoardOpen] = useState(false);
+  const [nearMonki, setNearMonki] = useState(false);
+  const [monkiOpen, setMonkiOpen] = useState(false);
+  const [monkiWaveSignal, setMonkiWaveSignal] = useState(0);
+  const [monkiNowMs, setMonkiNowMs] = useState(() => Date.now());
   const [nearCaveSign, setNearCaveSign] = useState(false);
   const [caveGuideOpen, setCaveGuideOpen] = useState(false);
   const [nearSoupPot, setNearSoupPot] = useState(false);
@@ -340,6 +365,7 @@ export default function App() {
   const moveInputRef = useRef({ x: 0, y: 0 });
   const balloonLabelRef = useRef<HTMLDivElement | null>(null);
   const jacobLabelRef = useRef<HTMLDivElement | null>(null);
+  const monkiLabelRef = useRef<HTMLDivElement | null>(null);
   const questBoardLabelRef = useRef<HTMLDivElement | null>(null);
   const caveSignLabelRef = useRef<HTMLDivElement | null>(null);
   const soupPotLabelRef = useRef<HTMLDivElement | null>(null);
@@ -382,7 +408,7 @@ export default function App() {
         ...prev,
         incubatorSlots: prev.incubatorSlots.map((slot) =>
           slot.progress < 100
-            ? { ...slot, progress: Math.min(100, slot.progress + 2.5) }
+            ? { ...slot, progress: Math.min(100, slot.progress + 1.0) }
             : slot,
         ),
       }));
@@ -606,8 +632,210 @@ export default function App() {
   nearbyFruitTreeRef.current = nearbyFruitTree;
   const nearbyHarvestNodeRef = useRef<HarvestNodeInfo | null>(null);
   nearbyHarvestNodeRef.current = nearbyHarvestNode;
+  const energyRef = useRef(energy);
+  energyRef.current = energy;
+  const happinessRef = useRef(happiness);
+  happinessRef.current = happiness;
+
+  const recordQuest = useCallback((kind: DailyQuestKind, amount = 1) => {
+    setTownState((prev) => applyDailyQuestProgress(prev, kind, amount));
+  }, []);
+
+  const hasMonkiCooldown = useMemo(
+    () => (townState.monkiOrders ?? []).some((s) => s.order === null && s.cooldownUntil !== null),
+    [townState.monkiOrders],
+  );
+
+  useEffect(() => {
+    if (!monkiOpen && !hasMonkiCooldown) return;
+    setMonkiNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setMonkiNowMs(now);
+      setTownState((prev) => ensureMonkiDailyState(prev, now));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [hasMonkiCooldown, monkiOpen]);
+
+  const handleDeliverMonkiOrder = useCallback(
+    (slotIndex: number) => {
+      const now = Date.now();
+      const baseSnap = ensureMonkiDailyState(townStateRef.current, now);
+      if (baseSnap.monkiDailyCount >= MONKI_MAX_DAILY_ORDERS) {
+        showToast(`Bạn đã giao tối đa ${MONKI_MAX_DAILY_ORDERS} đơn hôm nay rồi!`);
+        return;
+      }
+      const slot = baseSnap.monkiOrders[slotIndex];
+      if (!slot || !slot.order) return;
+      const preview = previewMonkiOrderDelivery(baseSnap, slot.order);
+      if (!preview.canDeliver) {
+        showToast('Chưa đủ nông sản hoặc món ăn để giao đơn này!');
+        return;
+      }
+      const orderReward = slot.order.rewardXu;
+      const orderTitle = slot.order.title;
+      setTownState((prev) => {
+        const synced = ensureMonkiDailyState(prev, now);
+        if (synced.monkiDailyCount >= MONKI_MAX_DAILY_ORDERS) return synced;
+        const curSlot = synced.monkiOrders[slotIndex];
+        if (!curSlot || !curSlot.order) return synced;
+        const p = previewMonkiOrderDelivery(synced, curSlot.order);
+        if (!p.canDeliver) return synced;
+
+        const nextInv = { ...synced.inventory };
+        for (const [itemId, qty] of Object.entries(p.normalUsed)) {
+          nextInv[itemId] = Math.max(0, (nextInv[itemId] ?? 0) - qty);
+        }
+        const nextDish = { ...synced.dishInventory };
+        for (const [dishId, qty] of Object.entries(p.dishUsed)) {
+          nextDish[dishId] = Math.max(0, (nextDish[dishId] ?? 0) - qty);
+        }
+        const consumedUids = new Set(p.mutatedConsumed.map((m) => m.uid));
+        const nextMutated =
+          consumedUids.size > 0
+            ? synced.mutatedCropBasket.filter((m) => !consumedUids.has(m.uid))
+            : synced.mutatedCropBasket;
+
+        const nextOrders = synced.monkiOrders.map((s, idx) =>
+          idx === slotIndex
+            ? { slotIndex, order: generateMonkiOrder(), cooldownUntil: null }
+            : s,
+        );
+
+        let nextState: TownPlayerState = {
+          ...synced,
+          xuMay: synced.xuMay + curSlot.order.rewardXu,
+          inventory: nextInv,
+          dishInventory: nextDish,
+          mutatedCropBasket: nextMutated,
+          monkiOrders: nextOrders,
+          monkiDailyCount: synced.monkiDailyCount + 1,
+        };
+        nextState = applyDailyQuestProgress(nextState, 'monki_order', 1, now);
+        nextState = applyDailyQuestProgress(nextState, 'earn_xu', curSlot.order.rewardXu, now);
+        return nextState;
+      });
+      setMonkiWaveSignal((n) => n + 1);
+      soundFX.sparkle();
+      showToast(`Đã giao "${orderTitle}" cho Monki (+${orderReward} Xu Mây)!`);
+    },
+    [showToast],
+  );
+
+  const handleTearMonkiOrder = useCallback(
+    (slotIndex: number) => {
+      const now = Date.now();
+      setTownState((prev) => {
+        const synced = ensureMonkiDailyState(prev, now);
+        const curSlot = synced.monkiOrders[slotIndex];
+        if (!curSlot || !curSlot.order) return synced;
+        return {
+          ...synced,
+          monkiOrders: synced.monkiOrders.map((s, idx) =>
+            idx === slotIndex
+              ? {
+                  slotIndex,
+                  order: null,
+                  cooldownUntil: now + MONKI_TEAR_COOLDOWN_MS,
+                }
+              : s,
+          ),
+        };
+      });
+      soundFX.tap();
+      showToast('Đã xé đơn! Monki sẽ chuẩn bị đơn mới sau 10 phút.');
+    },
+    [showToast],
+  );
+
+  const handleClaimMonkiMilestone = useCallback(
+    (milestoneCount: number) => {
+      const def = MONKI_MILESTONES.find((m) => m.count === milestoneCount);
+      if (!def) return;
+      const now = Date.now();
+      const snap = ensureMonkiDailyState(townStateRef.current, now);
+      if (
+        snap.monkiDailyCount < def.count ||
+        snap.monkiClaimedMilestones.includes(def.count)
+      ) {
+        return;
+      }
+      setTownState((prev) => {
+        const synced = ensureMonkiDailyState(prev, now);
+        if (
+          synced.monkiDailyCount < def.count ||
+          synced.monkiClaimedMilestones.includes(def.count)
+        ) {
+          return synced;
+        }
+        const next: TownPlayerState = {
+          ...synced,
+          xuMay: synced.xuMay + def.bonusXu,
+          monkiClaimedMilestones: [...synced.monkiClaimedMilestones, def.count],
+        };
+        return applyDailyQuestProgress(next, 'earn_xu', def.bonusXu, now);
+      });
+      setMonkiWaveSignal((n) => n + 1);
+      soundFX.sparkle();
+      showToast(`Nhận thưởng mốc ${def.count} đơn Monki (+${def.bonusXu} Xu Mây)!`);
+    },
+    [showToast],
+  );
+
+  const handleClaimDailyQuest = useCallback(
+    (questId: string) => {
+      const now = Date.now();
+      const snap = ensureDailyQuestState(townStateRef.current, now);
+      const q = snap.dailyQuests.find((entry) => entry.id === questId);
+      if (!q || q.claimed || q.progress < q.target) return;
+      setTownState((prev) => {
+        const synced = ensureDailyQuestState(prev, now);
+        const target = synced.dailyQuests.find((entry) => entry.id === questId);
+        if (!target || target.claimed || target.progress < target.target) return synced;
+        return {
+          ...synced,
+          xuMay: synced.xuMay + target.rewardXu,
+          dailyQuests: synced.dailyQuests.map((entry) =>
+            entry.id === questId ? { ...entry, claimed: true } : entry,
+          ),
+        };
+      });
+      soundFX.sparkle();
+      showToast(`Hoàn thành nhiệm vụ ngày (+${q.rewardXu} Xu Mây)!`);
+    },
+    [showToast],
+  );
+
+  const handleClaimDailyQuestBonus = useCallback(() => {
+    const now = Date.now();
+    const snap = ensureDailyQuestState(townStateRef.current, now);
+    const allDone =
+      snap.dailyQuests.length > 0 &&
+      snap.dailyQuests.every((q) => q.progress >= q.target);
+    if (!allDone || snap.dailyQuestBonusClaimed) return;
+    setTownState((prev) => {
+      const synced = ensureDailyQuestState(prev, now);
+      const done =
+        synced.dailyQuests.length > 0 &&
+        synced.dailyQuests.every((q) => q.progress >= q.target);
+      if (!done || synced.dailyQuestBonusClaimed) return synced;
+      return {
+        ...synced,
+        xuMay: synced.xuMay + DAILY_QUEST_ALL_BONUS_XU,
+        dailyQuestBonusClaimed: true,
+      };
+    });
+    soundFX.sparkle();
+    showToast(`Tuyệt vời! Nhận thưởng hoàn thành tất cả nhiệm vụ ngày (+${DAILY_QUEST_ALL_BONUS_XU} Xu)!`);
+  }, [showToast]);
 
   const triggerNetCatchAction = useCallback(() => {
+    if (energyRef.current <= 0) {
+      showToast(
+        'Bạn đã kiệt sức (0% Thể lực)! Hãy ăn món ngon, ăn trái cây hoặc ngủ trên giường để hồi sức.',
+      );
+      return;
+    }
     const netStack = townStateRef.current.toolStacks.tool_net_wood;
     if (!netStack || netStack.count <= 0 || netStack.currentDurability <= 0) {
       setRepairPromptToolId('tool_net_wood');
@@ -619,10 +847,16 @@ export default function App() {
     netCooldownUntilRef.current = now + 3000;
     setNetCooldownRemaining(3);
     setNetCatchSignal((n) => n + 1);
-  }, []);
+  }, [showToast]);
 
   const triggerFishingAction = useCallback(() => {
     if (fishingPhaseRef.current === 'idle') {
+      if (energyRef.current <= 0) {
+        showToast(
+          'Bạn đã kiệt sức (0% Thể lực)! Hãy ăn món ngon, ăn trái cây hoặc ngủ trên giường để hồi sức.',
+        );
+        return;
+      }
       const rodStack = townStateRef.current.toolStacks.tool_rod_wood;
       if (!rodStack || rodStack.count <= 0 || rodStack.currentDurability <= 0) {
         setRepairPromptToolId('tool_rod_wood');
@@ -631,7 +865,39 @@ export default function App() {
     }
     setHeldShowcaseCritter(null);
     setFishingActionSignal((n) => n + 1);
-  }, []);
+  }, [showToast]);
+
+  const tryTriggerHarvestNode = useCallback(() => {
+    const node = nearbyHarvestNodeRef.current;
+    const activeTool = equippedToolIdRef.current;
+    const isMiningRock =
+      node?.kind === 'rock' || (!node && isPickaxeTool(activeTool));
+    if (energyRef.current <= 0 && isMiningRock) {
+      showToast(
+        'Bạn đã kiệt sức (0% Thể lực)! Hãy ăn món ngon, ăn trái cây hoặc ngủ trên giường để hồi sức.',
+      );
+      return;
+    }
+    setHarvestSignal((n) => n + 1);
+  }, [showToast]);
+
+  const tryTriggerPickFruit = useCallback(() => {
+    const tree = nearbyFruitTreeRef.current;
+    if (tree) {
+      const fruitItemId =
+        tree.fruitKind === 'berry' ? 'ing_berry' : 'ing_apple';
+      if (
+        (townStateRef.current.inventory[fruitItemId] ?? 0) >=
+        MAX_WILD_FRUIT_STACK
+      ) {
+        showToast(
+          `${getItemDisplayName(fruitItemId)} đã đầy tối đa x${MAX_WILD_FRUIT_STACK}! Mở Túi đồ → Thu thập để ăn bớt nhé.`,
+        );
+        return;
+      }
+    }
+    setPickFruitSignal((n) => n + 1);
+  }, [showToast]);
 
   useEffect(() => {
     if (netCooldownRemaining <= 0) return;
@@ -651,22 +917,26 @@ export default function App() {
       const def = getToolDef(toolId);
       const wood = townStateRef.current.inventory.mat_wood ?? 0;
       const stone = townStateRef.current.inventory.mat_stone ?? 0;
-      if (wood < 1 || stone < 1) {
-        showToast('Cần 1 Gỗ + 1 Đá để sửa dụng cụ!');
+      if (wood < TOOL_REPAIR_COST.wood || stone < TOOL_REPAIR_COST.stone) {
+        showToast(
+          `Cần ${TOOL_REPAIR_COST.wood} Gỗ + ${TOOL_REPAIR_COST.stone} Đá để sửa dụng cụ!`,
+        );
         return;
       }
 
       setTownState((prev) => {
         const pWood = prev.inventory.mat_wood ?? 0;
         const pStone = prev.inventory.mat_stone ?? 0;
-        if (pWood < 1 || pStone < 1) return prev;
+        if (pWood < TOOL_REPAIR_COST.wood || pStone < TOOL_REPAIR_COST.stone) {
+          return prev;
+        }
         const curStack = prev.toolStacks[toolId];
         return {
           ...prev,
           inventory: {
             ...prev.inventory,
-            mat_wood: pWood - 1,
-            mat_stone: pStone - 1,
+            mat_wood: pWood - TOOL_REPAIR_COST.wood,
+            mat_stone: pStone - TOOL_REPAIR_COST.stone,
           },
           toolStacks: {
             ...prev.toolStacks,
@@ -680,7 +950,9 @@ export default function App() {
 
       setRepairPromptToolId((cur) => (cur === toolId ? null : cur));
       playCraftSound();
-      showToast(`Đã sửa xong ${def.name} (-1 Gỗ, -1 Đá)!`);
+      showToast(
+        `Đã sửa xong ${def.name} (-${TOOL_REPAIR_COST.wood} Gỗ, -${TOOL_REPAIR_COST.stone} Đá)!`,
+      );
     },
     [showToast],
   );
@@ -761,7 +1033,9 @@ export default function App() {
           );
         } else if (willExhaustSingle && repairable) {
           setRepairPromptToolId(activeId);
-          showToast(`${def.name} đã hỏng! Bấm sửa ngay trên màn hình với 1 Gỗ + 1 Đá.`);
+          showToast(
+            `${def.name} đã hỏng! Bấm sửa ngay trên màn hình với ${TOOL_REPAIR_COST.wood} Gỗ + ${TOOL_REPAIR_COST.stone} Đá.`,
+          );
         } else {
           showToast(`${def.name} đã gãy! Ghé Xưởng Rèn Bruno để rèn thêm nhé.`);
         }
@@ -800,11 +1074,11 @@ export default function App() {
         } else if (equippedToolIdRef.current === 'tool_net_wood') {
           triggerNetCatchAction();
         } else if (nearbyHarvestNodeRef.current) {
-          setHarvestSignal((n) => n + 1);
+          tryTriggerHarvestNode();
         } else if (nearbyFruitTreeRef.current) {
-          setPickFruitSignal((n) => n + 1);
+          tryTriggerPickFruit();
         } else {
-          setHarvestSignal((n) => n + 1);
+          tryTriggerHarvestNode();
         }
       } else if (e.code === 'Space') {
         e.preventDefault();
@@ -813,7 +1087,13 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [consumeActiveToolDurability, triggerFishingAction, triggerNetCatchAction]);
+  }, [
+    consumeActiveToolDurability,
+    triggerFishingAction,
+    triggerNetCatchAction,
+    tryTriggerHarvestNode,
+    tryTriggerPickFruit,
+  ]);
 
   const currentOutfit = outfitsBySpecies[species];
   const fishBasketCounts = useMemo(() => {
@@ -857,12 +1137,38 @@ export default function App() {
   useEffect(() => () => clearCheerTimer(), [clearCheerTimer]);
 
   const handleChangeOutfit = (nextOutfit: OutfitConfig) => {
+    const prevMount = outfitsBySpecies[species].mount ?? 'none';
+    const nextMount = nextOutfit.mount ?? 'none';
+    if (
+      nextMount !== 'none' &&
+      nextMount !== prevMount &&
+      happinessRef.current <= 0
+    ) {
+      showToast('Vui vẻ đang ở 0%! Hãy hồi phục Vui vẻ trước khi cưỡi thú cưỡi.');
+      return;
+    }
     setOutfitsBySpecies((prev) => ({
       ...prev,
       [species]: nextOutfit,
     }));
     setHappiness((h) => Math.min(100, h + 1));
   };
+
+  useEffect(() => {
+    if (happiness > 0) return;
+    setOutfitsBySpecies((prev) => {
+      const cur = prev[species];
+      if (!cur.mount || cur.mount === 'none') return prev;
+      window.setTimeout(
+        () => showToast('Vui vẻ về 0% — không thể cưỡi thú cưỡi!'),
+        0,
+      );
+      return {
+        ...prev,
+        [species]: { ...cur, mount: 'none' },
+      };
+    });
+  }, [happiness, species, showToast]);
 
   const energyWorkAccumRef = useRef(0);
   const consumeEnergyWork = useCallback((points: number) => {
@@ -882,6 +1188,14 @@ export default function App() {
     }, 3800);
     return () => window.clearInterval(timer);
   }, [activePicnicSeat]);
+
+  useEffect(() => {
+    if (sleepingCurtain || activePicnicSeat === SWING_SEAT_ID) return;
+    const timer = window.setInterval(() => {
+      setHappiness((h) => Math.max(0, h - 1));
+    }, 25000);
+    return () => window.clearInterval(timer);
+  }, [sleepingCurtain, activePicnicSeat]);
 
   const handleSelectAction = (nextAction: ActionType) => {
     if (nextAction === 'cheer') {
@@ -954,26 +1268,32 @@ export default function App() {
         setHeldShowcaseCritter(null);
       }
       if (phase === 'caught' && caught) {
-        consumeEnergyWork(2);
+        consumeEnergyWork(1.5);
+        if (caught.rarity === 'rare') {
+          setHappiness((h) => Math.min(100, h + 2));
+        }
         const prevBest = fishRecordsRef.current[caught.fishId] ?? 0;
         setCaughtIsNewRecord(caught.weightKg > prevBest);
         setCaughtBug(null);
         setCaughtFish(caught);
-        setTownState((prev) => ({
-          ...prev,
-          fishBasket: [...prev.fishBasket, caught],
-          fishRecords: {
-            ...prev.fishRecords,
-            [caught.fishId]: Math.max(
-              prev.fishRecords[caught.fishId] ?? 0,
-              caught.weightKg,
-            ),
-          },
-          fishCatchCounts: {
-            ...prev.fishCatchCounts,
-            [caught.fishId]: (prev.fishCatchCounts[caught.fishId] ?? 0) + 1,
-          },
-        }));
+        setTownState((prev) => {
+          const next: TownPlayerState = {
+            ...prev,
+            fishBasket: [...prev.fishBasket, caught],
+            fishRecords: {
+              ...prev.fishRecords,
+              [caught.fishId]: Math.max(
+                prev.fishRecords[caught.fishId] ?? 0,
+                caught.weightKg,
+              ),
+            },
+            fishCatchCounts: {
+              ...prev.fishCatchCounts,
+              [caught.fishId]: (prev.fishCatchCounts[caught.fishId] ?? 0) + 1,
+            },
+          };
+          return applyDailyQuestProgress(next, 'catch_fish', 1);
+        });
       } else if (phase === 'idle') {
         setCaughtFish(null);
       }
@@ -982,27 +1302,33 @@ export default function App() {
   );
 
   const handleBugCaught = useCallback((caught: CaughtBugEntry) => {
-    consumeEnergyWork(1.5);
+    consumeEnergyWork(1.25);
+    if (caught.rarity === 'rare') {
+      setHappiness((h) => Math.min(100, h + 2));
+    }
     setHeldShowcaseCritter(null);
     const prevBest = bugRecordsRef.current[caught.bugId] ?? 0;
     setCaughtIsNewRecord(caught.weightKg > prevBest);
     setCaughtFish(null);
     setCaughtBug(caught);
-    setTownState((prev) => ({
-      ...prev,
-      bugBasket: [...prev.bugBasket, caught],
-      bugRecords: {
-        ...prev.bugRecords,
-        [caught.bugId]: Math.max(
-          prev.bugRecords[caught.bugId] ?? 0,
-          caught.weightKg,
-        ),
-      },
-      bugCatchCounts: {
-        ...prev.bugCatchCounts,
-        [caught.bugId]: (prev.bugCatchCounts[caught.bugId] ?? 0) + 1,
-      },
-    }));
+    setTownState((prev) => {
+      const next: TownPlayerState = {
+        ...prev,
+        bugBasket: [...prev.bugBasket, caught],
+        bugRecords: {
+          ...prev.bugRecords,
+          [caught.bugId]: Math.max(
+            prev.bugRecords[caught.bugId] ?? 0,
+            caught.weightKg,
+          ),
+        },
+        bugCatchCounts: {
+          ...prev.bugCatchCounts,
+          [caught.bugId]: (prev.bugCatchCounts[caught.bugId] ?? 0) + 1,
+        },
+      };
+      return applyDailyQuestProgress(next, 'catch_bug', 1);
+    });
   }, [consumeEnergyWork]);
 
   const handleSelectHoldCritter = useCallback(
@@ -1172,23 +1498,38 @@ export default function App() {
           showToast('Phát hiện Vỏ Ốc Hóa Thạch cổ xưa trong đá!');
         }
       }
-      consumeEnergyWork(node.kind === 'mushroom' ? 0.75 : 1.5);
+      consumeEnergyWork(node.kind === 'mushroom' ? 0.5 : 1.2);
     },
     [consumeEnergyWork, showToast],
   );
 
   const handleCollectDropItem = useCallback(
     (itemId: string) => {
-      if (itemId === 'ing_apple' || itemId === 'ing_berry') {
-        consumeEnergyWork(0.75);
+      const isWildFruit = itemId === 'ing_apple' || itemId === 'ing_berry';
+      if (isWildFruit) {
+        const curQty = townStateRef.current.inventory[itemId] ?? 0;
+        if (curQty >= MAX_WILD_FRUIT_STACK) {
+          showToast(
+            `${getItemDisplayName(itemId)} đã đầy tối đa x${MAX_WILD_FRUIT_STACK}! Mở Túi đồ → Thu thập để ăn bớt nhé.`,
+          );
+          return;
+        }
+        consumeEnergyWork(0.5);
       }
-      setTownState((prev) => ({
-        ...prev,
-        inventory: {
-          ...prev.inventory,
-          [itemId]: (prev.inventory[itemId] ?? 0) + 1,
-        },
-      }));
+      setTownState((prev) => {
+        const cur = prev.inventory[itemId] ?? 0;
+        if (isWildFruit && cur >= MAX_WILD_FRUIT_STACK) return prev;
+        const nextQty = isWildFruit
+          ? Math.min(MAX_WILD_FRUIT_STACK, cur + 1)
+          : cur + 1;
+        return {
+          ...prev,
+          inventory: {
+            ...prev.inventory,
+            [itemId]: nextQty,
+          },
+        };
+      });
       showToast(`+1 ${getItemDisplayName(itemId)}`);
     },
     [consumeEnergyWork, showToast],
@@ -1452,13 +1793,14 @@ export default function App() {
         setTownState((prev) => {
           const cur = prev.farmPlots[plotId];
           if (!cur || cur.stage === 'grass' || cur.watered) return prev;
-          return {
+          const next: TownPlayerState = {
             ...prev,
             farmPlots: {
               ...prev.farmPlots,
               [plotId]: { ...cur, watered: true },
             },
           };
+          return applyDailyQuestProgress(next, 'water_plot', 1);
         });
         consumeEnergyWork(0.5);
         showToast('Đã tưới nước!');
@@ -1589,7 +1931,7 @@ export default function App() {
                 },
               ]
             : prev.mutatedCropBasket;
-          return {
+          const next: TownPlayerState = {
             ...prev,
             inventory: nextInventory,
             mutatedCropBasket: nextMutatedBasket,
@@ -1616,6 +1958,7 @@ export default function App() {
               },
             },
           };
+          return applyDailyQuestProgress(next, 'harvest_crop', 1);
         });
         consumeEnergyWork(0.75);
         if (mutatedVariant) {
@@ -1846,7 +2189,7 @@ export default function App() {
       setTownState((prev) => {
         const target = prev.kitchenSlots[slotIndex];
         if (!target || Date.now() < target.finishAt) return prev;
-        return {
+        const next: TownPlayerState = {
           ...prev,
           kitchenSlots: prev.kitchenSlots.filter((_, idx) => idx !== slotIndex),
           dishInventory: {
@@ -1854,6 +2197,7 @@ export default function App() {
             [target.recipeId]: (prev.dishInventory[target.recipeId] ?? 0) + 1,
           },
         };
+        return applyDailyQuestProgress(next, 'cook_dish', 1);
       });
       playCraftSound();
       showToast(`Thu xong ${recipe?.name ?? getItemDisplayName(slot.recipeId)}!`);
@@ -1887,6 +2231,7 @@ export default function App() {
         }
         setEnergy((e) => Math.min(100, e + cocoMeal.energyGain));
         setHappiness((h) => Math.min(100, h + cocoMeal.happinessGain));
+        recordQuest('eat_food', 1);
         playCraftSound();
         showToast(
           `Thưởng thức ${cocoMeal.name} (+${cocoMeal.energyGain}% Thể lực)!`,
@@ -1902,13 +2247,14 @@ export default function App() {
       setTownState((prev) => {
         const cur = prev.dishInventory[dishId] ?? 0;
         if (cur <= 0) return prev;
-        return {
+        const next: TownPlayerState = {
           ...prev,
           dishInventory: {
             ...prev.dishInventory,
             [dishId]: cur - 1,
           },
         };
+        return applyDailyQuestProgress(next, 'eat_food', 1);
       });
       if (
         heldShowcaseCritter?.kind === 'dish' &&
@@ -1924,7 +2270,7 @@ export default function App() {
         `Thưởng thức ${recipe?.name ?? getItemDisplayName(dishId)} thật ngon!`,
       );
     },
-    [heldShowcaseCritter, showToast],
+    [heldShowcaseCritter, recordQuest, showToast],
   );
 
   useEffect(() => {
@@ -1943,14 +2289,15 @@ export default function App() {
       showToast(`Nồi súp đang sôi lại thêm chút, chờ ${left}s nhé!`);
       return;
     }
-    soupCooldownUntilRef.current = now + 15000;
-    setSoupCooldownRemaining(15);
-    setEnergy((e) => Math.min(100, e + 22));
-    setHappiness((h) => Math.min(100, h + 8));
+    soupCooldownUntilRef.current = now + 90000;
+    setSoupCooldownRemaining(90);
+    setEnergy((e) => Math.min(100, e + 15));
+    setHappiness((h) => Math.min(100, h + 5));
+    recordQuest('eat_food', 1);
     playCraftSound();
     setSoupPotOpen(false);
-    showToast('Húp chén súp nấm nóng hổi thật sảng khoái! (+22% Thể lực, +8% Vui vẻ)');
-  }, [showToast]);
+    showToast('Húp chén súp nấm nóng hổi thật sảng khoái! (+15% Thể lực, +5% Vui vẻ)');
+  }, [recordQuest, showToast]);
 
   const handleBuyRestaurantMeal = useCallback(
     (meal: RestaurantMealDef) => {
@@ -2064,11 +2411,12 @@ export default function App() {
       setTownState((prev) => {
         const entry = prev.mutatedCropBasket.find((m) => m.uid === uid);
         if (!entry) return prev;
-        return {
+        const next: TownPlayerState = {
           ...prev,
           xuMay: prev.xuMay + entry.xuValue,
           mutatedCropBasket: prev.mutatedCropBasket.filter((m) => m.uid !== uid),
         };
+        return applyDailyQuestProgress(next, 'earn_xu', entry.xuValue);
       });
       playCraftSound();
       showToast(
@@ -2085,11 +2433,12 @@ export default function App() {
     setTownState((prev) => {
       if (prev.mutatedCropBasket.length === 0) return prev;
       const sumXu = prev.mutatedCropBasket.reduce((sum, e) => sum + e.xuValue, 0);
-      return {
+      const next: TownPlayerState = {
         ...prev,
         xuMay: prev.xuMay + sumXu,
         mutatedCropBasket: [],
       };
+      return applyDailyQuestProgress(next, 'earn_xu', sumXu);
     });
     playCraftSound();
     showToast(`Đã bán ${list.length} nông sản đột biến (+${totalXu} Xu Mây)!`);
@@ -2147,7 +2496,7 @@ export default function App() {
         if (!target || Date.now() < target.finishAt) return prev;
         const rec = getFeedMillRecipe(target.recipeId);
         const addQty = rec?.yieldQty ?? 3;
-        return {
+        const next: TownPlayerState = {
           ...prev,
           feedMillSlots: prev.feedMillSlots.filter((_, idx) => idx !== slotIndex),
           inventory: {
@@ -2155,6 +2504,7 @@ export default function App() {
             item_animal_feed: (prev.inventory.item_animal_feed ?? 0) + addQty,
           },
         };
+        return applyDailyQuestProgress(next, 'craft_or_process', 1);
       });
       playLivestockCollectSound();
       showToast(`+${qty} Thức ăn chăn nuôi!`);
@@ -2360,15 +2710,18 @@ export default function App() {
   }, [showToast]);
 
   const handleBuyNectarBush = useCallback(() => {
-    if (townStateRef.current.xuMay < 1) {
-      showToast('Không đủ Xu Mây!');
+    const nectarCost =
+      VALLEY_SUPPLY_CATALOG.find((s) => s.id === 'item_nectar_bush')?.costXu ??
+      18;
+    if (townStateRef.current.xuMay < nectarCost) {
+      showToast(`Không đủ ${nectarCost} Xu Mây!`);
       return;
     }
     setTownState((prev) => {
-      if (prev.xuMay < 1) return prev;
+      if (prev.xuMay < nectarCost) return prev;
       return {
         ...prev,
-        xuMay: prev.xuMay - 1,
+        xuMay: prev.xuMay - nectarCost,
         inventory: {
           ...prev.inventory,
           item_nectar_bush: (prev.inventory.item_nectar_bush ?? 0) + 1,
@@ -2376,7 +2729,7 @@ export default function App() {
       };
     });
     playCraftSound();
-    showToast('+1 Bụi Hoa Mật (-1 Xu Mây)!');
+    showToast(`+1 Bụi Hoa Mật (-${nectarCost} Xu Mây)!`);
   }, [showToast]);
 
   const handleStartPlaceBush = useCallback(() => {
@@ -2535,7 +2888,7 @@ export default function App() {
       setTownState((prev) => {
         const target = prev.artisanSlots[slotIndex];
         if (!target || Date.now() < target.finishAt) return prev;
-        return {
+        const next: TownPlayerState = {
           ...prev,
           artisanSlots: prev.artisanSlots.filter((_, idx) => idx !== slotIndex),
           inventory: {
@@ -2543,6 +2896,7 @@ export default function App() {
             [target.recipeId]: (prev.inventory[target.recipeId] ?? 0) + 1,
           },
         };
+        return applyDailyQuestProgress(next, 'craft_or_process', 1);
       });
       playLivestockCollectSound();
       showToast(`+1 ${recipe?.name ?? getItemDisplayName(slot.recipeId)}!`);
@@ -2558,18 +2912,19 @@ export default function App() {
       setTownState((prev) => {
         const cur = prev.inventory[itemId] ?? 0;
         if (cur <= 0) return prev;
-        return {
+        const next: TownPlayerState = {
           ...prev,
           inventory: {
             ...prev.inventory,
             [itemId]: cur - 1,
           },
         };
+        return applyDailyQuestProgress(next, 'eat_food', 1);
       });
-      setEnergy((e) => Math.min(100, e + 4));
+      setEnergy((e) => Math.min(100, e + 5));
       setHappiness((h) => Math.min(100, h + 2));
       playCraftSound();
-      showToast(`Ăn ${getItemDisplayName(itemId)} tươi mát (+4% Năng lượng)`);
+      showToast(`Ăn ${getItemDisplayName(itemId)} tươi mát (+5% Thể lực, +2% Vui vẻ)`);
     },
     [showToast],
   );
@@ -2923,6 +3278,7 @@ export default function App() {
         jumpSignal={jumpSignal}
         balloonLabelRef={balloonLabelRef}
         jacobLabelRef={jacobLabelRef}
+        monkiLabelRef={monkiLabelRef}
         questBoardLabelRef={questBoardLabelRef}
         caveSignLabelRef={caveSignLabelRef}
         soupPotLabelRef={soupPotLabelRef}
@@ -2932,6 +3288,8 @@ export default function App() {
         picnicSeatSignal={picnicSeatSignal}
         jacobOpen={jacobOpen}
         jacobWaveSignal={jacobWaveSignal}
+        monkiOpen={monkiOpen}
+        monkiWaveSignal={monkiWaveSignal}
         activeTownNpcId={activeTownNpcId}
         townNpcWaveSignal={townNpcWaveSignal}
         onActionCancel={() => {
@@ -2947,6 +3305,7 @@ export default function App() {
           if (entered) {
             setValleyModalOpen(false);
             setJacobOpen(false);
+            setMonkiOpen(false);
             setQuestBoardOpen(false);
             setActiveTownNpcId(null);
           }
@@ -2965,11 +3324,24 @@ export default function App() {
           );
           setJacobOpen(true);
         }}
+        onMonkiProximityChange={(near) => {
+          setNearMonki(near);
+          if (!near) setMonkiOpen(false);
+        }}
+        onInteractMonki={() => {
+          setPetMenuOpen(false);
+          setPhoneOpen(false);
+          setQuestBoardOpen(false);
+          setActiveTownNpcId(null);
+          setTownState((prev) => ensureMonkiDailyState(prev));
+          setMonkiOpen(true);
+        }}
         onQuestBoardProximityChange={(near) => {
           setNearQuestBoard(near);
           if (!near) setQuestBoardOpen(false);
         }}
         onInteractQuestBoard={() => {
+          setTownState((prev) => ensureDailyQuestState(prev));
           setQuestBoardOpen(true);
         }}
         onCaveSignProximityChange={(near) => {
@@ -3177,6 +3549,7 @@ export default function App() {
               startTimedCheer();
               setPetJoySignal((n) => n + 1);
               setHappiness((h) => Math.min(100, h + 3));
+              recordQuest('pet_care', 1);
               setPetMenuOpen(false);
             }}
             style={{ transform: 'translate(calc(-50% - 46px), calc(-50% - 22px))' }}
@@ -3221,20 +3594,23 @@ export default function App() {
               e.stopPropagation();
               const petFoodCount = townStateRef.current.inventory.item_pet_food ?? 0;
               if (petFoodCount <= 0) {
-                showToast('Hết Bánh Thưởng Pet! Ghé tiệm thú cưng Ollie để mua (1 Xu).');
+                showToast(
+                  `Hết Bánh Thưởng Pet! Ghé tiệm thú cưng Ollie để mua (${PET_FOOD_PACK.priceXu} Xu).`,
+                );
                 setPetMenuOpen(false);
                 return;
               }
               setTownState((prev) => {
                 const cur = prev.inventory.item_pet_food ?? 0;
                 if (cur <= 0) return prev;
-                return {
+                const next: TownPlayerState = {
                   ...prev,
                   inventory: {
                     ...prev.inventory,
                     item_pet_food: cur - 1,
                   },
                 };
+                return applyDailyQuestProgress(next, 'pet_care', 1);
               });
               setPetJoySignal((n) => n + 1);
               setHappiness((h) => Math.min(100, h + 5));
@@ -3742,6 +4118,34 @@ export default function App() {
         </div>
       </div>
 
+      {/* Floating 3D-projected Monki Order Cart Label */}
+      <div
+        ref={monkiLabelRef}
+        style={{
+          opacity: nearMonki && !phoneOpen && !monkiOpen ? 1 : 0,
+          pointerEvents: nearMonki && !phoneOpen && !monkiOpen ? 'auto' : 'none',
+        }}
+        className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+      >
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            setPetMenuOpen(false);
+            setQuestBoardOpen(false);
+            setActiveTownNpcId(null);
+            setTownState((prev) => ensureMonkiDailyState(prev));
+            setMonkiOpen(true);
+          }}
+          className="flex items-center gap-1.5 rounded-xl border-2 border-[#C97B36] bg-[#FFFDF7] px-2.5 py-1 shadow-md active:scale-95"
+        >
+          <PackageCheck className="h-3.5 w-3.5 text-[#2CB1A6]" />
+          <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#3B2618]">
+            Monki • Đơn hàng
+          </span>
+        </button>
+      </div>
+
       {/* Floating 3D-projected Town Square Quest Board Label */}
       <div
         ref={questBoardLabelRef}
@@ -3755,6 +4159,7 @@ export default function App() {
           type="button"
           onPointerDown={(e) => {
             e.stopPropagation();
+            setTownState((prev) => ensureDailyQuestState(prev));
             setQuestBoardOpen(true);
           }}
           className="flex items-center gap-1.5 rounded-xl border-2 border-[#D99B4E] bg-[#FFFDF7] px-2.5 py-1 shadow-md active:scale-95"
@@ -4035,7 +4440,7 @@ export default function App() {
                 className="flex items-center gap-1 rounded-xl border-2 border-[#D97706] bg-[#FEF3C7] px-2.5 py-1 text-[10.5px] font-extrabold text-[#92400E] shadow-md transition-transform hover:scale-105 active:scale-95"
               >
                 <Wrench className="h-3 w-3" />
-                <span>Sửa • 1 Gỗ + 1 Đá</span>
+                <span>Sửa • {TOOL_REPAIR_COST.wood} Gỗ + {TOOL_REPAIR_COST.stone} Đá</span>
               </button>
             )}
           </div>
@@ -4200,7 +4605,9 @@ export default function App() {
           const brokenDef = getToolDef(repairPromptToolId);
           const woodCount = townState.inventory.mat_wood ?? 0;
           const stoneCount = townState.inventory.mat_stone ?? 0;
-          const canAfford = woodCount >= 1 && stoneCount >= 1;
+          const canAfford =
+            woodCount >= TOOL_REPAIR_COST.wood &&
+            stoneCount >= TOOL_REPAIR_COST.stone;
           return (
             <section
               aria-label="Sửa dụng cụ bị hỏng"
@@ -4242,7 +4649,9 @@ export default function App() {
                   }`}
                 >
                   <Wrench className="h-3.5 w-3.5" />
-                  <span>Sửa ngay • 1 Gỗ + 1 Đá</span>
+                  <span>
+                    Sửa ngay • {TOOL_REPAIR_COST.wood} Gỗ + {TOOL_REPAIR_COST.stone} Đá
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -4392,16 +4801,23 @@ export default function App() {
         const totalCritters = fishCount + bugCount;
         const fishList = [...townState.fishBasket].reverse();
         const bugList = [...townState.bugBasket].reverse();
+        const totalFishXu = townState.fishBasket.reduce((s, f) => s + (f.xuValue || 1), 0);
+        const totalBugXu = townState.bugBasket.reduce((s, b) => s + (b.xuValue || 1), 0);
+        const totalCritterXu = totalFishXu + totalBugXu;
 
         const handleSellOneFish = (entry: CaughtFishEntry) => {
+          const price = entry.xuValue || 1;
           const remainingSame = townState.fishBasket.filter(
             (f) => f.uid !== entry.uid && f.fishId === entry.fishId,
           ).length;
-          setTownState((prev) => ({
-            ...prev,
-            xuMay: prev.xuMay + 1,
-            fishBasket: prev.fishBasket.filter((f) => f.uid !== entry.uid),
-          }));
+          setTownState((prev) => {
+            const next: TownPlayerState = {
+              ...prev,
+              xuMay: prev.xuMay + price,
+              fishBasket: prev.fishBasket.filter((f) => f.uid !== entry.uid),
+            };
+            return applyDailyQuestProgress(next, 'earn_xu', price);
+          });
           if (
             remainingSame === 0 &&
             heldShowcaseCritter?.kind === 'fish' &&
@@ -4412,19 +4828,23 @@ export default function App() {
           soundFX.tap();
           setJacobWaveSignal((n) => n + 1);
           setJacobMessage(
-            `Cảm ơn bạn đã bán ${getFishDef(entry.fishId).name}! Chú gửi bạn +1 Xu nhé.`,
+            `Cảm ơn bạn đã bán ${getFishDef(entry.fishId).name}! Chú gửi bạn +${price} Xu nhé.`,
           );
         };
 
         const handleSellOneBug = (entry: CaughtBugEntry) => {
+          const price = entry.xuValue || 1;
           const remainingSame = townState.bugBasket.filter(
             (b) => b.uid !== entry.uid && b.bugId === entry.bugId,
           ).length;
-          setTownState((prev) => ({
-            ...prev,
-            xuMay: prev.xuMay + 1,
-            bugBasket: prev.bugBasket.filter((b) => b.uid !== entry.uid),
-          }));
+          setTownState((prev) => {
+            const next: TownPlayerState = {
+              ...prev,
+              xuMay: prev.xuMay + price,
+              bugBasket: prev.bugBasket.filter((b) => b.uid !== entry.uid),
+            };
+            return applyDailyQuestProgress(next, 'earn_xu', price);
+          });
           if (
             remainingSame === 0 &&
             heldShowcaseCritter?.kind === 'bug' &&
@@ -4435,19 +4855,23 @@ export default function App() {
           soundFX.tap();
           setJacobWaveSignal((n) => n + 1);
           setJacobMessage(
-            `Cảm ơn bạn đã bán ${getBugDef(entry.bugId).name}! Chú gửi bạn +1 Xu nhé.`,
+            `Cảm ơn bạn đã bán ${getBugDef(entry.bugId).name}! Chú gửi bạn +${price} Xu nhé.`,
           );
         };
 
         const handleSellAllCritters = () => {
           if (totalCritters <= 0) return;
-          const earn = totalCritters;
-          setTownState((prev) => ({
-            ...prev,
-            xuMay: prev.xuMay + earn,
-            fishBasket: [],
-            bugBasket: [],
-          }));
+          const countSold = totalCritters;
+          const earn = totalCritterXu;
+          setTownState((prev) => {
+            const next: TownPlayerState = {
+              ...prev,
+              xuMay: prev.xuMay + earn,
+              fishBasket: [],
+              bugBasket: [],
+            };
+            return applyDailyQuestProgress(next, 'earn_xu', earn);
+          });
           if (
             heldShowcaseCritter &&
             (heldShowcaseCritter.kind === 'fish' || heldShowcaseCritter.kind === 'bug')
@@ -4457,7 +4881,7 @@ export default function App() {
           soundFX.sparkle();
           setJacobWaveSignal((n) => n + 1);
           setJacobMessage(
-            `Tuyệt vời! Chú đã thu mua hết ${earn} sinh vật và gửi bạn +${earn} Xu.`,
+            `Tuyệt vời! Chú đã thu mua hết ${countSold} sinh vật và gửi bạn +${earn} Xu.`,
           );
         };
 
@@ -4476,7 +4900,7 @@ export default function App() {
                     Jacob • Thu mua Cá &amp; Bọ
                   </h2>
                   <p className="text-[10px] font-semibold text-[#7A6350]">
-                    Gấu nâu tuần đảo • Giá 1 Xu / con
+                    Gấu nâu tuần đảo • Giá theo độ hiếm &amp; cân nặng
                   </p>
                 </div>
               </div>
@@ -4531,7 +4955,7 @@ export default function App() {
                   className="inline-flex items-center gap-1 rounded-lg bg-[#D97706] px-2.5 py-1 text-[10.5px] font-extrabold text-white shadow-sm active:scale-95"
                 >
                   <Coins className="h-3 w-3" />
-                  <span>Bán tất cả (+{totalCritters} Xu)</span>
+                  <span>Bán tất cả (+{totalCritterXu} Xu)</span>
                 </button>
               )}
             </div>
@@ -4558,6 +4982,7 @@ export default function App() {
                   {jacobCritterTab !== 'bug' &&
                     fishList.map((entry) => {
                       const def = getFishDef(entry.fishId);
+                      const price = entry.xuValue || 1;
                       return (
                         <div
                           key={entry.uid}
@@ -4582,7 +5007,7 @@ export default function App() {
                             onClick={() => handleSellOneFish(entry)}
                             className="mt-1 w-full rounded-md bg-[#2B82A6] py-0.5 text-[9.5px] font-extrabold text-white active:scale-95"
                           >
-                            Bán +1 Xu
+                            Bán +{price} Xu
                           </button>
                         </div>
                       );
@@ -4591,6 +5016,7 @@ export default function App() {
                   {jacobCritterTab !== 'fish' &&
                     bugList.map((entry) => {
                       const def = getBugDef(entry.bugId);
+                      const price = entry.xuValue || 1;
                       return (
                         <div
                           key={entry.uid}
@@ -4615,7 +5041,7 @@ export default function App() {
                             onClick={() => handleSellOneBug(entry)}
                             className="mt-1 w-full rounded-md bg-[#2B7A57] py-0.5 text-[9.5px] font-extrabold text-white active:scale-95"
                           >
-                            Bán +1 Xu
+                            Bán +{price} Xu
                           </button>
                         </div>
                       );
@@ -4627,48 +5053,147 @@ export default function App() {
         );
       })()}
 
-      {/* Town Square Quest Board Notice Card */}
-      {questBoardOpen && nearQuestBoard && !phoneOpen && (
-        <section
-          aria-label="Bảng nhiệm vụ thị trấn"
-          className="fixed bottom-24 left-1/2 z-20 w-[min(340px,calc(100vw-24px))] -translate-x-1/2 rounded-2xl border-2 border-[#D99B4E] bg-[#FFFDF7] p-3.5 shadow-lg sm:bottom-6"
-        >
-          <div className="mb-2 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#E39A42] text-white">
-                <ScrollText className="h-4 w-4" />
-              </span>
-              <div>
-                <h2 className="font-display text-xs font-extrabold leading-tight text-[#2D2620]">
-                  Bảng Nhiệm Vụ Thị Trấn
-                </h2>
-                <p className="text-[10px] font-semibold text-[#7A6350]">
-                  Quảng trường Đảo Mây
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setQuestBoardOpen(false)}
-              aria-label="Đóng bảng nhiệm vụ"
-              className="flex h-6 w-6 items-center justify-center rounded-full bg-[#F5EDE0] text-[#5A4E43] hover:bg-[#EAE0CE] active:scale-95"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
+      {/* Town Square Dynamic Daily Quest Board Modal */}
+      {questBoardOpen && nearQuestBoard && !phoneOpen && (() => {
+        const quests = townState.dailyQuests ?? [];
+        const completedCount = quests.filter((q) => q.progress >= q.target).length;
+        const allDone = quests.length > 0 && completedCount === quests.length;
 
-          <div className="space-y-1.5 rounded-xl bg-[#F7EFE2] p-2.5 text-xs text-[#3B3128]">
-            <p className="font-bold text-[#8A4F22]">
-              {townState.townName} đã mở cửa 9 gian hàng!
-            </p>
-            <p className="leading-relaxed">
-              Hãy ghé từng cửa hàng quanh quảng trường để trò chuyện với NPC, nhận
-              Xu Mây hàng ngày ở Tòa Thị Chính, rèn công cụ, ăn uống,
-              sắm trang phục, nhận nuôi thú cưng và ấp trứng sinh vật!
-            </p>
+        return (
+          <div
+            className="fixed inset-0 z-30 flex items-center justify-center bg-[#231910]/40 p-3 backdrop-blur-[1px]"
+            onPointerDown={() => setQuestBoardOpen(false)}
+          >
+            <section
+              aria-label="Bảng nhiệm vụ hằng ngày"
+              onPointerDown={(e) => e.stopPropagation()}
+              className="flex max-h-[min(86dvh,540px)] w-[min(430px,calc(100vw-20px))] flex-col overflow-hidden rounded-3xl border-[3px] border-[#D99B4E] bg-[#FFFDF7] shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-[#EEDCC3] bg-gradient-to-r from-[#C87D2E] to-[#E39A42] px-4 py-2.5 text-white">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/20">
+                    <ScrollText className="h-4.5 w-4.5" />
+                  </span>
+                  <div>
+                    <h2 className="font-display text-sm font-extrabold leading-tight">
+                      Bảng Nhiệm Vụ Ngày
+                    </h2>
+                    <p className="text-[10.5px] font-semibold text-[#FFF4E0]">
+                      Hoàn thành {completedCount}/{quests.length} hoạt động hôm nay
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF6DC] px-2 py-0.5 text-[11px] font-extrabold text-[#92540F] tabular-nums">
+                    <Coins className="h-3 w-3 text-[#D97706]" />
+                    {townState.xuMay} Xu
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setQuestBoardOpen(false)}
+                    aria-label="Đóng bảng nhiệm vụ"
+                    className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30 active:scale-95"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1 space-y-2 overflow-y-auto p-3">
+                {quests.map((q) => {
+                  const done = q.progress >= q.target;
+                  const pct = Math.min(100, Math.round((q.progress / Math.max(1, q.target)) * 100));
+                  return (
+                    <div
+                      key={q.id}
+                      className={`rounded-2xl border p-2.5 transition-colors ${
+                        q.claimed
+                          ? 'border-[#C7E6D2] bg-[#F1FAF4]'
+                          : done
+                            ? 'border-[#F2B74B] bg-[#FFF9EB]'
+                            : 'border-[#EAE0CE] bg-[#FAF4E8]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-extrabold text-[#2D2620]">
+                            {q.title}
+                          </p>
+                          <p className="mt-0.5 text-[10px] font-medium text-[#7A6350]">
+                            {q.desc}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!done || q.claimed}
+                          onClick={() => handleClaimDailyQuest(q.id)}
+                          className={`shrink-0 rounded-xl px-2.5 py-1 text-[10.5px] font-extrabold tabular-nums transition-transform ${
+                            q.claimed
+                              ? 'bg-[#DCFCE7] text-[#15803D]'
+                              : done
+                                ? 'bg-[#D97706] text-white shadow-xs hover:bg-[#B45309] active:scale-95'
+                                : 'bg-[#E5DAC7] text-[#7D6C5B]'
+                          }`}
+                        >
+                          {q.claimed ? 'Đã nhận' : done ? `Nhận +${q.rewardXu} Xu` : `+${q.rewardXu} Xu`}
+                        </button>
+                      </div>
+
+                      <div className="mt-2 flex items-center gap-2">
+                        <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#E6DAC6]">
+                          <div
+                            className={`h-full rounded-full transition-all ${
+                              done ? 'bg-[#2B8A5E]' : 'bg-[#E39A42]'
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="text-[10px] font-extrabold tabular-nums text-[#5A4E43]">
+                          {q.progress}/{q.target}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="border-t border-[#EEDCC3] bg-[#FAF4E8] px-3.5 py-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Gift className="h-4.5 w-4.5 shrink-0 text-[#D97706]" />
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-[#3B2C1E]">
+                        Thưởng hoàn thành tất cả
+                      </p>
+                      <p className="text-[10px] font-medium text-[#7A6350]">
+                        Hoàn tất đủ {quests.length} nhiệm vụ ngày để nhận thêm Xu
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!allDone || townState.dailyQuestBonusClaimed}
+                    onClick={handleClaimDailyQuestBonus}
+                    className={`shrink-0 rounded-xl px-3 py-1.5 text-[11px] font-extrabold tabular-nums transition-transform ${
+                      townState.dailyQuestBonusClaimed
+                        ? 'bg-[#DCFCE7] text-[#15803D]'
+                        : allDone
+                          ? 'animate-pulse bg-[#2B8A5E] text-white shadow-sm hover:bg-[#23714D] active:scale-95'
+                          : 'bg-[#E5DAC7] text-[#8C7B6B]'
+                    }`}
+                  >
+                    {townState.dailyQuestBonusClaimed
+                      ? 'Đã nhận thưởng'
+                      : allDone
+                        ? `Nhận +${DAILY_QUEST_ALL_BONUS_XU} Xu`
+                        : `+${DAILY_QUEST_ALL_BONUS_XU} Xu`}
+                  </button>
+                </div>
+              </div>
+            </section>
           </div>
-        </section>
-      )}
+        );
+      })()}
 
       {/* Cave Mining Guide Signpost Modal */}
       {caveGuideOpen && nearCaveSign && inCave && !phoneOpen && (
@@ -4788,11 +5313,11 @@ export default function App() {
               <div className="flex items-center justify-center gap-2 text-[11px] font-extrabold">
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-[#047857]">
                   <Zap className="h-3.5 w-3.5" />
-                  +22% Thể lực
+                  +15% Thể lực
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF2F2] px-2.5 py-1 text-[#BE123C]">
                   <Smile className="h-3.5 w-3.5" />
-                  +8% Vui vẻ
+                  +5% Vui vẻ
                 </span>
               </div>
 
@@ -4824,6 +5349,7 @@ export default function App() {
           buildingId={activeTownNpcId}
           townState={townState}
           outfit={currentOutfit}
+          happiness={happiness}
           onUpdateTownState={(updater) => setTownState((prev) => updater(prev))}
           onChangeOutfit={handleChangeOutfit}
           onAdjustStats={handleAdjustStats}
@@ -4831,9 +5357,22 @@ export default function App() {
           onWaveNpc={(id) =>
             setTownNpcWaveSignal((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }))
           }
+          onCraftSuccess={() => recordQuest('craft_or_process', 1)}
+          onPetCareSuccess={() => recordQuest('pet_care', 1)}
           onClose={() => setActiveTownNpcId(null)}
         />
       )}
+
+      {/* Monki Merchant Produce Cart Orders Modal */}
+      <MonkiOrderModal
+        open={monkiOpen && nearMonki && !phoneOpen}
+        townState={townState}
+        nowMs={monkiNowMs}
+        onDeliverOrder={handleDeliverMonkiOrder}
+        onTearOrder={handleTearMonkiOrder}
+        onClaimMilestone={handleClaimMonkiMilestone}
+        onClose={() => setMonkiOpen(false)}
+      />
 
       {/* Valley Farmhouse Bedroom Sleep Modal */}
       {homeSleepOpen && !phoneOpen && (
@@ -5730,7 +6269,7 @@ export default function App() {
                 type="button"
                 onPointerDown={(e) => {
                   e.stopPropagation();
-                  setHarvestSignal((n) => n + 1);
+                  tryTriggerHarvestNode();
                 }}
                 aria-label={
                   nearbyHarvestNode.kind === 'mushroom'
@@ -5777,7 +6316,7 @@ export default function App() {
                 type="button"
                 onPointerDown={(e) => {
                   e.stopPropagation();
-                  setPickFruitSignal((n) => n + 1);
+                  tryTriggerPickFruit();
                 }}
                 aria-label={
                   nearbyFruitTree.fruitKind === 'berry'

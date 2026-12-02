@@ -286,9 +286,14 @@ export const ValleyKitchenModal: React.FC<ValleyKitchenModalProps> = ({
                             {isSweet ? 'Ngọt' : 'Mặn'}
                           </span>
                         </div>
-                        <p className="mt-0.5 flex items-center gap-1 text-[9.5px] font-bold tabular-nums text-[#6B5D50]">
-                          <Clock className="h-2.5 w-2.5" />
-                          <span>Nấu {recipe.cookSeconds}s</span>
+                        <p className="mt-0.5 flex items-center gap-1.5 text-[9.5px] font-bold tabular-nums text-[#6B5D50]">
+                          <span className="flex items-center gap-1">
+                            <Clock className="h-2.5 w-2.5" />
+                            <span>Nấu {recipe.cookSeconds}s</span>
+                          </span>
+                          <span className="rounded bg-[#FEF3C7] px-1.5 py-[1px] text-[9px] font-extrabold text-[#92400E]">
+                            ~{recipe.sellPriceXu} Xu
+                          </span>
                         </p>
                       </div>
                     </div>

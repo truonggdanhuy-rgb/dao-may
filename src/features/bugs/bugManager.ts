@@ -4,6 +4,7 @@ import { buildBug3DMesh, BugRigMesh } from './bugAssets';
 import {
   BugBehavior,
   BugDef,
+  computeBugXuValue,
   pickBugForBehavior,
   rollBugWeight,
 } from './bugCatalog';
@@ -1000,10 +1001,11 @@ export class BugWorldManager {
     }
 
     if (bestSlot) {
+      const weightKg = rollBugWeight(bestSlot.def);
       const caught: CaughtBugRoll = {
         def: bestSlot.def,
-        weightKg: rollBugWeight(bestSlot.def),
-        xuValue: 1,
+        weightKg,
+        xuValue: computeBugXuValue(bestSlot.def, weightKg),
       };
       this.putSlotOnCooldown(bestSlot);
 

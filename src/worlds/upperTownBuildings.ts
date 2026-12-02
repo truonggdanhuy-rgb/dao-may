@@ -1555,14 +1555,7 @@ export function buildGenshinUpperTown(
   fountainRippleRing.position.set(TOWN_CENTER_X, y0 + 0.625, TOWN_CENTER_Z);
   parentGroup.add(fountainRippleRing);
 
-  // 4 Fountain Surround Octagonal Mondstadt Garden Urn Planters (zero boxy blobs!)
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const fx = TOWN_CENTER_X + Math.cos(a) * 3.18;
-    const fz = TOWN_CENTER_Z + Math.sin(a) * 3.18;
-    addRoundGardenUrnPlanter(batch, fx, y0 + 0.04, fz, 0.52, i * 3 + 1);
-    upperCircleColliders.push({ x: fx, z: fz, radius: 0.56, jumpTopY: y0 + 0.64 });
-  }
+  // Inner fountain walkway kept open and unobstructed around the central fountain basin.
 
   // ---------------------------------------------------------------------------
   // 3. DOUBLE-SIDED QUEST BOARD ("Bảng nhiệm vụ") AT (9.6, -23.4) FACING SSW
