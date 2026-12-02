@@ -24,6 +24,8 @@ export interface FishDef {
   id: string;
   name: string;
   rarity: FishRarity;
+  habitat?: 'surface' | 'cave';
+  glowColor?: string;
   bodyKind: FishBodyKind;
   carryMode: CatchCarryMode;
   minWeightKg: number;
@@ -280,21 +282,97 @@ export const FISH_CATALOG: FishDef[] = [
     accentColor: '#FBCFE8',
     desc: 'Truyền thuyết hiền hòa của dòng suối mây! Quá to nên bạn phải cất cần và ôm trọn trên tay.',
   },
+  {
+    id: 'fish_cave_lantern',
+    name: 'Cá Đèn Lồng Hang Sâu',
+    rarity: 'common',
+    habitat: 'cave',
+    glowColor: '#38BDF8',
+    bodyKind: 'catfish',
+    carryMode: 'hand',
+    minWeightKg: 0.85,
+    maxWeightKg: 2.4,
+    pullDurationSec: 1.75,
+    shadowScale: 1.0,
+    bodyColor: '#0284C7',
+    bellyColor: '#BAE6FD',
+    finColor: '#38BDF8',
+    accentColor: '#7DD3FC',
+    desc: 'Chú cá hang động phát ánh sáng xanh lam rực rỡ giữa hồ nước ngầm tối.',
+  },
+  {
+    id: 'fish_cave_crystal_carp',
+    name: 'Cá Chép Pha Lê Ngầm',
+    rarity: 'common',
+    habitat: 'cave',
+    glowColor: '#2DD4BF',
+    bodyKind: 'carp',
+    carryMode: 'hand',
+    minWeightKg: 0.65,
+    maxWeightKg: 1.95,
+    pullDurationSec: 1.65,
+    shadowScale: 0.96,
+    bodyColor: '#0D9488',
+    bellyColor: '#CCFBF1',
+    finColor: '#5EEAD4',
+    accentColor: '#99F6E4',
+    desc: 'Vảy cá ánh ngọc bích lấp lánh như pha lê trong làn nước ngầm mát lạnh.',
+  },
+  {
+    id: 'fish_cave_glow_puffer',
+    name: 'Cá Nóc Dạ Quang',
+    rarity: 'common',
+    habitat: 'cave',
+    glowColor: '#C084FC',
+    bodyKind: 'puffer',
+    carryMode: 'hand',
+    minWeightKg: 0.55,
+    maxWeightKg: 1.7,
+    pullDurationSec: 1.7,
+    shadowScale: 0.94,
+    bodyColor: '#9333EA',
+    bellyColor: '#F3E8FF',
+    finColor: '#C084FC',
+    accentColor: '#E9D5FF',
+    desc: 'Thân tròn xoe tỏa ánh tím huyền ảo như ngọn đèn lồng mini dưới hang.',
+  },
+  {
+    id: 'fish_cave_lumina_squid',
+    name: 'Mực Tinh Tú Hầm Ngầm',
+    rarity: 'rare',
+    habitat: 'cave',
+    glowColor: '#F472B6',
+    bodyKind: 'squid',
+    carryMode: 'hug',
+    minWeightKg: 4.8,
+    maxWeightKg: 9.2,
+    pullDurationSec: 2.4,
+    shadowScale: 1.56,
+    rareWeight: 30,
+    bodyColor: '#DB2777',
+    bellyColor: '#FCE7F3',
+    finColor: '#F472B6',
+    accentColor: '#FDE047',
+    desc: 'Loài mực phát sáng quý hiếm của hồ nước ngầm, đốm sáng nhấp nháy dọc xúc tu.',
+  },
 ];
 
 export function getFishDef(fishId: string): FishDef {
   return FISH_CATALOG.find((f) => f.id === fishId) ?? FISH_CATALOG[0];
 }
 
-export function rollFishCatch(): {
+export function rollFishCatch(inCave = false): {
   def: FishDef;
   weightKg: number;
   xuValue: number;
 } {
-  // Rare creatures stay genuinely scarce (~11% total, pink dolphin ~1.1%)
-  const wantRare = Math.random() < 0.11;
-  const rarePool = FISH_CATALOG.filter((f) => f.rarity === 'rare');
-  const commonPool = FISH_CATALOG.filter((f) => f.rarity === 'common');
+  const pool = FISH_CATALOG.filter((f) =>
+    inCave ? f.habitat === 'cave' : f.habitat !== 'cave',
+  );
+  // Rare creatures stay genuinely scarce (~11% surface, ~18% in small cave pool)
+  const wantRare = Math.random() < (inCave ? 0.18 : 0.11);
+  const rarePool = pool.filter((f) => f.rarity === 'rare');
+  const commonPool = pool.filter((f) => f.rarity === 'common');
 
   let def: FishDef;
   if (wantRare && rarePool.length > 0) {
@@ -309,7 +387,7 @@ export function rollFishCatch(): {
       }
     }
   } else {
-    def = commonPool[Math.floor(Math.random() * commonPool.length)] ?? FISH_CATALOG[0];
+    def = commonPool[Math.floor(Math.random() * commonPool.length)] ?? pool[0] ?? FISH_CATALOG[0];
   }
 
   const rawWeight =

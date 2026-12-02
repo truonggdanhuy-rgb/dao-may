@@ -14,12 +14,19 @@ import {
   VALLEY_WATER_Y,
   valleyBrookCenterX,
 } from '../../worlds/valleyStage';
+import {
+  CAVE_POND_CENTER_X,
+  CAVE_POND_CENTER_Z,
+  CAVE_POND_RX,
+  CAVE_POND_RZ,
+  CAVE_POND_WATER_Y,
+} from '../../worlds/caveInterior';
 
 export interface WaterFishingSpot {
   waterX: number;
   waterY: number;
   waterZ: number;
-  plateau: 'lower' | 'upper' | 'valley';
+  plateau: 'lower' | 'upper' | 'valley' | 'cave';
 }
 
 const LOWER_WATER_Y = -0.34;
@@ -100,6 +107,12 @@ function isValleyOpenWater(wx: number, wz: number): boolean {
   return Math.abs(wx - cx) <= 0.78;
 }
 
+function isCaveOpenWater(wx: number, wz: number): boolean {
+  const nx = (wx - CAVE_POND_CENTER_X) / (CAVE_POND_RX - 0.55);
+  const nz = (wz - CAVE_POND_CENTER_Z) / (CAVE_POND_RZ - 0.45);
+  return nx * nx + nz * nz <= 1.0;
+}
+
 /**
  * Finds a clear open-water fishing spot near the player (preferring forward gaze direction)
  * that has enough unobstructed water area to display a swimming fish shadow.
@@ -111,7 +124,31 @@ export function findWaterFishingSpot(
   pz: number,
   playerYaw: number,
   mapKind: 'island' | 'valley' = 'island',
+  inCave = false,
 ): WaterFishingSpot | null {
+  if (inCave) {
+    const roughNx = (px - CAVE_POND_CENTER_X) / (CAVE_POND_RX + 2.7);
+    const roughNz = (pz - CAVE_POND_CENTER_Z) / (CAVE_POND_RZ + 2.7);
+    if (roughNx * roughNx + roughNz * roughNz > 1.0) return null;
+
+    const angleOffsets = [0, 0.35, -0.35, 0.72, -0.72, 1.1, -1.1, 1.55, -1.55];
+    const distSteps = [1.85, 2.25, 1.5, 2.65];
+    for (let a = 0; a < angleOffsets.length; a++) {
+      const dir = playerYaw + angleOffsets[a];
+      const sinD = Math.sin(dir);
+      const cosD = Math.cos(dir);
+      for (let d = 0; d < distSteps.length; d++) {
+        const dist = distSteps[d];
+        const wx = px + sinD * dist;
+        const wz = pz + cosD * dist;
+        if (isCaveOpenWater(wx, wz)) {
+          return { waterX: wx, waterY: CAVE_POND_WATER_Y, waterZ: wz, plateau: 'cave' };
+        }
+      }
+    }
+    return null;
+  }
+
   if (mapKind === 'valley') {
     const roughDist = Math.abs(px - valleyBrookCenterX(THREE.MathUtils.clamp(pz, -9.2, 9.0)));
     if (roughDist > 4.2 || pz < -9.5 || pz > 9.2) return null;
@@ -181,8 +218,9 @@ export function findWaterFishingSpot(
 export function isOpenWaterPoint(
   wx: number,
   wz: number,
-  plateau: 'lower' | 'upper' | 'valley',
+  plateau: 'lower' | 'upper' | 'valley' | 'cave',
 ): boolean {
+  if (plateau === 'cave') return isCaveOpenWater(wx, wz);
   if (plateau === 'valley') return isValleyOpenWater(wx, wz);
   return plateau === 'lower'
     ? isLowerOpenWater(wx, wz)

@@ -8,6 +8,15 @@ import {
   rollBugWeight,
 } from './bugCatalog';
 
+import {
+  CAVE_CENTER_X,
+  CAVE_CENTER_Z,
+  CAVE_FLOOR_Y,
+  CAVE_ORE_BOULDER_SPECS,
+  CAVE_POND_CENTER_X,
+  CAVE_POND_CENTER_Z,
+} from '../../worlds/caveInterior';
+
 export interface CaughtBugRoll {
   def: BugDef;
   weightKg: number;
@@ -19,8 +28,10 @@ export interface NetCatchEvalResult {
   missedNearBug: boolean;
 }
 
+type BugPlateau = 'lower' | 'upper' | 'cave';
+
 interface BugHabitat {
-  plateau: 'lower' | 'upper';
+  plateau: BugPlateau;
   behavior: BugBehavior;
   ax: number;
   ay: number;
@@ -36,7 +47,7 @@ type BugSlotState = 'active' | 'scurry' | 'fleeing' | 'cooldown';
 
 interface BugSlot {
   habitatIdx: number;
-  plateau: 'lower' | 'upper';
+  plateau: BugPlateau;
   behavior: BugBehavior;
   def: BugDef;
   rig: BugRigMesh | null;
@@ -133,7 +144,7 @@ function buildHabitats(
   const habitats: BugHabitat[] = [];
 
   const addFly = (
-    plateau: 'lower' | 'upper',
+    plateau: BugPlateau,
     cx: number,
     cz: number,
     dx: number,
@@ -144,8 +155,10 @@ function buildHabitats(
     const az = cz - dz;
     const bx = cx + dx;
     const bz = cz + dz;
-    const ay = getGroundHeight(ax, az, refY) + 0.68;
-    const by = getGroundHeight(bx, bz, refY) + 0.74;
+    const ay =
+      (plateau === 'cave' ? CAVE_FLOOR_Y : getGroundHeight(ax, az, refY)) + 0.72;
+    const by =
+      (plateau === 'cave' ? CAVE_FLOOR_Y : getGroundHeight(bx, bz, refY)) + 0.78;
     habitats.push({
       plateau,
       behavior: 'fly',
@@ -161,14 +174,14 @@ function buildHabitats(
   };
 
   const addTreePerch = (
-    plateau: 'lower' | 'upper',
+    plateau: BugPlateau,
     tx: number,
     tz: number,
     scale: number,
     faceAngle: number,
     refY: number,
   ) => {
-    const gy = getGroundHeight(tx, tz, refY);
+    const gy = plateau === 'cave' ? CAVE_FLOOR_Y : getGroundHeight(tx, tz, refY);
     const trunkOffset = 0.30 * scale + 0.045;
     const px = tx + Math.sin(faceAngle) * trunkOffset;
     const pz = tz + Math.cos(faceAngle) * trunkOffset;
@@ -188,14 +201,14 @@ function buildHabitats(
   };
 
   const addRockPerch = (
-    plateau: 'lower' | 'upper',
+    plateau: BugPlateau,
     rx: number,
     rz: number,
     topOffset: number,
     yaw: number,
     refY: number,
   ) => {
-    const gy = getGroundHeight(rx, rz, refY);
+    const gy = plateau === 'cave' ? CAVE_FLOOR_Y : getGroundHeight(rx, rz, refY);
     const py = gy + topOffset;
     habitats.push({
       plateau,
@@ -272,6 +285,16 @@ function buildHabitats(
   addFly('upper', -8.2, -20.5, 1.35, 1.0, 11.4);
   addFly('upper', 16.5, -45.5, 1.4, -1.1, 11.4);
   addFly('upper', -2.2, -48.2, -1.25, 1.15, 11.4);
+  addFly('upper', -20.2, -30.5, 1.35, 0.9, 11.4);
+  addFly('upper', -13.8, -23.5, 1.3, 1.0, 11.4);
+  addFly('upper', -16.5, -50.2, 1.4, 0.95, 11.4);
+  addFly('upper', 14.2, -52.5, 1.35, -1.0, 11.4);
+  addFly('upper', 22.5, -48.5, -1.3, 1.05, 11.4);
+  addFly('upper', 27.8, -26.5, -1.25, 1.1, 11.4);
+  addFly('upper', -5.6, -50.4, 1.35, 0.9, 11.4);
+  addFly('upper', 24.5, -16.8, -1.2, 1.1, 11.4);
+  addFly('upper', -11.2, -45.2, 1.35, 0.95, 11.4);
+  addFly('upper', 11.8, -50.2, 1.35, -1.05, 11.4);
 
   addTreePerch('upper', -24.2, -19.5, 1.16, 0.85, 11.4);
   addTreePerch('upper', -26.5, -29.5, 1.22, 1.1, 11.4);
@@ -291,6 +314,17 @@ function buildHabitats(
   addFrogSpot('upper', -10.5, -35.8, -11.4, -37.2, 11.4);
   addFrogSpot('upper', 18.2, -29.0, 19.4, -30.2, 11.4);
 
+  // --- CAVE GLOWING BUG HABITATS ---
+  addFly('cave', CAVE_POND_CENTER_X + 0.6, CAVE_POND_CENTER_Z - 1.2, 1.3, 0.95, CAVE_FLOOR_Y);
+  addFly('cave', CAVE_CENTER_X + 0.4, CAVE_CENTER_Z - 1.8, 1.8, 1.1, CAVE_FLOOR_Y);
+  addFly('cave', CAVE_CENTER_X + 2.5, CAVE_CENTER_Z + 3.4, 1.4, -1.0, CAVE_FLOOR_Y);
+  addFly('cave', CAVE_CENTER_X - 3.0, CAVE_CENTER_Z - 4.2, 1.25, 0.9, CAVE_FLOOR_Y);
+  CAVE_ORE_BOULDER_SPECS.slice(0, 4).forEach(([bx, bz, bs], idx) => {
+    if (idx % 2 === 0 || idx === 1) {
+      addRockPerch('cave', bx - 0.55 * bs, bz + 0.55 * bs, 1.24 * bs, idx * 0.9, CAVE_FLOOR_Y);
+    }
+  });
+
   return habitats;
 }
 
@@ -307,9 +341,10 @@ export class BugWorldManager {
     airHeight?: number,
   ) => { x: number; z: number };
 
-  // Richer natural bug population across both islands without flooding
+  // Richer natural bug population across both islands + glowing cavern bugs
   private readonly maxLowerActive = 8;
-  private readonly maxUpperActive = 12;
+  private readonly maxUpperActive = 15;
+  private readonly maxCaveActive = 6;
 
   constructor(
     getGroundHeight: (x: number, z: number, currentY?: number) => number,
@@ -327,9 +362,10 @@ export class BugWorldManager {
 
     this.spawnInitialSlots('lower', this.maxLowerActive);
     this.spawnInitialSlots('upper', this.maxUpperActive);
+    this.spawnInitialSlots('cave', this.maxCaveActive);
   }
 
-  private getFreeHabitatIndices(plateau: 'lower' | 'upper'): number[] {
+  private getFreeHabitatIndices(plateau: BugPlateau): number[] {
     const used = new Set(
       this.slots.filter((s) => s.state !== 'cooldown').map((s) => s.habitatIdx),
     );
@@ -342,7 +378,7 @@ export class BugWorldManager {
     return candidates;
   }
 
-  private spawnInitialSlots(plateau: 'lower' | 'upper', count: number) {
+  private spawnInitialSlots(plateau: BugPlateau, count: number) {
     const indices = this.getFreeHabitatIndices(plateau);
     for (let i = indices.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -358,14 +394,14 @@ export class BugWorldManager {
     }
   }
 
-  private createEmptySlot(plateau: 'lower' | 'upper'): BugSlot {
+  private createEmptySlot(plateau: BugPlateau): BugSlot {
     const alertGroup = buildExclamationBadge();
     this.root.add(alertGroup);
     return {
       habitatIdx: -1,
       plateau,
       behavior: 'fly',
-      def: pickBugForBehavior('fly'),
+      def: pickBugForBehavior('fly', plateau === 'cave' ? 'cave' : 'outdoor'),
       rig: null,
       alertGroup,
       state: 'cooldown',
@@ -419,8 +455,12 @@ export class BugWorldManager {
     }
 
     const hab = this.habitats[habitatIdx];
-    const def = pickBugForBehavior(hab.behavior);
+    const def = pickBugForBehavior(
+      hab.behavior,
+      hab.plateau === 'cave' ? 'cave' : 'outdoor',
+    );
     const rig = buildBug3DMesh(def.id);
+    rig.group.visible = hab.plateau !== 'cave';
 
     const startT = Math.random();
     const startX = THREE.MathUtils.lerp(hab.ax, hab.bx, startT);
@@ -488,14 +528,19 @@ export class BugWorldManager {
     awayFromX: number,
     awayFromZ: number,
   ): { x: number; y: number; z: number } {
-    const refY = slot.plateau === 'upper' ? 11.4 : 0;
+    const refY =
+      slot.plateau === 'cave'
+        ? CAVE_FLOOR_Y
+        : slot.plateau === 'upper'
+          ? 11.4
+          : 0;
     const dx = slot.x - awayFromX;
     const dz = slot.z - awayFromZ;
     const baseAngle =
       Math.hypot(dx, dz) > 0.05
         ? Math.atan2(dx, dz)
         : Math.random() * Math.PI * 2;
-    const jumpDist = 2.9 + Math.random() * 1.1;
+    const jumpDist = slot.plateau === 'cave' ? 2.4 + Math.random() * 0.8 : 2.9 + Math.random() * 1.1;
 
     // Try escaping straight away first, then angled side arcs if blocked by wall/cliff
     const angleOffsets = [0, 0.55, -0.55, 1.15, -1.15, Math.PI * 0.75, -Math.PI * 0.75];
@@ -505,23 +550,38 @@ export class BugWorldManager {
 
     for (const off of angleOffsets) {
       const a = baseAngle + off;
-      const rawX = slot.x + Math.sin(a) * jumpDist;
-      const rawZ = slot.z + Math.cos(a) * jumpDist;
-      const resolved = this.resolveCollision
-        ? this.resolveCollision(rawX, rawZ, 0.36, refY, 0)
-        : { x: rawX, z: rawZ };
+      let rawX = slot.x + Math.sin(a) * jumpDist;
+      let rawZ = slot.z + Math.cos(a) * jumpDist;
+      if (slot.plateau === 'cave') {
+        const cnx = (rawX - CAVE_CENTER_X) / 8.8;
+        const cnz = (rawZ - CAVE_CENTER_Z) / 7.8;
+        const cNorm = Math.hypot(cnx, cnz);
+        if (cNorm > 1) {
+          rawX = CAVE_CENTER_X + (cnx / cNorm) * 8.8;
+          rawZ = CAVE_CENTER_Z + (cnz / cNorm) * 7.8;
+        }
+      }
+      const resolved =
+        slot.plateau === 'cave'
+          ? { x: rawX, z: rawZ }
+          : this.resolveCollision
+            ? this.resolveCollision(rawX, rawZ, 0.36, refY, 0)
+            : { x: rawX, z: rawZ };
       const moved = Math.hypot(resolved.x - slot.x, resolved.z - slot.z);
       const distPlayer = Math.hypot(resolved.x - awayFromX, resolved.z - awayFromZ);
-      if (moved >= 1.5 && distPlayer > bestDistFromPlayer) {
+      if (moved >= 1.3 && distPlayer > bestDistFromPlayer) {
         bestDistFromPlayer = distPlayer;
         bestX = resolved.x;
         bestZ = resolved.z;
-        if (off === 0 && moved >= 2.2) break;
+        if (off === 0 && moved >= 2.0) break;
       }
     }
 
-    const groundY = this.getGroundHeight(bestX, bestZ, refY);
-    const targetY = slot.behavior === 'hop_frog' ? groundY : groundY + 0.68;
+    const groundY =
+      slot.plateau === 'cave'
+        ? CAVE_FLOOR_Y
+        : this.getGroundHeight(bestX, bestZ, refY);
+    const targetY = slot.behavior === 'hop_frog' ? groundY : groundY + 0.72;
     return { x: bestX, y: targetY, z: bestZ };
   }
 
@@ -565,15 +625,26 @@ export class BugWorldManager {
       slot.anchorAz = dest.z - Math.cos(perpAngle) * patrolRadius;
       slot.anchorBx = dest.x + Math.sin(perpAngle) * patrolRadius;
       slot.anchorBz = dest.z + Math.cos(perpAngle) * patrolRadius;
-      const refY = slot.plateau === 'upper' ? 11.4 : 0;
+      const refY =
+        slot.plateau === 'cave'
+          ? CAVE_FLOOR_Y
+          : slot.plateau === 'upper'
+            ? 11.4
+            : 0;
       if (slot.behavior === 'hop_frog') {
         slot.anchorAy = this.getGroundHeight(slot.anchorAx, slot.anchorAz, refY);
         slot.anchorBy = this.getGroundHeight(slot.anchorBx, slot.anchorBz, refY);
         slot.hopPhase = -1;
         slot.hopCooldown = 1.4;
       } else {
-        slot.anchorAy = this.getGroundHeight(slot.anchorAx, slot.anchorAz, refY) + 0.68;
-        slot.anchorBy = this.getGroundHeight(slot.anchorBx, slot.anchorBz, refY) + 0.72;
+        slot.anchorAy =
+          (slot.plateau === 'cave'
+            ? CAVE_FLOOR_Y
+            : this.getGroundHeight(slot.anchorAx, slot.anchorAz, refY)) + 0.72;
+        slot.anchorBy =
+          (slot.plateau === 'cave'
+            ? CAVE_FLOOR_Y
+            : this.getGroundHeight(slot.anchorBx, slot.anchorBz, refY)) + 0.76;
         slot.moveT = 0.5;
         slot.pauseTimer = 0.2;
       }
@@ -616,10 +687,16 @@ export class BugWorldManager {
     playerSpeed: number,
     camX = playerX,
     camZ = playerZ + 7,
+    inCave = false,
   ) {
     const dt = Math.min(delta, 0.05);
-    const activePlateau: 'lower' | 'upper' | null =
-      playerY < 6.5 ? 'lower' : playerY >= 9.0 ? 'upper' : null;
+    const activePlateau: BugPlateau | null = inCave
+      ? 'cave'
+      : playerY < 6.5
+        ? 'lower'
+        : playerY >= 9.0
+          ? 'upper'
+          : null;
 
     for (let i = 0; i < this.slots.length; i++) {
       const slot = this.slots[i];
@@ -644,6 +721,15 @@ export class BugWorldManager {
       }
 
       if (!slot.rig) continue;
+
+      const isVisibleHere = inCave
+        ? slot.plateau === 'cave'
+        : slot.plateau !== 'cave';
+      slot.rig.group.visible = isVisibleHere;
+      if (!isVisibleHere) {
+        slot.alertGroup.visible = false;
+        continue;
+      }
 
       if (slot.alertTimer > 0) {
         slot.alertTimer -= dt;
@@ -817,9 +903,15 @@ export class BugWorldManager {
     py: number,
     pz: number,
     playerYaw: number,
+    inCave = false,
   ): NetCatchEvalResult {
-    const activePlateau: 'lower' | 'upper' | null =
-      py < 6.5 ? 'lower' : py >= 9.0 ? 'upper' : null;
+    const activePlateau: BugPlateau | null = inCave
+      ? 'cave'
+      : py < 6.5
+        ? 'lower'
+        : py >= 9.0
+          ? 'upper'
+          : null;
     if (!activePlateau) {
       return { caught: null, missedNearBug: false };
     }

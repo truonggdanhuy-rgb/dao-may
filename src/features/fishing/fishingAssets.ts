@@ -441,6 +441,7 @@ function buildTwoToneTorsoMesh(
   bellyColor: string,
   bellyCutoffY = -0.012,
   radialSegments = 24,
+  glowColor?: string,
 ): THREE.Mesh {
   const geo = buildLatheTorsoGeometry(profilePoints, radialSegments);
   geo.scale(scaleX, scaleY, scaleZ);
@@ -466,7 +467,10 @@ function buildTwoToneTorsoMesh(
   }
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  const mat = createToonMaterial('#FFFFFF', { vertexColors: true });
+  const mat = createToonMaterial('#FFFFFF', {
+    vertexColors: true,
+    ...(glowColor ? { emissive: glowColor, emissiveIntensity: 0.48 } : {}),
+  });
   return new THREE.Mesh(geo, mat);
 }
 
@@ -477,10 +481,13 @@ export function buildFish3DMesh(fishId: string): THREE.Group {
   const def = getFishDef(fishId);
   const g = new THREE.Group();
 
-  const bodyMat = createToonMaterial(def.bodyColor);
-  const bellyMat = createToonMaterial(def.bellyColor);
-  const finMat = createToonMaterial(def.finColor);
-  const accentMat = createToonMaterial(def.accentColor ?? def.finColor);
+  const glowOpt = def.glowColor
+    ? { emissive: def.glowColor, emissiveIntensity: 0.55 }
+    : {};
+  const bodyMat = createToonMaterial(def.bodyColor, glowOpt);
+  const bellyMat = createToonMaterial(def.bellyColor, glowOpt);
+  const finMat = createToonMaterial(def.finColor, glowOpt);
+  const accentMat = createToonMaterial(def.accentColor ?? def.finColor, glowOpt);
   const whiteMat = createToonMaterial('#FFFFFF');
   const pupilMat = createToonMaterial('#191410');
   const lipMat = createToonMaterial('#FCA5A5');
@@ -1014,6 +1021,7 @@ export function buildFish3DMesh(fishId: string): THREE.Group {
         def.bellyColor,
         -0.018,
         24,
+        def.glowColor,
       );
       g.add(torso);
 
@@ -1310,6 +1318,7 @@ export function buildFish3DMesh(fishId: string): THREE.Group {
         def.bellyColor,
         isGoldfish ? -0.022 : -0.018,
         24,
+        def.glowColor,
       );
       g.add(body);
 

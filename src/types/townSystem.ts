@@ -1,6 +1,9 @@
 import { BottomOption, PropOption, TopOption } from '../types/character';
+import { PlacedFurniture } from './furniture';
+import { STARTER_PLACED_FURNITURE } from '../data/furnitureCatalog';
 import { FISH_CATALOG, FishRarity } from '../features/fishing/fishingCatalog';
 import { BUG_CATALOG, BugRarity } from '../features/bugs/bugCatalog';
+import { MUSHROOM_CATALOG } from '../features/mushrooms/mushroomCatalog';
 import {
   ANIMAL_HUNGRY_TICK_RATE,
   ARTISAN_RECIPES,
@@ -235,7 +238,7 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
     apronColor: '#6CB86B',
     hatKind: 'straw-hat',
     greeting:
-      'Quạc quạc! Quầy bán hàng của Pip hiện chưa mở bán đâu nhé — nhưng bạn cứ mang cá, côn trùng và đồ thu hái tới đây để Pip thu mua đổi Xu Mây!',
+      'Quạc quạc! Quầy nội thất nhà cửa đã mở bán tất cả đồng giá 1 Xu Mây rồi nhé! Bạn cũng có thể bán cá, côn trùng và đồ thu hái tại đây cho Pip!',
   },
   {
     id: 'accessories',
@@ -314,10 +317,16 @@ export type ToolId =
   | 'tool_pick_wood'
   | 'tool_axe_stone'
   | 'tool_pick_stone'
+  | 'tool_axe_iron'
+  | 'tool_pick_iron'
+  | 'tool_axe_gold'
+  | 'tool_pick_gold'
   | 'tool_rod_wood'
   | 'tool_net_wood'
   | 'tool_hoe_wood'
-  | 'tool_hoe_stone';
+  | 'tool_hoe_stone'
+  | 'tool_hoe_iron'
+  | 'tool_hoe_gold';
 
 export const MAX_TOOL_STACK = 99;
 
@@ -326,7 +335,7 @@ export interface ToolDef {
   name: string;
   shortName: string;
   category: ToolCategory;
-  tier: 'wood' | 'stone';
+  tier: 'wood' | 'stone' | 'iron' | 'gold';
   maxDurability: number;
   recipe: { itemId: string; qty: number }[];
   color: string;
@@ -380,6 +389,58 @@ export const TOOL_CATALOG: ToolDef[] = [
     color: '#475569',
   },
   {
+    id: 'tool_axe_iron',
+    name: 'Rìu Sắt',
+    shortName: 'Rìu sắt',
+    category: 'axe',
+    tier: 'iron',
+    maxDurability: 65,
+    recipe: [
+      { itemId: 'ore_iron', qty: 3 },
+      { itemId: 'mat_wood', qty: 2 },
+    ],
+    color: '#94A3B8',
+  },
+  {
+    id: 'tool_pick_iron',
+    name: 'Cuốc Sắt',
+    shortName: 'Cuốc sắt',
+    category: 'pickaxe',
+    tier: 'iron',
+    maxDurability: 65,
+    recipe: [
+      { itemId: 'ore_iron', qty: 3 },
+      { itemId: 'mat_wood', qty: 2 },
+    ],
+    color: '#64748B',
+  },
+  {
+    id: 'tool_axe_gold',
+    name: 'Rìu Vàng',
+    shortName: 'Rìu vàng',
+    category: 'axe',
+    tier: 'gold',
+    maxDurability: 110,
+    recipe: [
+      { itemId: 'ore_gold', qty: 3 },
+      { itemId: 'mat_wood', qty: 2 },
+    ],
+    color: '#EAB308',
+  },
+  {
+    id: 'tool_pick_gold',
+    name: 'Cuốc Vàng',
+    shortName: 'Cuốc vàng',
+    category: 'pickaxe',
+    tier: 'gold',
+    maxDurability: 110,
+    recipe: [
+      { itemId: 'ore_gold', qty: 3 },
+      { itemId: 'mat_wood', qty: 2 },
+    ],
+    color: '#CA8A04',
+  },
+  {
     id: 'tool_rod_wood',
     name: 'Cần Câu Gỗ',
     shortName: 'Cần câu gỗ',
@@ -425,7 +486,60 @@ export const TOOL_CATALOG: ToolDef[] = [
     ],
     color: '#64748B',
   },
+  {
+    id: 'tool_hoe_iron',
+    name: 'Cuốc Làm Vườn (Sắt)',
+    shortName: 'Cuốc vườn sắt',
+    category: 'hoe',
+    tier: 'iron',
+    maxDurability: 240,
+    recipe: [
+      { itemId: 'ore_iron', qty: 3 },
+      { itemId: 'mat_wood', qty: 2 },
+    ],
+    color: '#94A3B8',
+  },
+  {
+    id: 'tool_hoe_gold',
+    name: 'Cuốc Làm Vườn (Vàng)',
+    shortName: 'Cuốc vườn vàng',
+    category: 'hoe',
+    tier: 'gold',
+    maxDurability: 380,
+    recipe: [
+      { itemId: 'ore_gold', qty: 3 },
+      { itemId: 'mat_wood', qty: 2 },
+    ],
+    color: '#EAB308',
+  },
 ];
+
+export function isAxeTool(toolId: ToolId | string | null | undefined): boolean {
+  return (
+    toolId === 'tool_axe_wood' ||
+    toolId === 'tool_axe_stone' ||
+    toolId === 'tool_axe_iron' ||
+    toolId === 'tool_axe_gold'
+  );
+}
+
+export function isPickaxeTool(toolId: ToolId | string | null | undefined): boolean {
+  return (
+    toolId === 'tool_pick_wood' ||
+    toolId === 'tool_pick_stone' ||
+    toolId === 'tool_pick_iron' ||
+    toolId === 'tool_pick_gold'
+  );
+}
+
+export function isHoeTool(toolId: ToolId | string | null | undefined): boolean {
+  return (
+    toolId === 'tool_hoe_wood' ||
+    toolId === 'tool_hoe_stone' ||
+    toolId === 'tool_hoe_iron' ||
+    toolId === 'tool_hoe_gold'
+  );
+}
 
 export function getToolDef(toolId: ToolId): ToolDef {
   return TOOL_CATALOG.find((t) => t.id === toolId) ?? TOOL_CATALOG[0];
@@ -468,7 +582,11 @@ export interface ForgeItemDef {
 }
 
 export const BLACKSMITH_CATALOG: ForgeItemDef[] = [
-  { id: 'mat_stone', name: 'Đá Khoáng', kind: 'material', desc: 'Đá cứng đào từ tảng đá trên đảo', color: '#7D8590' },
+  { id: 'mat_stone', name: 'Đá Khoáng', kind: 'material', desc: 'Đá cứng đào từ tảng đá ngoài đảo & trong hang', color: '#7D8590' },
+  { id: 'ore_iron', name: 'Quặng Sắt', kind: 'material', desc: 'Quặng sắt đào từ đá hang động để rèn dụng cụ Sắt', color: '#94A3B8' },
+  { id: 'ore_gold', name: 'Quặng Vàng', kind: 'material', desc: 'Quặng vàng lấp lánh đào bằng Cuốc Sắt trở lên', color: '#FACC15' },
+  { id: 'mat_diamond', name: 'Kim Cương', kind: 'material', desc: 'Đá quý hiếm trong hang động (chưa có công thức rèn)', color: '#38BDF8' },
+  { id: 'mat_fossil_shell', name: 'Vỏ Ốc Hóa Thạch', kind: 'material', desc: 'Cổ vật hóa thạch rơi ra khi đào đá hang (chưa có tính năng)', color: '#D6C3A5' },
   { id: 'mat_iron', name: 'Thỏi Sắt Rèn', kind: 'material', desc: 'Kim loại rèn tinh luyện cho bản vẽ', color: '#94A3B8' },
   { id: 'mat_crystal', name: 'Pha Lê Mây', kind: 'material', desc: 'Đá phát sáng dùng chế tạo đồ cao cấp', color: '#38BDF8' },
 ];
@@ -491,50 +609,48 @@ export interface RestaurantMealDef {
   energyGain: number;
   happinessGain: number;
   color: string;
-  cookIngs: { itemId: string; qty: number }[];
 }
 
 export const RESTAURANT_MENU: RestaurantMealDef[] = [
   {
-    id: 'meal_bread',
-    name: 'Bánh Mì Bơ Sữa',
-    desc: 'Nóng giòn thơm lừng bơ tươi',
-    energyGain: 14,
-    happinessGain: 6,
-    color: '#E8A848',
-    cookIngs: [{ itemId: 'ing_flour', qty: 1 }],
-  },
-  {
-    id: 'meal_soup',
-    name: 'Súp Nấm Đảo Mây',
-    desc: 'Bồi bổ sức khỏe ngay lập tức',
-    energyGain: 20,
+    id: 'meal_cloud_croissant',
+    name: 'Bánh Sừng Bò Mây',
+    desc: 'Vỏ ngàn lớp bơ thơm nóng hổi vừa ra lò (ăn cầm tay)',
+    energyGain: 18,
     happinessGain: 8,
-    color: '#D97746',
-    cookIngs: [{ itemId: 'ing_apple', qty: 1 }],
+    color: '#F59E0B',
   },
   {
-    id: 'meal_tea',
-    name: 'Trà Mật Ong Hoa Đào',
-    desc: 'Thư giãn tinh thần, dịu nhẹ hương hoa',
-    energyGain: 8,
-    happinessGain: 16,
-    color: '#F472B6',
-    cookIngs: [{ itemId: 'ing_honey', qty: 1 }],
+    id: 'meal_mushroom_ramen',
+    name: 'Mì Ramen Nấm Rừng',
+    desc: 'Tô mì nóng nghi ngút khói, hồi phục Thể lực cực nhanh',
+    energyGain: 28,
+    happinessGain: 10,
+    color: '#EA580C',
   },
   {
-    id: 'meal_tart',
-    name: 'Bánh Táo Mật Ong',
-    desc: 'Món tráng miệng trứ danh của Coco',
-    energyGain: 12,
-    happinessGain: 20,
-    color: '#EF4444',
-    cookIngs: [
-      { itemId: 'ing_apple', qty: 1 },
-      { itemId: 'ing_honey', qty: 1 },
-    ],
+    id: 'meal_matcha_float',
+    name: 'Trà Matcha Kem Mây',
+    desc: 'Trà xanh mát lạnh phủ kem tuyết béo ngậy giải nhiệt',
+    energyGain: 20,
+    happinessGain: 12,
+    color: '#22C55E',
+  },
+  {
+    id: 'meal_berry_waffle',
+    name: 'Waffle Hoa Quả Mật Ong',
+    desc: 'Bánh tổ ong giòn tan rưới mật vàng & quả mọng tươi',
+    energyGain: 24,
+    happinessGain: 14,
+    color: '#EC4899',
   },
 ];
+
+export function getRestaurantMealById(
+  mealId: string,
+): RestaurantMealDef | undefined {
+  return RESTAURANT_MENU.find((m) => m.id === mealId);
+}
 
 export type PetCategory = 'ground' | 'flying';
 
@@ -668,8 +784,10 @@ export interface TownPlayerState {
   bugBasket: CaughtBugEntry[];
   fishRecords: Record<string, number>;
   bugRecords: Record<string, number>;
+  mushroomRecords: Record<string, number>;
   fishCatchCounts: Record<string, number>;
   bugCatchCounts: Record<string, number>;
+  mushroomCounts: Record<string, number>;
   nectarBushes: NectarBushEntry[];
   hiveStoredHoney: number;
   hiveNectarBuffer: number;
@@ -682,6 +800,12 @@ export interface TownPlayerState {
   unlockedProps: PropOption[];
   wardrobeShopMigrationV1?: boolean;
   critterBookZeroMigrationV1?: boolean;
+  starterEncyclopediaX1V2?: boolean;
+  furnitureInventory: Record<string, number>;
+  placedFurniture: PlacedFurniture[];
+  houseLightsOn: boolean;
+  openDoors: Record<string, boolean>;
+  lampStates: Record<string, boolean>;
 }
 
 const TOWN_STATE_KEY = 'daomay_town_state_v1';
@@ -694,6 +818,8 @@ export function getItemDisplayName(itemId: string): string {
   if (fish) return fish.name;
   const bug = BUG_CATALOG.find((b) => b.id === itemId);
   if (bug) return bug.name;
+  const shroom = MUSHROOM_CATALOG.find((m) => m.id === itemId);
+  if (shroom) return shroom.name;
   const g = GROCERY_CATALOG.find((i) => i.id === itemId);
   if (g) return g.name;
   const b = BLACKSMITH_CATALOG.find((i) => i.id === itemId);
@@ -704,7 +830,13 @@ export function getItemDisplayName(itemId: string): string {
   if (art) return art.name;
   const dish = KITCHEN_RECIPES.find((r) => r.id === itemId);
   if (dish) return dish.name;
+  const meal = RESTAURANT_MENU.find((m) => m.id === mealIdOrItem(itemId));
+  if (meal) return meal.name;
   return itemId;
+}
+
+function mealIdOrItem(id: string): string {
+  return id;
 }
 
 export function getDefaultToolStacks(): Partial<Record<ToolId, ToolStackEntry>> {
@@ -718,11 +850,43 @@ export function getDefaultToolStacks(): Partial<Record<ToolId, ToolStackEntry>> 
 }
 
 export function getDefaultFishRecords(): Record<string, number> {
-  return {};
+  const out: Record<string, number> = {};
+  for (const f of FISH_CATALOG) {
+    out[f.id] = Math.round(((f.minWeightKg + f.maxWeightKg) * 0.5) * 100) / 100;
+  }
+  return out;
 }
 
 export function getDefaultBugRecords(): Record<string, number> {
-  return {};
+  const out: Record<string, number> = {};
+  for (const b of BUG_CATALOG) {
+    out[b.id] = Math.round(((b.minWeightKg + b.maxWeightKg) * 0.5) * 100) / 100;
+  }
+  return out;
+}
+
+export function getDefaultFishCatchCounts(): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const f of FISH_CATALOG) out[f.id] = 1;
+  return out;
+}
+
+export function getDefaultBugCatchCounts(): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const b of BUG_CATALOG) out[b.id] = 1;
+  return out;
+}
+
+export function getDefaultMushroomRecords(): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const m of MUSHROOM_CATALOG) out[m.id] = 1;
+  return out;
+}
+
+export function getDefaultMushroomCounts(): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const m of MUSHROOM_CATALOG) out[m.id] = 1;
+  return out;
 }
 
 export function getDefaultCropRecords(): Record<string, CropRecordEntry> {
@@ -797,8 +961,10 @@ export function getDefaultTownPlayerState(): TownPlayerState {
     bugBasket: [],
     fishRecords: getDefaultFishRecords(),
     bugRecords: getDefaultBugRecords(),
-    fishCatchCounts: {},
-    bugCatchCounts: {},
+    mushroomRecords: getDefaultMushroomRecords(),
+    fishCatchCounts: getDefaultFishCatchCounts(),
+    bugCatchCounts: getDefaultBugCatchCounts(),
+    mushroomCounts: getDefaultMushroomCounts(),
     nectarBushes: [],
     hiveStoredHoney: 0,
     hiveNectarBuffer: 0,
@@ -811,6 +977,12 @@ export function getDefaultTownPlayerState(): TownPlayerState {
     unlockedProps: ['none'],
     wardrobeShopMigrationV1: true,
     critterBookZeroMigrationV1: true,
+    starterEncyclopediaX1V2: true,
+    furnitureInventory: {},
+    placedFurniture: STARTER_PLACED_FURNITURE.map((f) => ({ ...f })),
+    houseLightsOn: true,
+    openDoors: {},
+    lampStates: {},
   };
 }
 
@@ -1016,6 +1188,34 @@ export function loadTownPlayerState(): TownPlayerState {
       if (kg > 0) mergedBugCatchCounts[id] = Math.max(mergedBugCatchCounts[id] ?? 0, 1);
     }
 
+    const mergedMushroomRecords: Record<string, number> = {
+      ...(parsed.mushroomRecords ?? {}),
+    };
+    const mergedMushroomCounts: Record<string, number> = {
+      ...(parsed.mushroomCounts ?? {}),
+    };
+
+    // Seed every Fish, Bug, and Mushroom at x1 in the encyclopedia so the player
+    // can immediately test holding & inspecting any species in 3D!
+    for (const f of FISH_CATALOG) {
+      mergedFishCatchCounts[f.id] = Math.max(mergedFishCatchCounts[f.id] ?? 0, 1);
+      mergedFishRecords[f.id] = Math.max(
+        mergedFishRecords[f.id] ?? 0,
+        Math.round(((f.minWeightKg + f.maxWeightKg) * 0.5) * 100) / 100,
+      );
+    }
+    for (const b of BUG_CATALOG) {
+      mergedBugCatchCounts[b.id] = Math.max(mergedBugCatchCounts[b.id] ?? 0, 1);
+      mergedBugRecords[b.id] = Math.max(
+        mergedBugRecords[b.id] ?? 0,
+        Math.round(((b.minWeightKg + b.maxWeightKg) * 0.5) * 100) / 100,
+      );
+    }
+    for (const m of MUSHROOM_CATALOG) {
+      mergedMushroomCounts[m.id] = Math.max(mergedMushroomCounts[m.id] ?? 0, 1);
+      mergedMushroomRecords[m.id] = Math.max(mergedMushroomRecords[m.id] ?? 0, 1);
+    }
+
     const mergedInventory: Record<string, number> = {
       ...def.inventory,
       ...(parsed.inventory ?? {}),
@@ -1104,6 +1304,7 @@ export function loadTownPlayerState(): TownPlayerState {
       valleyEconomyRebalanceGranted: true,
       wardrobeShopMigrationV1: true,
       critterBookZeroMigrationV1: true,
+      starterEncyclopediaX1V2: true,
       farmPlots: mergedFarmPlots,
       farmTickAt: typeof parsed.farmTickAt === 'number' ? parsed.farmTickAt : Date.now(),
       cowMilkReadyAt:
@@ -1125,8 +1326,10 @@ export function loadTownPlayerState(): TownPlayerState {
       bugBasket: loadedBugBasket,
       fishRecords: mergedFishRecords,
       bugRecords: mergedBugRecords,
+      mushroomRecords: mergedMushroomRecords,
       fishCatchCounts: mergedFishCatchCounts,
       bugCatchCounts: mergedBugCatchCounts,
+      mushroomCounts: mergedMushroomCounts,
       nectarBushes: Array.isArray(parsed.nectarBushes)
         ? parsed.nectarBushes.filter((b) => b && b.nectarLeft > 0)
         : [],
@@ -1145,6 +1348,23 @@ export function loadTownPlayerState(): TownPlayerState {
       unlockedBottoms,
       unlockedHats,
       unlockedProps,
+      furnitureInventory:
+        parsed.furnitureInventory && typeof parsed.furnitureInventory === 'object'
+          ? { ...parsed.furnitureInventory }
+          : {},
+      placedFurniture: Array.isArray(parsed.placedFurniture)
+        ? parsed.placedFurniture.map((f) => ({ ...f }))
+        : STARTER_PLACED_FURNITURE.map((f) => ({ ...f })),
+      houseLightsOn:
+        typeof parsed.houseLightsOn === 'boolean' ? parsed.houseLightsOn : true,
+      openDoors:
+        parsed.openDoors && typeof parsed.openDoors === 'object'
+          ? { ...parsed.openDoors }
+          : {},
+      lampStates:
+        parsed.lampStates && typeof parsed.lampStates === 'object'
+          ? { ...parsed.lampStates }
+          : {},
     };
 
     return applyOfflineFarmProgression(hydrated, Date.now());

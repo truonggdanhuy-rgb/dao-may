@@ -15,6 +15,7 @@ import {
 } from '../features/fishing/fishingAssets';
 import { CatchCarryMode } from '../features/fishing/fishingCatalog';
 import { buildBugStaticMesh } from '../features/bugs/bugAssets';
+import { buildMushroom3DMesh } from '../features/mushrooms/mushroomAssets';
 import { buildDish3DMesh, buildCropHold3DMesh, buildWateringCanMesh } from '../features/farming/farmingAssets';
 import type { CropMutationVariant } from '../features/farming/farmingCatalog';
 
@@ -76,14 +77,14 @@ export class CritterCharacterRig {
   private rodRig: FishingRodRigResult | null = null;
   private equippedToolId: ToolId | null = null;
   private holdingWorldWateringCan = false;
-  private swingKind: 'chop' | 'mine' | 'net-catch' | 'hoe' | 'water' | null = null;
+  private swingKind: 'chop' | 'chop-mushroom' | 'mine' | 'net-catch' | 'hoe' | 'water' | null = null;
   private swingElapsed = 0;
   private swingDuration = 0.62;
   private fishingPose: 'none' | 'cast' | 'wait' | 'pull' | 'caught' = 'none';
   private fishingPoseElapsed = 0;
   private rodBendTarget = 0;
   private rodBendCurrent = 0;
-  private caughtKind: 'fish' | 'bug' | 'dish' | 'crop' | null = null;
+  private caughtKind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom' | null = null;
   private caughtFishId: string | null = null;
   private caughtCarryMode: CatchCarryMode = 'hand';
   private caughtMutation: CropMutationVariant = 'normal';
@@ -1800,9 +1801,9 @@ export class CritterCharacterRig {
     }
   }
 
-  public triggerSwing(kind: 'chop' | 'mine') {
+  public triggerSwing(kind: 'chop' | 'mine' | 'chop-mushroom') {
     this.swingKind = kind;
-    this.swingDuration = 0.62;
+    this.swingDuration = kind === 'chop-mushroom' ? 0.5 : 0.62;
     this.swingElapsed = 0;
   }
 
@@ -1833,7 +1834,7 @@ export class CritterCharacterRig {
   }
 
   public setCaughtCritter(
-    kind: 'fish' | 'bug' | 'dish' | 'crop' | null,
+    kind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom' | null,
     critterId: string | null,
     carryMode: CatchCarryMode = 'hand',
     isShowcase = false,
@@ -1861,9 +1862,11 @@ export class CritterCharacterRig {
           ? buildDish3DMesh(critterId)
           : kind === 'bug'
             ? buildBugStaticMesh(critterId)
-            : kind === 'crop'
-              ? buildCropHold3DMesh(critterId, mutation)
-              : buildFish3DMesh(critterId);
+            : kind === 'mushroom'
+              ? buildMushroom3DMesh(critterId)
+              : kind === 'crop'
+                ? buildCropHold3DMesh(critterId, mutation)
+                : buildFish3DMesh(critterId);
 
       if (kind === 'dish') {
         mesh.rotation.set(0.14, 0.25, 0);
@@ -1873,6 +1876,10 @@ export class CritterCharacterRig {
         mesh.rotation.set(0.28, -Math.PI * 0.18, 0);
         mesh.scale.multiplyScalar(1.25);
         this.caughtFishAnchor.position.set(0, 0.34, 0.42);
+      } else if (kind === 'mushroom') {
+        mesh.rotation.set(0.14, 0.22, 0);
+        mesh.scale.multiplyScalar(1.36);
+        this.caughtFishAnchor.position.set(0, 0.31, 0.44);
       } else if (kind === 'crop') {
         if (carryMode === 'hug') {
           mesh.rotation.set(0.08, 0.18, 0);
@@ -1954,13 +1961,14 @@ export class CritterCharacterRig {
     climbPhase = 0,
     forceSit = false,
     isSneaking = false,
+    housePose: 'sit' | 'sleep' | 'bath' | null = null,
   ) {
     const dt = Math.min(delta, 0.05);
     this.fishingPoseElapsed += dt;
 
     const effectiveAction: ActionType = isAirborne
       ? 'jump'
-      : forceSit
+      : forceSit || housePose === 'sit'
         ? 'sit'
         : moveSpeedNormalized > 0.62
           ? 'run'
@@ -2027,7 +2035,37 @@ export class CritterCharacterRig {
     const holdingNet = !this.holdingWorldWateringCan && this.equippedToolId === 'tool_net_wood';
     const holdingWaterCan = this.holdingWorldWateringCan;
 
-    if (isClimbing) {
+    if (housePose === 'sleep') {
+      const breath = Math.sin(elapsed * 1.45);
+      pelvisY = 0.14 + breath * 0.008;
+      pelvisPitch = 0;
+      torsoPitch = 0.04;
+      legRX = 0.05;
+      legLX = 0.05;
+      armCharRightX = 0.06;
+      armCharLeftX = 0.06;
+      armCharRightZ = -0.26;
+      armCharLeftZ = 0.26;
+      headPitch = 0.14 + breath * 0.025;
+      headYaw = 0;
+      isHappyEyes = true;
+      isSmiling = true;
+    } else if (housePose === 'bath') {
+      const breath = Math.sin(elapsed * 2.0);
+      pelvisY = 0.11 + breath * 0.008;
+      pelvisPitch = -0.14;
+      torsoPitch = -0.06;
+      legRX = -1.42;
+      legLX = -1.42;
+      armCharRightX = -0.22;
+      armCharLeftX = -0.22;
+      armCharRightZ = -0.45;
+      armCharLeftZ = 0.45;
+      headPitch = -0.05 + breath * 0.03;
+      tailPitch = 0.2;
+      isHappyEyes = true;
+      isSmiling = true;
+    } else if (isClimbing) {
       const climbOsc = Math.sin(climbPhase * 12);
       pelvisY = 0.37 + Math.abs(climbOsc) * 0.035;
       pelvisPitch = -0.04;
@@ -2413,6 +2451,48 @@ export class CritterCharacterRig {
           torsoPitch = THREE.MathUtils.lerp(0.14, 0, t);
           toolTargetRotY = THREE.MathUtils.lerp(1.48, 0.16, t);
         }
+      } else if (this.swingKind === 'chop-mushroom') {
+        // Gentle low horizontal-downward sweep near the ground to harvest mushrooms
+        if (p < 0.32) {
+          const t = p / 0.32;
+          const ease = t * t;
+          armCharRightX = THREE.MathUtils.lerp(-0.4, -0.72, ease);
+          armCharRightZ = THREE.MathUtils.lerp(-0.38, -1.06, ease);
+          armCharLeftX = -0.15 * ease;
+          armCharLeftZ = 0.42;
+          torsoYaw = -0.26 * ease;
+          torsoPitch = 0.24 * ease;
+          headPitch = 0.14 * ease;
+          pelvisY = 0.36 - 0.03 * ease;
+          toolTargetRotY = THREE.MathUtils.lerp(0.16, 1.18, ease);
+          toolTargetRotX = THREE.MathUtils.lerp(Math.PI * 0.42, Math.PI * 0.56, ease);
+        } else if (p < 0.66) {
+          const t = (p - 0.32) / 0.34;
+          const snap = 1 - Math.pow(1 - t, 3);
+          armCharRightX = THREE.MathUtils.lerp(-0.72, -0.92, snap);
+          armCharRightZ = THREE.MathUtils.lerp(-1.06, 0.08, snap);
+          armCharLeftX = -0.15 + 0.3 * snap;
+          armCharLeftZ = 0.46;
+          torsoYaw = THREE.MathUtils.lerp(-0.26, 0.28, snap);
+          torsoPitch = 0.28;
+          headPitch = 0.18;
+          pelvisY = 0.32;
+          squashY = 0.94;
+          squashX = 1.04;
+          toolTargetRotY = 1.3;
+          toolTargetRotX = Math.PI * 0.58;
+          isSmiling = true;
+        } else {
+          const t = (p - 0.66) / 0.34;
+          armCharRightX = THREE.MathUtils.lerp(-0.92, -0.36, t);
+          armCharRightZ = THREE.MathUtils.lerp(0.08, -0.38, t);
+          armCharLeftX = THREE.MathUtils.lerp(0.15, 0, t);
+          armCharLeftZ = THREE.MathUtils.lerp(0.46, 0.34, t);
+          torsoYaw = THREE.MathUtils.lerp(0.28, 0, t);
+          torsoPitch = THREE.MathUtils.lerp(0.28, 0, t);
+          headPitch = THREE.MathUtils.lerp(0.18, 0, t);
+          toolTargetRotY = THREE.MathUtils.lerp(1.3, 0.16, t);
+        }
       } else if (this.swingKind === 'hoe') {
         // Overhead raise -> crisp downward hoe dig into soil -> clean recovery
         if (p < 0.32) {
@@ -2650,6 +2730,10 @@ export class CritterCharacterRig {
       tailPitch + rabbitIdleTailPitch,
     );
 
+    this.characterGroup.rotation.x = damp(
+      this.characterGroup.rotation.x,
+      housePose === 'sleep' ? -Math.PI / 2 : 0,
+    );
     this.characterGroup.scale.x = damp(this.characterGroup.scale.x, squashX);
     this.characterGroup.scale.y = damp(this.characterGroup.scale.y, squashY);
     this.characterGroup.scale.z = damp(this.characterGroup.scale.z, squashX);
@@ -2728,7 +2812,7 @@ export class CritterCharacterRig {
       );
     }
 
-    this.shadowMesh.visible = !isClimbing;
+    this.shadowMesh.visible = !isClimbing && housePose !== 'sleep' && housePose !== 'bath';
     const heightAboveGround =
       Math.max(0, this.pelvisGroup.position.y - 0.36) + Math.max(0, airHeight);
     this.shadowMesh.position.y = 0.024 - Math.max(0, airHeight);

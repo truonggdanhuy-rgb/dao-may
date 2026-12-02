@@ -16,6 +16,8 @@ export interface BugDef {
   id: string;
   name: string;
   rarity: BugRarity;
+  habitat?: 'outdoor' | 'cave';
+  glowColor?: string;
   behavior: BugBehavior;
   bodyKind: BugBodyKind;
   minWeightKg: number;
@@ -229,19 +231,91 @@ export const BUG_CATALOG: BugDef[] = [
     scale: 1.08,
     desc: 'Chú ếch vàng may mắn hiếm gặp quanh các lùm hoa gần suối.',
   },
+  {
+    id: 'bug_cave_firefly',
+    name: 'Đom Đóm Hầm Đá',
+    rarity: 'common',
+    habitat: 'cave',
+    glowColor: '#38BDF8',
+    behavior: 'fly',
+    bodyKind: 'firefly',
+    minWeightKg: 0.03,
+    maxWeightKg: 0.08,
+    primaryColor: '#1E293B',
+    secondaryColor: '#7DD3FC',
+    accentColor: '#0284C7',
+    scale: 1.08,
+    desc: 'Loài đom đóm phát sáng xanh lam bồng bềnh quanh các cột đá hang động.',
+  },
+  {
+    id: 'bug_cave_glow_moth',
+    name: 'Bướm Đêm Huỳnh Quang',
+    rarity: 'common',
+    habitat: 'cave',
+    glowColor: '#C084FC',
+    behavior: 'fly',
+    bodyKind: 'butterfly',
+    minWeightKg: 0.04,
+    maxWeightKg: 0.11,
+    primaryColor: '#A855F7',
+    secondaryColor: '#F3E8FF',
+    accentColor: '#6B21A8',
+    scale: 1.12,
+    desc: 'Đôi cánh tím phát quang dịu mắt nhẹ nhàng lượn quanh hồ nước ngầm.',
+  },
+  {
+    id: 'bug_cave_crystal_beetle',
+    name: 'Bọ Tinh Thể Lục Bảo',
+    rarity: 'common',
+    habitat: 'cave',
+    glowColor: '#34D399',
+    behavior: 'perch_rock',
+    bodyKind: 'beetle',
+    minWeightKg: 0.12,
+    maxWeightKg: 0.28,
+    primaryColor: '#10B981',
+    secondaryColor: '#064E3B',
+    accentColor: '#6EE7B7',
+    scale: 1.1,
+    desc: 'Vỏ bọ lấp lánh ánh lục bảo bám chặt bên các khối quặng đá trong hang.',
+  },
+  {
+    id: 'bug_cave_star_stag',
+    name: 'Kẹp Kìm Ánh Trăng',
+    rarity: 'rare',
+    habitat: 'cave',
+    glowColor: '#FDE047',
+    behavior: 'perch_rock',
+    bodyKind: 'stag',
+    minWeightKg: 0.16,
+    maxWeightKg: 0.42,
+    rareWeight: 26,
+    primaryColor: '#FACC15',
+    secondaryColor: '#713F12',
+    accentColor: '#FEF9C3',
+    scale: 1.16,
+    desc: 'Kẹp kìm hang động quý hiếm, cặp sừng tỏa ánh vàng dịu trong bóng tối.',
+  },
 ];
 
 export function getBugDef(bugId: string): BugDef {
   return BUG_CATALOG.find((b) => b.id === bugId) ?? BUG_CATALOG[0];
 }
 
-export function pickBugForBehavior(behavior: BugBehavior): BugDef {
-  const matching = BUG_CATALOG.filter((b) => b.behavior === behavior);
-  const rarePool = matching.filter((b) => b.rarity === 'rare');
-  const commonPool = matching.filter((b) => b.rarity === 'common');
+export function pickBugForBehavior(
+  behavior: BugBehavior,
+  habitat: 'outdoor' | 'cave' = 'outdoor',
+): BugDef {
+  const pool = BUG_CATALOG.filter((b) =>
+    habitat === 'cave' ? b.habitat === 'cave' : b.habitat !== 'cave',
+  );
+  const matching = pool.filter((b) => b.behavior === behavior);
+  const candPool = matching.length > 0 ? matching : pool;
+  const rarePool = candPool.filter((b) => b.rarity === 'rare');
+  const commonPool = candPool.filter((b) => b.rarity === 'common');
 
-  // Keep rare spawn frequency conservative (~11%) to avoid inflation
-  if (rarePool.length > 0 && Math.random() < 0.11) {
+  // Keep rare spawn frequency conservative (~11% outdoor, ~18% cave)
+  if (rarePool.length > 0 && Math.random() < (habitat === 'cave' ? 0.18 : 0.11)) {
     const totalW = rarePool.reduce((s, b) => s + (b.rareWeight ?? 10), 0);
     let r = Math.random() * totalW;
     for (const cand of rarePool) {
@@ -254,7 +328,7 @@ export function pickBugForBehavior(behavior: BugBehavior): BugDef {
   if (commonPool.length > 0) {
     return commonPool[Math.floor(Math.random() * commonPool.length)];
   }
-  return matching[0] ?? BUG_CATALOG[0];
+  return candPool[0] ?? BUG_CATALOG[0];
 }
 
 export function rollBugWeight(def: BugDef): number {

@@ -41,6 +41,7 @@ import {
 import { PET_CATALOG, PetCategory } from '../types/townSystem';
 import { FISH_CATALOG } from '../features/fishing/fishingCatalog';
 import { BUG_CATALOG } from '../features/bugs/bugCatalog';
+import { MUSHROOM_CATALOG } from '../features/mushrooms/mushroomCatalog';
 import {
   CROP_CATALOG,
   CropRecordEntry,
@@ -63,7 +64,7 @@ type PhoneScreen =
   | 'encyclopedia'
   | 'camera';
 type WardrobeTab = 'top' | 'bottom' | 'hat' | 'prop';
-type EncyclopediaTab = 'fish' | 'bug' | 'crop';
+type EncyclopediaTab = 'fish' | 'bug' | 'mushroom' | 'crop';
 
 interface PhoneHUDProps {
   open: boolean;
@@ -91,17 +92,19 @@ interface PhoneHUDProps {
   onWhistlePet?: () => void;
   fishRecords?: Record<string, number>;
   bugRecords?: Record<string, number>;
+  mushroomRecords?: Record<string, number>;
   cropRecords?: Record<string, CropRecordEntry>;
   fishBasketCounts?: Record<string, number>;
   bugBasketCounts?: Record<string, number>;
   fishCatchCounts?: Record<string, number>;
   bugCatchCounts?: Record<string, number>;
+  mushroomCounts?: Record<string, number>;
   unlockedTops?: TopOption[];
   unlockedBottoms?: BottomOption[];
   unlockedHats?: string[];
   unlockedProps?: PropOption[];
-  heldShowcaseCritter?: { kind: 'fish' | 'bug' | 'crop'; id: string } | null;
-  onSelectHoldCritter?: (kind: 'fish' | 'bug' | 'crop', id: string) => void;
+  heldShowcaseCritter?: { kind: 'fish' | 'bug' | 'crop' | 'mushroom'; id: string } | null;
+  onSelectHoldCritter?: (kind: 'fish' | 'bug' | 'crop' | 'mushroom', id: string) => void;
   requestedScreen?: { screen: PhoneScreen; seq: number } | null;
   inlineTrigger?: boolean;
 }
@@ -161,11 +164,13 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
   onWhistlePet,
   fishRecords = {},
   bugRecords = {},
+  mushroomRecords = {},
   cropRecords = {},
   fishBasketCounts = {},
   bugBasketCounts = {},
   fishCatchCounts = {},
   bugCatchCounts = {},
+  mushroomCounts = {},
   unlockedTops = ['explorer-vest'],
   unlockedBottoms = ['adventure-shorts'],
   unlockedHats = ['none'],
@@ -180,7 +185,7 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
   const [petCategory, setPetCategory] = useState<PetCategory>('ground');
   const [encyclopediaTab, setEncyclopediaTab] = useState<EncyclopediaTab>('fish');
   const [selectedBookCritter, setSelectedBookCritter] = useState<{
-    kind: 'fish' | 'bug' | 'crop';
+    kind: 'fish' | 'bug' | 'crop' | 'mushroom';
     id: string;
   } | null>(null);
   const [editingName, setEditingName] = useState(false);
@@ -903,49 +908,57 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
           </div>
         )}
 
-        {/* Screen 6: Creature & Crop Encyclopedia ("Sổ sinh vật": Sổ Cá, Côn Trùng & Sổ Nông Sản) */}
+        {/* Screen 6: Creature & Crop Encyclopedia ("Sổ sinh vật": Sổ Cá, Bọ, Nấm & Nông Sản) */}
         {screen === 'encyclopedia' && (
           <div className="space-y-2">
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#F3E9D8] p-1">
+            <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#F3E9D8] p-1">
               <button
                 type="button"
                 onClick={() => setEncyclopediaTab('fish')}
-                className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[10px] font-bold transition-colors ${
+                className={`flex items-center justify-center gap-0.5 rounded-lg py-1 text-[9.5px] font-bold transition-colors ${
                   encyclopediaTab === 'fish'
                     ? 'bg-[#FFFDF7] text-[#1D5E7A] shadow-sm'
                     : 'text-[#6B5D50] hover:text-[#2D2620]'
                 }`}
               >
-                <Fish className="h-3 w-3 text-[#2B82A6]" />
+                <Fish className="h-3 w-3 shrink-0 text-[#2B82A6]" />
                 <span>Cá ({FISH_CATALOG.length})</span>
               </button>
               <button
                 type="button"
                 onClick={() => setEncyclopediaTab('bug')}
-                className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[10px] font-bold transition-colors ${
+                className={`flex items-center justify-center gap-0.5 rounded-lg py-1 text-[9.5px] font-bold transition-colors ${
                   encyclopediaTab === 'bug'
                     ? 'bg-[#FFFDF7] text-[#1E5E42] shadow-sm'
                     : 'text-[#6B5D50] hover:text-[#2D2620]'
                 }`}
               >
-                <Bug className="h-3 w-3 text-[#2B7A57]" />
+                <Bug className="h-3 w-3 shrink-0 text-[#2B7A57]" />
                 <span>Bọ ({BUG_CATALOG.length})</span>
               </button>
               <button
                 type="button"
+                onClick={() => setEncyclopediaTab('mushroom')}
+                className={`flex items-center justify-center gap-0.5 rounded-lg py-1 text-[9.5px] font-bold transition-colors ${
+                  encyclopediaTab === 'mushroom'
+                    ? 'bg-[#FFFDF7] text-[#8E3B46] shadow-sm'
+                    : 'text-[#6B5D50] hover:text-[#2D2620]'
+                }`}
+              >
+                <Sparkles className="h-3 w-3 shrink-0 text-[#D95D5D]" />
+                <span>Nấm ({MUSHROOM_CATALOG.length})</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setEncyclopediaTab('crop')}
-                className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[10px] font-bold transition-colors ${
+                className={`flex items-center justify-center gap-0.5 rounded-lg py-1 text-[9.5px] font-bold transition-colors ${
                   encyclopediaTab === 'crop'
                     ? 'bg-[#FFFDF7] text-[#2F6B34] shadow-sm'
                     : 'text-[#6B5D50] hover:text-[#2D2620]'
                 }`}
               >
-                <Sprout className="h-3 w-3 text-[#4E9653]" />
-                <span>
-                  Nông sản (
-                  {CROP_CATALOG.filter((c) => (cropRecords[c.id]?.count ?? 0) > 0).length}/
-                  {CROP_CATALOG.length})
-                </span>
+                <Sprout className="h-3 w-3 shrink-0 text-[#4E9653]" />
+                <span>Vườn</span>
               </button>
             </div>
 
@@ -954,19 +967,26 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
               selectedBookCritter.kind !== 'crop' &&
               (() => {
                 const isFish = selectedBookCritter.kind === 'fish';
+                const isMushroom = selectedBookCritter.kind === 'mushroom';
                 const itemDef = isFish
                   ? FISH_CATALOG.find((f) => f.id === selectedBookCritter.id)
-                  : BUG_CATALOG.find((b) => b.id === selectedBookCritter.id);
+                  : isMushroom
+                    ? MUSHROOM_CATALOG.find((m) => m.id === selectedBookCritter.id)
+                    : BUG_CATALOG.find((b) => b.id === selectedBookCritter.id);
                 if (!itemDef) return null;
                 const isHeld =
                   heldShowcaseCritter?.kind === selectedBookCritter.kind &&
                   heldShowcaseCritter?.id === selectedBookCritter.id;
                 const count = isFish
                   ? Math.max(fishCatchCounts[itemDef.id] ?? 0, fishBasketCounts[itemDef.id] ?? 0)
-                  : Math.max(bugCatchCounts[itemDef.id] ?? 0, bugBasketCounts[itemDef.id] ?? 0);
+                  : isMushroom
+                    ? mushroomCounts[itemDef.id] ?? 0
+                    : Math.max(bugCatchCounts[itemDef.id] ?? 0, bugBasketCounts[itemDef.id] ?? 0);
                 const bestKg = isFish
                   ? (fishRecords[itemDef.id] ?? 0)
-                  : (bugRecords[itemDef.id] ?? 0);
+                  : isMushroom
+                    ? (mushroomRecords[itemDef.id] ?? 0)
+                    : (bugRecords[itemDef.id] ?? 0);
                 const discovered = count > 0 || bestKg > 0;
                 return (
                   <div className="rounded-xl border-2 border-[#3E8E63] bg-[#F2FBF6] p-2 shadow-xs">
@@ -979,7 +999,7 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                           {itemDef.name}
                         </p>
                         <p className="text-[9.5px] font-bold text-[#5C4E41]">
-                          Số lượng: x{count} • {discovered ? `${bestKg.toFixed(2)} kg` : 'Chưa bắt'}
+                          Số lượng: x{count} • {discovered ? `${bestKg.toFixed(2)} kg` : isMushroom ? 'Chưa hái' : 'Chưa bắt'}
                         </p>
                         <p className="line-clamp-2 text-[9px] leading-tight text-[#6B5D50]">
                           {itemDef.desc}
@@ -1004,7 +1024,9 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                       <Check className="h-3.5 w-3.5" />
                       <span>
                         {!discovered && !isHeld
-                          ? 'Chưa bắt được loài này'
+                          ? isMushroom
+                            ? 'Chưa hái được nấm này'
+                            : 'Chưa bắt được loài này'
                           : isHeld
                             ? 'Bỏ xuống'
                             : 'Chọn (Cầm trên tay)'}
@@ -1172,6 +1194,85 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                           onClick={(e) => {
                             e.stopPropagation();
                             onSelectHoldCritter?.('bug', bug.id);
+                          }}
+                          className={`mt-1 w-full rounded-lg py-1 text-[9.5px] font-extrabold text-white active:scale-95 ${
+                            isHeld ? 'bg-[#2D2620]' : 'bg-[#469B6C]'
+                          }`}
+                        >
+                          {isHeld ? 'Bỏ xuống' : 'Chọn'}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : encyclopediaTab === 'mushroom' ? (
+              <div className="grid grid-cols-2 gap-1.5">
+                {MUSHROOM_CATALOG.map((mush) => {
+                  const bestKg = mushroomRecords[mush.id] ?? 0;
+                  const count = mushroomCounts[mush.id] ?? 0;
+                  const discovered = count > 0 || bestKg > 0;
+                  const isSelected =
+                    selectedBookCritter?.kind === 'mushroom' &&
+                    selectedBookCritter.id === mush.id;
+                  const isHeld =
+                    heldShowcaseCritter?.kind === 'mushroom' &&
+                    heldShowcaseCritter.id === mush.id;
+                  return (
+                    <div
+                      key={mush.id}
+                      onClick={() =>
+                        setSelectedBookCritter({ kind: 'mushroom', id: mush.id })
+                      }
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedBookCritter({ kind: 'mushroom', id: mush.id });
+                        }
+                      }}
+                      className={`flex cursor-pointer flex-col items-center rounded-xl border p-1.5 text-center transition-colors ${
+                        isHeld
+                          ? 'border-2 border-[#3E8E63] bg-[#E8F6EE]'
+                          : isSelected
+                            ? 'border-2 border-[#B84A4A] bg-[#FDF2F2]'
+                            : discovered
+                              ? 'border-[#E6C7C7] bg-[#FDF6F6] hover:bg-[#FAEBEB]'
+                              : 'border-[#E6DAC6] bg-[#FAF4E8] opacity-75'
+                      }`}
+                    >
+                      <div className="relative flex h-11 w-11 items-center justify-center rounded-lg border border-[#E5DAC7] bg-[#FFFDF7]">
+                        <Item3DIcon itemId={mush.id} className="h-9 w-9" />
+                        {count > 0 && (
+                          <span className="absolute -left-1 -top-1 rounded bg-[#2D2620] px-1 text-[8px] font-extrabold text-white">
+                            x{count}
+                          </span>
+                        )}
+                        <span
+                          className={`absolute -bottom-1 -right-1 rounded px-1 py-0.2 text-[8px] font-extrabold text-white ${
+                            mush.rarity === 'rare' ? 'bg-[#D97706]' : 'bg-[#B84A4A]'
+                          }`}
+                        >
+                          {mush.rarity === 'rare' ? 'Hiếm' : 'Thường'}
+                        </span>
+                      </div>
+
+                      <p className="mt-1 line-clamp-2 min-h-[22px] w-full text-[9.5px] font-extrabold leading-tight text-[#2D2620]">
+                        {mush.name}
+                      </p>
+
+                      <span className="mt-0.5 inline-flex items-center gap-0.5 rounded-md bg-[#FEF3C7] px-1.5 py-0.5 text-[9px] font-extrabold tabular-nums text-[#92400E]">
+                        <Trophy className="h-2.5 w-2.5 text-[#D97706]" />
+                        {discovered ? `${bestKg.toFixed(2)} kg` : 'Chưa hái'}
+                      </span>
+
+                      {isSelected && (discovered || isHeld) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectHoldCritter?.('mushroom', mush.id);
                           }}
                           className={`mt-1 w-full rounded-lg py-1 text-[9.5px] font-extrabold text-white active:scale-95 ${
                             isHeld ? 'bg-[#2D2620]' : 'bg-[#469B6C]'

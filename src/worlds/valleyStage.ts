@@ -60,6 +60,8 @@ export interface ValleyStage {
   ) => { x: number; z: number };
   getSpawnPoint: () => { x: number; y: number; z: number };
   getBalloonAnchor: () => BalloonAnchorInfo;
+  getHomeAnchor: () => ValleyInteractAnchor;
+  getHomeRayTargets: () => THREE.Object3D[];
   getKitchenAnchor: () => ValleyInteractAnchor;
   getKitchenRayTargets: () => THREE.Object3D[];
   getFarmerAnchor: () => ValleyInteractAnchor;
@@ -386,14 +388,14 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     map: waterTextures.streamTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.78,
     side: THREE.FrontSide,
     depthWrite: false,
   });
 
-  const cWaterFoam = new THREE.Color('#B5EDFF');
-  const cWaterEdge = new THREE.Color('#4DC3E8');
-  const cWaterDeep = new THREE.Color('#1F8FC9');
+  const cWaterFoam = new THREE.Color('#B8F1FF');
+  const cWaterEdge = new THREE.Color('#3AB7E5');
+  const cWaterDeep = new THREE.Color('#147AB4');
 
   const brookSegs = 36;
   const brookCols = 5;
@@ -405,16 +407,16 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     const frac = i / brookSegs;
     const bz = THREE.MathUtils.lerp(-15.5, 15.5, frac);
     const cx = valleyBrookCenterX(bz);
-    const halfW = 1.48;
+    const halfW = 1.44 + Math.sin(bz * 0.75) * 0.12 + Math.cos(bz * 1.35) * 0.05;
     for (let c = 0; c < brookCols; c++) {
       const u = (c / (brookCols - 1)) * 2 - 1;
       const absU = Math.abs(u);
-      const tuck = absU > 0.85 ? 0.08 : 0;
+      const tuck = absU > 0.82 ? 0.1 : 0;
       bPos.push(cx + u * halfW, VALLEY_WATER_Y - tuck, bz);
       bUvs.push(c / (brookCols - 1), frac * 4.0);
       tmpC.copy(cWaterDeep);
       tmpC.lerp(cWaterEdge, smoothstep(0.32, 0.82, absU));
-      tmpC.lerp(cWaterFoam, smoothstep(0.84, 1.0, absU) * 0.55);
+      tmpC.lerp(cWaterFoam, smoothstep(0.84, 1.0, absU) * 0.58);
       bCols.push(tmpC.r, tmpC.g, tmpC.b);
     }
     if (i < brookSegs) {
@@ -507,6 +509,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
   //    Strict anti-Z-fighting: every trim, panel, door, window, and roof tile has
   //    clean geometric thickness (>= 0.05m) and distinct non-coplanar offsets!
   // ---------------------------------------------------------------------------
+  const homeRayTargets: THREE.Object3D[] = [];
   const kitchenRayTargets: THREE.Object3D[] = [];
   const smokePuffs: { mesh: THREE.Mesh; offset: number }[] = [];
   const steamPuffs: { mesh: THREE.Mesh; offset: number }[] = [];
@@ -618,7 +621,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       slope.position.set(side * 0.78, 2.50, 0);
       slope.rotation.z = -side * roofPitch;
       homestead.add(slope);
-      kitchenRayTargets.push(slope);
+      homeRayTargets.push(slope);
 
       const nx = side * Math.sin(roofPitch);
       const ny = Math.cos(roofPitch);
@@ -702,7 +705,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), glowWinMat);
     lantern.position.set(0.14, 1.58, 1.2);
     homestead.add(doorFrame, door, doorArch, doorKnob, doorCanopy, lantern);
-    kitchenRayTargets.push(door, doorFrame);
+    homeRayTargets.push(door, doorFrame, doorArch, doorKnob, doorCanopy);
 
     // Front Paned Window + Wooden Shutters + Flowerbox
     const winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.58, 0.1), timberMat);
@@ -2656,11 +2659,19 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
       return { x: sx, y: getGroundHeight(sx, sz), z: sz };
     },
     getBalloonAnchor: () => balloon.anchor,
+    getHomeAnchor: () => ({
+      x: houseX - 0.38,
+      y: houseGy + 2.15,
+      z: houseZ + 1.15,
+      groundX: houseX - 0.38,
+      groundZ: houseZ + 1.65,
+    }),
+    getHomeRayTargets: () => homeRayTargets,
     getKitchenAnchor: () => ({
-      x: houseX + 1.15,
+      x: houseX + 2.42,
       y: houseGy + 2.25,
-      z: houseZ + 0.4,
-      groundX: houseX + 0.9,
+      z: houseZ + 0.12,
+      groundX: houseX + 2.42,
       groundZ: houseZ + 1.45,
     }),
     getKitchenRayTargets: () => kitchenRayTargets,

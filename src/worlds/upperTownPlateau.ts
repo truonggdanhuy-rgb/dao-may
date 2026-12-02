@@ -10,7 +10,9 @@ import {
   HarvestNodeHandle,
   mergeClean,
   populateCohesiveIslandFlora,
+  populateVariedBushes,
   TreeFruitKind,
+  VariedBushSpec,
 } from './islandFloraProps';
 import {
   buildNatureSceneryProps,
@@ -275,10 +277,10 @@ export function getUpperTerrainHeightRaw(x: number, z: number): number {
   const dNeMound = Math.hypot(x - 22.8, z + 49.5);
   h += (1 - smoothstep(2.0, 6.2, dNeMound)) * 0.95;
 
-  // Smooth carved river channel so grass edges stay cleanly outside water surface
+  // Deeply sculpted river channel so stream sits nestled inside banks rather than floating over slopes
   const wd = getUpperStreamDistance(x, z);
-  const carveDepth = z < -32.0 ? 0.96 : 0.92;
-  const carve = (1 - smoothstep(0.52, 2.22, wd)) * carveDepth;
+  const carveDepth = z < -32.0 ? 1.12 : 1.04;
+  const carve = (1 - smoothstep(0.62, 2.08, wd)) * carveDepth;
   h -= carve;
 
   return h;
@@ -294,7 +296,7 @@ export function getUpperTerrainHeight(x: number, z: number): number {
 function getStreamSurfaceY(z: number): number {
   const cx = upperStreamCenterX(z);
   const hillAtStream = UPPER_PLATEAU_Y + getSakuraHillBaseOffset(cx, z);
-  return Math.max(UPPER_WATER_Y, hillAtStream - 0.26);
+  return Math.max(UPPER_WATER_Y - 0.04, hillAtStream - 0.38);
 }
 
 export function getPicnicSeats(): PicnicSeatInfo[] {
@@ -381,9 +383,9 @@ export function buildUpperTownAndLandmarks(
   // ---------------------------------------------------------------------------
   // 1. EXPANDED SOLID UPPER TOWN PLATEAU + EARTH-STONE SAKURA HILL + CLIFF WALL
   // ---------------------------------------------------------------------------
-  const segs = 112;
+  const segs = 160;
   const topRings = 44; // Smooth dense mesh for clean curved riverbanks & hill trails
-  const cliffRings = 9;
+  const cliffRings = 14;
   const underRings = 6;
   const totalRings = topRings + 1 + cliffRings + underRings;
 
@@ -593,7 +595,7 @@ export function buildUpperTownAndLandmarks(
     map: waterTextures.streamTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.64,
+    opacity: 0.80,
     side: THREE.FrontSide,
     depthWrite: false,
   });
@@ -602,14 +604,14 @@ export function buildUpperTownAndLandmarks(
     map: waterTextures.fallTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.88,
     side: THREE.FrontSide,
     depthWrite: false,
   });
 
-  const cFoam = new THREE.Color('#A7E8FA');
-  const cMidWater = new THREE.Color('#47BFE6');
-  const cDeepWater = new THREE.Color('#1A8AC7');
+  const cFoam = new THREE.Color('#B8F1FF');
+  const cMidWater = new THREE.Color('#3AB7E5');
+  const cDeepWater = new THREE.Color('#147AB4');
 
   const uStartZ = -41.2;
   const uLipZ = getSouthCliffFaceZ(-2.0, UPPER_WATER_Y) + 0.14; // Pour cleanly over cliff lip
@@ -629,22 +631,24 @@ export function buildUpperTownAndLandmarks(
     const lipCurve = smoothstep(uLipZ - 0.85, uLipZ, z);
     wy -= lipCurve * 0.14;
 
-    let halfW = z < -32.5 ? 1.16 : 1.42;
+    const shoreRipple =
+      Math.sin(z * 0.85) * 0.12 + Math.cos(z * 1.45) * 0.055;
+    let halfW = (z < -32.5 ? 1.12 : 1.38) + shoreRipple;
     if (z > -14.2) {
       const taper = smoothstep(-14.2, uLipZ, z);
-      halfW = THREE.MathUtils.lerp(1.42, 1.18, taper);
+      halfW = THREE.MathUtils.lerp(1.38, 1.16, taper);
     }
 
     for (let c = 0; c < uCols; c++) {
       const u = (c / (uCols - 1)) * 2 - 1;
       const absU = Math.abs(u);
-      const edgeTuck = absU > 0.84 ? 0.08 : 0;
+      const edgeTuck = absU > 0.82 ? 0.12 : 0;
       uPos.push(cx + u * halfW, wy - edgeTuck, z);
-      uUvs.push(c / (uCols - 1), frac * 3.2);
+      uUvs.push(c / (uCols - 1), frac * 3.4);
       tmpColor.copy(cDeepWater);
-      tmpColor.lerp(cMidWater, smoothstep(0.35, 0.82, absU));
+      tmpColor.lerp(cMidWater, smoothstep(0.32, 0.82, absU));
       // Keep shoreline crisp and blend crest foam right into the waterfall spillway edge
-      const foamMix = Math.max(smoothstep(0.84, 1.0, absU) * 0.55, lipCurve * 0.68);
+      const foamMix = Math.max(smoothstep(0.84, 1.0, absU) * 0.58, lipCurve * 0.68);
       tmpColor.lerp(cFoam, foamMix);
       uColsArr.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
@@ -1654,6 +1658,65 @@ export function buildUpperTownAndLandmarks(
       Math.hypot(mx - PICNIC_X, mz - PICNIC_Z) < 2.4,
   });
 
+  // Extra varied botanical bush species across Upper Big Island (for richer bug habitats)
+  const rawVariedBushes: VariedBushSpec[] = [
+    { x: -20.2, z: -30.5, scale: 1.02, kind: 'berry' },
+    { x: -13.8, z: -23.5, scale: 0.96, kind: 'lavender' },
+    { x: -16.5, z: -50.2, scale: 1.05, kind: 'camellia' },
+    { x: 14.2, z: -52.5, scale: 0.98, kind: 'berry' },
+    { x: 22.5, z: -48.5, scale: 1.0, kind: 'lavender' },
+    { x: 27.8, z: -26.5, scale: 1.02, kind: 'camellia' },
+    { x: -5.6, z: -50.4, scale: 0.95, kind: 'lavender' },
+    { x: 24.5, z: -16.8, scale: 0.94, kind: 'berry' },
+    { x: -11.2, z: -45.2, scale: 0.98, kind: 'camellia' },
+    { x: 11.8, z: -50.2, scale: 0.96, kind: 'lavender' },
+    { x: -23.2, z: -15.5, scale: 0.94, kind: 'camellia' },
+    { x: -24.5, z: -38.8, scale: 0.96, kind: 'lavender' },
+    { x: -9.6, z: -57.2, scale: 0.98, kind: 'berry' },
+    { x: 3.4, z: -57.0, scale: 0.95, kind: 'camellia' },
+    { x: 18.6, z: -53.8, scale: 1.0, kind: 'berry' },
+    { x: 27.6, z: -41.2, scale: 0.96, kind: 'lavender' },
+    { x: 26.2, z: -21.2, scale: 0.94, kind: 'berry' },
+    { x: -15.6, z: -36.0, scale: 0.96, kind: 'camellia' },
+  ];
+  const validVariedBushes: VariedBushSpec[] = [];
+  for (const vb of rawVariedBushes) {
+    if (isBlockedForProp(vb.x, vb.z, 1.55)) continue;
+    let crowded = false;
+    for (const [bx, bz] of uBushes) {
+      if (Math.hypot(vb.x - bx, vb.z - bz) < 2.2) {
+        crowded = true;
+        break;
+      }
+    }
+    if (!crowded) {
+      for (const eb of validVariedBushes) {
+        if (Math.hypot(vb.x - eb.x, vb.z - eb.z) < 2.2) {
+          crowded = true;
+          break;
+        }
+      }
+    }
+    if (!crowded) {
+      for (const [tx, tz, ts] of uTrees) {
+        if (Math.hypot(vb.x - tx, vb.z - tz) < 1.35 * ts) {
+          crowded = true;
+          break;
+        }
+      }
+    }
+    if (!crowded) {
+      for (const [rx, rz, rs] of uHeroBoulders) {
+        if (Math.hypot(vb.x - rx, vb.z - rz) < 1.25 * rs) {
+          crowded = true;
+          break;
+        }
+      }
+    }
+    if (!crowded) validVariedBushes.push(vb);
+  }
+  populateVariedBushes(parentGroup, getUpperTerrainHeightRaw, upperCircleColliders, validVariedBushes);
+
   // Upper Plateau Natural Animal Crossing Scenery (Fallen logs, stream cairns, clovers & dandelions)
   const uClovers: [number, number, number][] = [];
   const uDandelions: [number, number, number][] = [];
@@ -1761,12 +1824,20 @@ export function buildUpperTownAndLandmarks(
     if (Math.abs(rz + 23.0) < 2.35) continue;
     const side = i % 2 === 0 ? 1 : -1;
     const cx = upperStreamCenterX(rz);
-    const bankOff = rz < -32.0 ? 1.56 : 1.88;
+    const bankOff = rz < -32.0 ? 1.46 : 1.76;
     uReedCoords.push([cx + side * bankOff, rz]);
     if (i % 2 === 0 && rz < -13.5) {
-      uDuckweeds.push([cx + side * 0.56, rz + 0.18, 0.85 + (i % 3) * 0.18]);
+      uDuckweeds.push([cx + side * 0.52, rz + 0.18, 0.85 + (i % 3) * 0.18]);
+    }
+    if (rz < -28.0) {
+      // Slope-side sedges & river stones anchoring the hill stream banks
+      uSedges.push([cx - side * (bankOff - 0.12), rz + 0.35, 0.88, idxAngle(i)]);
+      uRiverPebbles.push([cx + side * 1.18, rz - 0.25, 0.92 + (i % 3) * 0.2]);
     }
     uRiverPebbles.push([cx + (i % 2 === 0 ? -0.45 : 0.48), rz + 0.2, 0.75 + (i % 3) * 0.25]);
+  }
+  function idxAngle(i: number) {
+    return (i * 1.45) % (Math.PI * 2);
   }
 
   const uReedInst = new THREE.InstancedMesh(

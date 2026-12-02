@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Armchair,
   Bug,
   Check,
   Coins,
@@ -33,6 +34,7 @@ import {
   MAX_TOOL_STACK,
   PET_CATALOG,
   RESTAURANT_MENU,
+  RestaurantMealDef,
   TOOL_CATALOG,
   TOWN_NPC_SPECS,
   TownBuildingId,
@@ -40,7 +42,10 @@ import {
   getItemDisplayName,
 } from '../types/townSystem';
 import { Item3DIcon } from './Item3DIcon';
-import { playCraftSound } from '../utils/soundEffects';
+import { playCraftSound, soundFX } from '../utils/soundEffects';
+import { FURNITURE_CATALOG, FURNITURE_CATEGORIES } from '../data/furnitureCatalog';
+import { FurnitureCategory } from '../types/furniture';
+import { FurnitureSvgPreview } from './FurnitureModal';
 
 interface ShopNpcModalProps {
   buildingId: TownBuildingId;
@@ -49,6 +54,7 @@ interface ShopNpcModalProps {
   onUpdateTownState: (updater: (prev: TownPlayerState) => TownPlayerState) => void;
   onChangeOutfit: (next: OutfitConfig) => void;
   onAdjustStats: (deltaEnergy: number, deltaHappiness: number) => void;
+  onBuyRestaurantMeal?: (meal: RestaurantMealDef) => void;
   onWaveNpc: (id: TownBuildingId) => void;
   onClose: () => void;
 }
@@ -60,6 +66,7 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
   onUpdateTownState,
   onChangeOutfit,
   onAdjustStats,
+  onBuyRestaurantMeal,
   onWaveNpc,
   onClose,
 }) => {
@@ -67,10 +74,12 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
   const [feedback, setFeedback] = useState(spec.greeting);
   const [townNameDraft, setTownNameDraft] = useState(townState.townName);
   const [subTab, setSubTab] = useState<string>('tab1');
+  const [furnitureCat, setFurnitureCat] = useState<'all' | FurnitureCategory>('all');
 
   useEffect(() => {
     setFeedback(spec.greeting);
     setSubTab('tab1');
+    setFurnitureCat('all');
     setTownNameDraft(townState.townName);
   }, [buildingId, spec.greeting, townState.townName]);
 
@@ -282,12 +291,14 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                     Lò đang đỏ lửa
                   </span>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                   {[
                     { id: 'mat_wood', label: 'Gỗ thông' },
                     { id: 'mat_stone', label: 'Đá khoáng' },
-                    { id: 'mat_iron', label: 'Thỏi sắt' },
-                    { id: 'mat_crystal', label: 'Pha lê' },
+                    { id: 'ore_iron', label: 'Quặng sắt' },
+                    { id: 'ore_gold', label: 'Quặng vàng' },
+                    { id: 'mat_diamond', label: 'Kim cương' },
+                    { id: 'mat_fossil_shell', label: 'Ốc hóa thạch' },
                   ].map((res) => (
                     <div
                       key={res.id}
@@ -348,11 +359,41 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                     );
                     const roleDesc =
                       tool.category === 'axe'
-                        ? 'Đốn cây thông lấy Gỗ Thông Mây trên đảo'
+                        ? 'Đốn cây lấy gỗ & hái nấm dịu nhẹ hơn'
                         : tool.category === 'pickaxe'
-                          ? 'Đập tảng đá lấy Đá Khoáng & quặng rèn'
+                          ? tool.tier === 'iron' || tool.tier === 'gold'
+                            ? 'Đập đá hang động săn Quặng Vàng & Kim Cương!'
+                            : 'Đập đá lấy Đá Khoáng, Quặng Sắt & Vỏ Ốc'
                           : 'Xới cỏ thành ô đất trồng tại Thung Lũng';
-                    const durPct = Math.min(100, Math.round((tool.maxDurability / 144) * 100));
+                    const durMaxRef = tool.category === 'hoe' ? 380 : 110;
+                    const durPct = Math.min(
+                      100,
+                      Math.round((tool.maxDurability / durMaxRef) * 100),
+                    );
+                    const tierLabel =
+                      tool.tier === 'gold'
+                        ? 'Cấp Vàng'
+                        : tool.tier === 'iron'
+                          ? 'Cấp Sắt'
+                          : tool.tier === 'stone'
+                            ? 'Cấp Đá'
+                            : 'Cấp Gỗ';
+                    const tierBadgeCls =
+                      tool.tier === 'gold'
+                        ? 'bg-[#FEF3C7] text-[#92400E]'
+                        : tool.tier === 'iron'
+                          ? 'bg-[#E2E8F0] text-[#334155]'
+                          : tool.tier === 'stone'
+                            ? 'bg-[#E7E5E4] text-[#44403C]'
+                            : 'bg-[#F5E6D3] text-[#7C4B2C]';
+                    const barColorCls =
+                      tool.tier === 'gold'
+                        ? 'bg-[#EAB308]'
+                        : tool.tier === 'iron'
+                          ? 'bg-[#64748B]'
+                          : tool.tier === 'stone'
+                            ? 'bg-[#D97706]'
+                            : 'bg-[#65A30D]';
 
                     return (
                       <div
@@ -375,14 +416,10 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                                 {tool.name}
                               </h3>
                               <span
-                                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-extrabold ${
-                                  tool.tier === 'stone'
-                                    ? 'bg-[#E2E8F0] text-[#334155]'
-                                    : 'bg-[#F5E6D3] text-[#7C4B2C]'
-                                }`}
+                                className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-extrabold ${tierBadgeCls}`}
                               >
                                 <Wrench className="h-2.5 w-2.5" />
-                                {tool.tier === 'stone' ? 'Cấp Đá' : 'Cấp Gỗ'}
+                                {tierLabel}
                               </span>
                             </div>
 
@@ -398,9 +435,7 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                               </span>
                               <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#E5D7C6]">
                                 <div
-                                  className={`h-full rounded-full ${
-                                    tool.tier === 'stone' ? 'bg-[#D97706]' : 'bg-[#65A30D]'
-                                  }`}
+                                  className={`h-full rounded-full ${barColorCls}`}
                                   style={{ width: `${Math.max(14, durPct)}%` }}
                                 />
                               </div>
@@ -499,9 +534,17 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                     const usageHint =
                       item.id === 'mat_stone'
                         ? 'Rèn Rìu Đá, Cuốc Đá, Cuốc Vườn Đá & đổi hạt hoa'
-                        : item.id === 'mat_iron'
-                          ? 'Chế tạo bản vẽ kiến trúc bền chắc'
-                          : 'Chế tạo Đèn Lồng & công trình phát sáng';
+                        : item.id === 'ore_iron'
+                          ? 'Rèn Rìu Sắt, Cuốc Sắt & Cuốc Vườn Sắt'
+                          : item.id === 'ore_gold'
+                            ? 'Rèn Rìu Vàng, Cuốc Vàng & Cuốc Vườn Vàng siêu bền'
+                            : item.id === 'mat_diamond'
+                              ? 'Kho báu hiếm trong hang (để túi, chưa có công thức chế tạo)'
+                              : item.id === 'mat_fossil_shell'
+                                ? 'Cổ vật rơi từ đá hang động (để túi, chưa có tính năng)'
+                                : item.id === 'mat_iron'
+                                  ? 'Chế tạo bản vẽ kiến trúc bền chắc'
+                                  : 'Chế tạo Đèn Lồng & công trình phát sáng';
                     return (
                       <div
                         key={item.id}
@@ -556,92 +599,168 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
             </div>
           )}
 
-          {/* 4. QUÁN ĂN */}
+          {/* 4. QUÁN ĂN COCO (Món riêng 1 Xu — mua cầm tay ăn ngay, không cất túi) */}
           {buildingId === 'restaurant' && (
-            <div className="space-y-2">
-              {RESTAURANT_MENU.map((meal) => {
-                const canCookFree = meal.cookIngs.every(
-                  (ing) => (townState.inventory[ing.itemId] ?? 0) >= ing.qty,
-                );
-                return (
-                  <div
-                    key={meal.id}
-                    className="rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2.5"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="flex items-center gap-1.5 text-xs font-extrabold text-[#2D2620]">
-                          <Utensils className="h-3.5 w-3.5 text-[#B84A4A]" />
-                          {meal.name}
-                        </p>
-                        <p className="text-[10.5px] text-[#6B5D50]">{meal.desc}</p>
-                        <p className="mt-1 text-[10.5px] font-bold text-[#3E8E63]">
-                          +{meal.energyGain}% Sức khỏe • +{meal.happinessGain}% Vui vẻ
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 flex-col gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (
-                              spendCoin(
-                                1,
-                                (prev) => prev,
-                                `Ngon tuyệt! Món ${meal.name} giúp bạn tràn đầy năng lượng!`,
-                              )
-                            ) {
-                              onAdjustStats(meal.energyGain, meal.happinessGain);
-                            }
-                          }}
-                          className="rounded-xl bg-[#B84A4A] px-2.5 py-1 text-[11px] font-extrabold text-white active:scale-95"
-                        >
-                          Ăn • 1 Xu
-                        </button>
-                        {canCookFree && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onUpdateTownState((prev) => {
-                                const nextInv = { ...prev.inventory };
-                                for (const ing of meal.cookIngs) {
-                                  nextInv[ing.itemId] = Math.max(
-                                    0,
-                                    (nextInv[ing.itemId] ?? 0) - ing.qty,
-                                  );
-                                }
-                                return { ...prev, inventory: nextInv };
-                              });
-                              onAdjustStats(meal.energyGain, meal.happinessGain);
-                              onWaveNpc('restaurant');
-                              setFeedback(`Tự nấu thành công ${meal.name} miễn phí từ nguyên liệu trong túi!`);
-                            }}
-                            className="rounded-xl bg-[#469B6C] px-2.5 py-1 text-[10px] font-extrabold text-white active:scale-95"
-                          >
-                            Tự nấu (Miễn phí)
-                          </button>
-                        )}
-                      </div>
+            <div className="space-y-2.5">
+              <div className="rounded-2xl border border-[#F3D1C6] bg-[#FFF4F0] px-3 py-2 text-[11px] font-bold leading-snug text-[#8F352E]">
+                Đặc sản riêng của Quán Coco (1 Xu / món): mua xong nhân vật cầm trên tay ngay để thưởng thức hồi Thể lực, không cất được vào túi!
+              </div>
+
+              {RESTAURANT_MENU.map((meal) => (
+                <div
+                  key={meal.id}
+                  className="flex items-center justify-between gap-2.5 rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2.5"
+                >
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#E5D7C3] bg-[#FFFDF7]">
+                      <Item3DIcon itemId={meal.id} className="h-10 w-10" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-1 text-xs font-extrabold text-[#2D2620]">
+                        <Utensils className="h-3.5 w-3.5 shrink-0 text-[#B84A4A]" />
+                        <span className="truncate">{meal.name}</span>
+                      </p>
+                      <p className="text-[10.5px] leading-snug text-[#6B5D50]">
+                        {meal.desc}
+                      </p>
+                      <p className="mt-0.5 text-[10.5px] font-bold text-[#3E8E63]">
+                        +{meal.energyGain}% Thể lực • +{meal.happinessGain}% Vui vẻ
+                      </p>
                     </div>
                   </div>
-                );
-              })}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (
+                        spendCoin(
+                          1,
+                          (prev) => prev,
+                          `Coco vừa gói nóng ${meal.name} vào tay bạn!`,
+                        )
+                      ) {
+                        onBuyRestaurantMeal?.(meal);
+                        onClose();
+                      }
+                    }}
+                    className="shrink-0 rounded-xl bg-[#B84A4A] px-3 py-2 text-[11px] font-extrabold text-white shadow-xs hover:bg-[#9B3B3B] active:scale-95"
+                  >
+                    Mua • 1 Xu
+                  </button>
+                </div>
+              ))}
             </div>
           )}
 
-          {/* 5. TIỆM TẠP HÓA PIP (Chưa mở bán hàng, chỉ thu mua đồ trong túi) */}
+          {/* 5. TIỆM TẠP HÓA PIP (Bán toàn bộ nội thất nhà đồng giá 1 Xu + Thu mua đồ) */}
           {buildingId === 'grocery' && (
             <div className="space-y-2.5">
-              <div className="rounded-2xl border border-[#F2D199] bg-[#FEF8EB] px-3 py-2 text-[11px] font-bold leading-snug text-[#92400E]">
-                Quầy bán hàng tạp hóa hiện chưa mở bán. Bạn có thể bán cá, côn trùng và đồ thu hái tại đây cho Pip để kiếm Xu Mây!
+              <div className="flex gap-1.5">
+                {[
+                  ['tab1', 'Mua Nội Thất (1 Xu)'],
+                  ['tab2', 'Thu Mua Đồ'],
+                ].map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setSubTab(id)}
+                    className={`flex-1 rounded-xl py-1.5 text-xs font-extrabold transition-colors ${
+                      subTab === id
+                        ? 'bg-[#D67A38] text-white'
+                        : 'bg-[#F3E9D8] text-[#5A4E43]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
 
-              <div className="space-y-1.5">
-                <div className="rounded-xl bg-[#F4ECE0] px-2.5 py-1.5 text-[10.5px] font-semibold text-[#6B5D50]">
-                  Nông sản, hoa &amp; thành phẩm thung lũng được giữ lại để nấu ăn và chế biến.
+              {subTab === 'tab1' ? (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1 overflow-x-auto pb-1">
+                    {FURNITURE_CATEGORIES.map((cat) => (
+                      <button
+                        key={cat.key}
+                        type="button"
+                        onClick={() => {
+                          soundFX.tap();
+                          setFurnitureCat(cat.key);
+                        }}
+                        className={`shrink-0 rounded-xl px-2.5 py-1 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                          furnitureCat === cat.key
+                            ? 'bg-[#6F4E37] text-amber-50'
+                            : 'bg-[#F3E9D8] text-[#5A4E43] hover:bg-[#E7D8BE]'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {FURNITURE_CATALOG.filter(
+                      (item) => furnitureCat === 'all' || item.category === furnitureCat,
+                    ).map((item) => {
+                      const storedQty = townState.furnitureInventory?.[item.id] ?? 0;
+                      const placedQty = (townState.placedFurniture ?? []).filter(
+                        (p) => p.catalogId === item.id,
+                      ).length;
+                      const ownedTotal = storedQty + placedQty;
+                      return (
+                        <div
+                          key={item.id}
+                          className="flex flex-col justify-between rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2"
+                        >
+                          <div className="relative flex h-20 items-center justify-center rounded-xl bg-[#FFFDF7]">
+                            <FurnitureSvgPreview item={item} />
+                            {ownedTotal > 0 && (
+                              <span className="absolute top-1 right-1 rounded-md bg-[#E7F3EC] px-1.5 py-0.5 text-[9.5px] font-extrabold text-[#2B6E4A]">
+                                Có x{ownedTotal}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1.5">
+                            <p className="line-clamp-2 min-h-[30px] text-[11px] font-extrabold leading-snug text-[#2D2620]">
+                              {item.name}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (
+                                  spendCoin(
+                                    1,
+                                    (prev) => ({
+                                      ...prev,
+                                      furnitureInventory: {
+                                        ...(prev.furnitureInventory ?? {}),
+                                        [item.id]:
+                                          (prev.furnitureInventory?.[item.id] ?? 0) + 1,
+                                      },
+                                    }),
+                                    `Quạc quạc! Đã mua ${item.name} (1 Xu). Vào nhà ở Thung Lũng mở Tủ Nội Thất để đặt nhé!`,
+                                  )
+                                ) {
+                                  playCraftSound();
+                                }
+                              }}
+                              className="mt-1.5 flex w-full items-center justify-center gap-1 rounded-xl bg-[#D67A38] py-1.5 text-[11px] font-extrabold text-white shadow-xs hover:bg-[#BE682B] active:scale-95"
+                            >
+                              <Armchair className="h-3 w-3" />
+                              <span>Mua • 1 Xu</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="rounded-xl bg-[#F4ECE0] px-2.5 py-1.5 text-[10.5px] font-semibold text-[#6B5D50]">
+                    Nông sản, hoa &amp; thành phẩm thung lũng được giữ lại để nấu ăn và chế biến.
+                  </div>
                   {totalSellCount === 0 ? (
                     <p className="rounded-2xl bg-[#FAF4E8] p-4 text-center text-xs font-medium text-[#7A6350]">
-                      Túi đồ thu hái, giỏ cá & côn trùng của bạn đang trống!
+                      Túi đồ thu hái, giỏ cá &amp; côn trùng của bạn đang trống!
                     </p>
                   ) : (
                     <>
@@ -652,7 +771,10 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                             const gained = critterCount;
                             onUpdateTownState((prev) => ({
                               ...prev,
-                              xuMay: prev.xuMay + prev.fishBasket.length + prev.bugBasket.length,
+                              xuMay:
+                                prev.xuMay +
+                                prev.fishBasket.length +
+                                prev.bugBasket.length,
                               fishBasket: [],
                               bugBasket: [],
                             }));
@@ -663,7 +785,7 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                           }}
                           className="flex w-full items-center justify-between rounded-xl border border-[#469B6C] bg-[#E8F6EE] px-3 py-2 text-xs font-extrabold text-[#1E5E42] active:scale-[0.99]"
                         >
-                          <span>Bán tất cả cá & côn trùng ({critterCount} con)</span>
+                          <span>Bán tất cả cá &amp; côn trùng ({critterCount} con)</span>
                           <span className="rounded-lg bg-[#469B6C] px-2 py-0.5 text-[11px] text-white">
                             +{critterCount} Xu
                           </span>
@@ -700,7 +822,9 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                                 },
                               }));
                               onWaveNpc('grocery');
-                              setFeedback(`Đã thu mua ${getItemDisplayName(itemId)}! Pip gửi bạn +1 Xu Mây nhé!`);
+                              setFeedback(
+                                `Đã thu mua ${getItemDisplayName(itemId)}! Pip gửi bạn +1 Xu Mây nhé!`,
+                              );
                             }}
                             className="rounded-xl bg-[#469B6C] px-3 py-1.5 text-[11px] font-extrabold text-white active:scale-95"
                           >
@@ -723,7 +847,8 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                                 {fish.name}
                               </p>
                               <p className="text-[10px] font-semibold text-[#5A4E43]">
-                                {fish.weightKg.toFixed(2)} kg • {fish.rarity === 'rare' ? 'Hiếm' : 'Thường'}
+                                {fish.weightKg.toFixed(2)} kg •{' '}
+                                {fish.rarity === 'rare' ? 'Hiếm' : 'Thường'}
                               </p>
                             </div>
                           </div>
@@ -733,10 +858,14 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                               onUpdateTownState((prev) => ({
                                 ...prev,
                                 xuMay: prev.xuMay + 1,
-                                fishBasket: prev.fishBasket.filter((f) => f.uid !== fish.uid),
+                                fishBasket: prev.fishBasket.filter(
+                                  (f) => f.uid !== fish.uid,
+                                ),
                               }));
                               onWaveNpc('grocery');
-                              setFeedback(`Pip đã mua ${fish.name} (${fish.weightKg.toFixed(2)} kg) với giá +1 Xu Mây!`);
+                              setFeedback(
+                                `Pip đã mua ${fish.name} (${fish.weightKg.toFixed(2)} kg) với giá +1 Xu Mây!`,
+                              );
                             }}
                             className="rounded-xl bg-[#2B82A6] px-3 py-1.5 text-[11px] font-extrabold text-white active:scale-95"
                           >
@@ -759,7 +888,8 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                                 {bug.name}
                               </p>
                               <p className="text-[10px] font-semibold text-[#5A4E43]">
-                                {bug.weightKg.toFixed(2)} kg • {bug.rarity === 'rare' ? 'Hiếm' : 'Thường'}
+                                {bug.weightKg.toFixed(2)} kg •{' '}
+                                {bug.rarity === 'rare' ? 'Hiếm' : 'Thường'}
                               </p>
                             </div>
                           </div>
@@ -769,10 +899,14 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                               onUpdateTownState((prev) => ({
                                 ...prev,
                                 xuMay: prev.xuMay + 1,
-                                bugBasket: prev.bugBasket.filter((b) => b.uid !== bug.uid),
+                                bugBasket: prev.bugBasket.filter(
+                                  (b) => b.uid !== bug.uid,
+                                ),
                               }));
                               onWaveNpc('grocery');
-                              setFeedback(`Pip đã mua ${bug.name} (${bug.weightKg.toFixed(2)} kg) với giá +1 Xu Mây!`);
+                              setFeedback(
+                                `Pip đã mua ${bug.name} (${bug.weightKg.toFixed(2)} kg) với giá +1 Xu Mây!`,
+                              );
                             }}
                             className="rounded-xl bg-[#2B7A57] px-3 py-1.5 text-[11px] font-extrabold text-white active:scale-95"
                           >
@@ -783,6 +917,7 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                     </>
                   )}
                 </div>
+              )}
             </div>
           )}
 

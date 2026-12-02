@@ -5,13 +5,19 @@ import {
   ensureRendererMaterialMode,
   isConstrainedLegacyDevice,
 } from '../engine/rendererSetup';
-import { ToolId } from '../types/townSystem';
+import {
+  ToolId,
+  isAxeTool,
+  isHoeTool,
+  isPickaxeTool,
+} from '../types/townSystem';
 import {
   buildBugNetMesh,
   buildDetailedFishingRodMesh,
   buildFish3DMesh,
 } from '../features/fishing/fishingAssets';
 import { buildBugStaticMesh } from '../features/bugs/bugAssets';
+import { buildMushroom3DMesh } from '../features/mushrooms/mushroomAssets';
 import {
   buildDish3DMesh,
   buildFarmItem3DMesh,
@@ -31,19 +37,51 @@ export function buildTool3DMesh(toolId: ToolId): THREE.Group {
   if (toolId === 'tool_net_wood') {
     return buildBugNetMesh('wood');
   }
-  if (toolId === 'tool_hoe_wood') {
-    return buildHoeMesh('wood');
-  }
-  if (toolId === 'tool_hoe_stone') {
-    return buildHoeMesh('stone');
+  if (isHoeTool(toolId)) {
+    const hoeTier = toolId.endsWith('_gold')
+      ? 'gold'
+      : toolId.endsWith('_iron')
+        ? 'iron'
+        : toolId.endsWith('_stone')
+          ? 'stone'
+          : 'wood';
+    return buildHoeMesh(hoeTier);
   }
 
   const g = new THREE.Group();
-  const isStone = toolId === 'tool_axe_stone' || toolId === 'tool_pick_stone';
-  const isAxe = toolId === 'tool_axe_wood' || toolId === 'tool_axe_stone';
+  const tier = toolId.endsWith('_gold')
+    ? 'gold'
+    : toolId.endsWith('_iron')
+      ? 'iron'
+      : toolId.endsWith('_stone')
+        ? 'stone'
+        : 'wood';
+  const isAxe = isAxeTool(toolId);
 
-  const handleMat = createToonMaterial(isStone ? '#7B4E2D' : '#C68B56');
-  const headMat = createToonMaterial(isStone ? '#8491A0' : '#8C522B');
+  const handleMat = createToonMaterial(
+    tier === 'gold'
+      ? '#5C2E14'
+      : tier === 'iron'
+        ? '#6B4326'
+        : tier === 'stone'
+          ? '#7B4E2D'
+          : '#C68B56',
+  );
+  const headMat = createToonMaterial(
+    tier === 'gold'
+      ? '#EAB308'
+      : tier === 'iron'
+        ? '#94A3B8'
+        : tier === 'stone'
+          ? '#8491A0'
+          : '#8C522B',
+  );
+  const collarMat =
+    tier === 'gold'
+      ? createToonMaterial('#FEF08A')
+      : tier === 'iron'
+        ? createToonMaterial('#E2E8F0')
+        : null;
 
   // 1. Clean smooth wooden handle
   const shaftLen = 0.74;
@@ -53,6 +91,15 @@ export function buildTool3DMesh(toolId: ToolId): THREE.Group {
   );
   shaft.position.y = 0.25;
   g.add(shaft);
+
+  if (collarMat) {
+    const collar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.04, 0.036, 0.08, 10),
+      collarMat,
+    );
+    collar.position.y = 0.56;
+    g.add(collar);
+  }
 
   if (isAxe) {
     // 2. Single-piece smooth flared Axe Head pointing +Z
@@ -112,14 +159,11 @@ export function buildTool3DMesh(toolId: ToolId): THREE.Group {
  */
 export function buildItem3DMesh(itemId: string): THREE.Group {
   if (
-    itemId === 'tool_axe_wood' ||
-    itemId === 'tool_pick_wood' ||
-    itemId === 'tool_axe_stone' ||
-    itemId === 'tool_pick_stone' ||
-    itemId === 'tool_hoe_wood' ||
-    itemId === 'tool_hoe_stone'
+    isAxeTool(itemId) ||
+    isPickaxeTool(itemId) ||
+    isHoeTool(itemId)
   ) {
-    const tool = buildTool3DMesh(itemId);
+    const tool = buildTool3DMesh(itemId as ToolId);
     tool.position.set(0, -0.22, -0.02);
     tool.rotation.set(0.28, -0.55, -0.25);
     return tool;
@@ -155,7 +199,14 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
     return bug;
   }
 
-  if (itemId.startsWith('dish_')) {
+  if (itemId.startsWith('mushroom_')) {
+    const mush = buildMushroom3DMesh(itemId);
+    mush.scale.setScalar(1.18);
+    mush.rotation.set(0.18, -0.35, 0);
+    return mush;
+  }
+
+  if (itemId.startsWith('dish_') || itemId.startsWith('meal_')) {
     const dish = buildDish3DMesh(itemId);
     dish.rotation.set(0.22, 0.45, 0);
     return dish;
@@ -236,6 +287,118 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
       );
       topHighlight.position.y = 0.145;
       g.add(ingot, topHighlight);
+      break;
+    }
+
+    case 'ore_iron': {
+      const rockMat = createToonMaterial('#5B6470');
+      const veinMat = createToonMaterial('#CBD5E1');
+      const nuggetMat = createToonMaterial('#94A3B8');
+      const baseRock = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.18, 0),
+        rockMat,
+      );
+      baseRock.scale.set(1.12, 0.88, 1.0);
+      baseRock.position.y = 0.13;
+      g.add(baseRock);
+      for (const [vx, vy, vz, vr] of [
+        [-0.08, 0.21, 0.11, 0.068],
+        [0.11, 0.16, 0.08, 0.062],
+        [0.02, 0.24, -0.07, 0.058],
+      ]) {
+        const nug = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(vr, 0),
+          vr > 0.064 ? veinMat : nuggetMat,
+        );
+        nug.position.set(vx, vy, vz);
+        g.add(nug);
+      }
+      break;
+    }
+
+    case 'ore_gold': {
+      const rockMat = createToonMaterial('#57534E');
+      const goldMat = createToonMaterial('#FACC15', {
+        emissive: '#CA8A04',
+        emissiveIntensity: 0.28,
+      });
+      const gleamMat = createToonMaterial('#FEF08A', {
+        emissive: '#EAB308',
+        emissiveIntensity: 0.35,
+      });
+      const baseRock = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.18, 0),
+        rockMat,
+      );
+      baseRock.scale.set(1.1, 0.9, 0.96);
+      baseRock.position.y = 0.13;
+      g.add(baseRock);
+      for (const [vx, vy, vz, vr, bright] of [
+        [-0.08, 0.22, 0.11, 0.07, true],
+        [0.11, 0.17, 0.09, 0.062, false],
+        [0.01, 0.25, -0.06, 0.06, true],
+      ] as [number, number, number, number, boolean][]) {
+        const nug = new THREE.Mesh(
+          new THREE.OctahedronGeometry(vr, 0),
+          bright ? gleamMat : goldMat,
+        );
+        nug.position.set(vx, vy, vz);
+        g.add(nug);
+      }
+      break;
+    }
+
+    case 'mat_diamond': {
+      const diaMat = createToonMaterial('#38BDF8', {
+        emissive: '#0284C7',
+        emissiveIntensity: 0.34,
+      });
+      const crownMat = createToonMaterial('#BAE6FD', {
+        emissive: '#38BDF8',
+        emissiveIntensity: 0.28,
+      });
+      const gem = new THREE.Group();
+      const crown = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.17, 0.075, 6),
+        crownMat,
+      );
+      crown.position.y = 0.21;
+      const pavilion = new THREE.Mesh(
+        new THREE.ConeGeometry(0.17, 0.2, 6),
+        diaMat,
+      );
+      pavilion.rotation.x = Math.PI;
+      pavilion.position.y = 0.075;
+      gem.add(crown, pavilion);
+      gem.rotation.z = -0.18;
+      gem.position.y = 0.04;
+      g.add(gem);
+      break;
+    }
+
+    case 'mat_fossil_shell': {
+      const slabMat = createToonMaterial('#B5A48B');
+      const shellMat = createToonMaterial('#EFE4CF');
+      const ridgeMat = createToonMaterial('#C6B395');
+      const slab = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.17, 0),
+        slabMat,
+      );
+      slab.scale.set(1.25, 0.42, 1.08);
+      slab.position.y = 0.06;
+      const spiral = new THREE.Mesh(
+        new THREE.TorusGeometry(0.095, 0.036, 7, 14),
+        shellMat,
+      );
+      spiral.rotation.x = Math.PI / 2;
+      spiral.position.set(0, 0.13, 0);
+      const innerCoil = new THREE.Mesh(
+        new THREE.SphereGeometry(0.056, 8, 7),
+        ridgeMat,
+      );
+      innerCoil.scale.set(1, 0.65, 1);
+      innerCoil.position.set(-0.015, 0.145, 0);
+      g.add(slab, spiral, innerCoil);
       break;
     }
 

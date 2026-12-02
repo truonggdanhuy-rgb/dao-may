@@ -542,4 +542,12 @@ export function playBalloonWhooshSound() {
     osc.stop(t + 0.3);
   });
 }
-
+export const soundFX = {
+  tap: playPickupSound,
+  sparkle: playCraftSound,
+  enterDoor: playBalloonWhooshSound,
+  splash: playWaterPourSound,
+  nap: playLivestockCollectSound,
+  openBag: playPickupSound,
+  equip: playLivestockCollectSound,
+};

@@ -53,6 +53,10 @@ const GATHER_IDS = new Set([
   'mat_cloth',
   'mat_iron',
   'mat_crystal',
+  'ore_iron',
+  'ore_gold',
+  'mat_diamond',
+  'mat_fossil_shell',
 ]);
 
 const WILD_FRUIT_IDS = new Set(['ing_apple', 'ing_berry']);
@@ -76,7 +80,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
     const list: { id: string; name: string; qty: number; edibleFruit: boolean }[] = [];
     for (const [id, qty] of Object.entries(townState.inventory)) {
       if (qty <= 0) continue;
-      if (GATHER_IDS.has(id) || WILD_FRUIT_IDS.has(id)) {
+      if (GATHER_IDS.has(id) || WILD_FRUIT_IDS.has(id) || id.startsWith('mushroom_')) {
         list.push({
           id,
           name: getItemDisplayName(id),
@@ -629,7 +633,11 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                           >
                             {equippedStack.currentDurability <= 0
                               ? 'Đã hỏng'
-                              : `${equippedStack.currentDurability}/${equippedDef.maxDurability}`}
+                              : `${
+                                  Number.isInteger(equippedStack.currentDurability)
+                                    ? equippedStack.currentDurability
+                                    : equippedStack.currentDurability.toFixed(1)
+                                }/${equippedDef.maxDurability}`}
                           </span>
                         </div>
                       </div>

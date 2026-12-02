@@ -30,38 +30,73 @@ export interface RiverWaterTextures {
 export function createRiverWaterTextures(): RiverWaterTextures {
   const size = 128;
 
-  // 1) Crisp, translucent stream & pond caustic shimmer texture
+  // 1) Crisp stylized liquid caustic shimmer & delicate current ribbons (no blurry milky wash)
   const streamCanvas = document.createElement('canvas');
   streamCanvas.width = size;
   streamCanvas.height = size;
   const sCtx = streamCanvas.getContext('2d');
   if (sCtx) {
-    sCtx.fillStyle = '#E8F7FC';
+    // Rich translucent-friendly tint base so deep teal & aqua vertex colors pop clearly
+    sCtx.fillStyle = '#E2F5FC';
     sCtx.fillRect(0, 0, size, size);
 
-    // Subtle soft flowing water ribbons & light caustics (tiled seamlessly vertically)
-    for (let i = 0; i < 14; i++) {
-      const x = (i * 23 + 7) % size;
-      const y = (i * 37) % size;
-      const w = 7 + (i % 3) * 3;
-      const h = 24 + (i % 4) * 7;
+    // Subtle deeper current bands along V for authentic liquid motion
+    for (let i = 0; i < 6; i++) {
+      const x = (i * 22 + 9) % size;
+      const w = 10 + (i % 2) * 5;
+      const bandGrad = sCtx.createLinearGradient(x - w, 0, x + w, 0);
+      bandGrad.addColorStop(0, 'rgba(18, 110, 162, 0)');
+      bandGrad.addColorStop(0.5, 'rgba(18, 110, 162, 0.14)');
+      bandGrad.addColorStop(1, 'rgba(18, 110, 162, 0)');
+      sCtx.fillStyle = bandGrad;
+      sCtx.fillRect(x - w, 0, w * 2, size);
+    }
+
+    // Crisp sinuous caustic filaments & sparkling white current lines (seamlessly tiled vertically)
+    sCtx.lineCap = 'round';
+    for (let i = 0; i < 16; i++) {
+      const x = (i * 19 + 6) % size;
+      const y = (i * 31) % size;
+      const len = 18 + (i % 4) * 8;
+      const sway = (i % 2 === 0 ? 1 : -1) * (3 + (i % 3));
+      const isHighlight = i % 3 === 0;
+
       for (const oy of [-size, 0, size]) {
-        const grad = sCtx.createLinearGradient(x, y + oy, x, y + oy + h);
-        grad.addColorStop(0, 'rgba(255,255,255,0)');
-        grad.addColorStop(0.5, 'rgba(255,255,255,0.22)');
-        grad.addColorStop(1, 'rgba(255,255,255,0)');
-        sCtx.fillStyle = grad;
+        const y0 = y + oy;
+        const grad = sCtx.createLinearGradient(x, y0, x, y0 + len);
+        if (isHighlight) {
+          grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+          grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.56)');
+          grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        } else {
+          grad.addColorStop(0, 'rgba(205, 246, 255, 0)');
+          grad.addColorStop(0.5, 'rgba(205, 246, 255, 0.38)');
+          grad.addColorStop(1, 'rgba(205, 246, 255, 0)');
+        }
+        sCtx.strokeStyle = grad;
+        sCtx.lineWidth = isHighlight ? 1.8 : 2.6;
         sCtx.beginPath();
-        sCtx.ellipse(x, y + oy + h * 0.5, w * 0.24, h * 0.5, 0, 0, Math.PI * 2);
-        sCtx.fill();
+        sCtx.moveTo(x, y0);
+        sCtx.quadraticCurveTo(x + sway, y0 + len * 0.5, x, y0 + len);
+        sCtx.stroke();
       }
+    }
+
+    // Tiny surface specular flecks
+    for (let i = 0; i < 14; i++) {
+      const fx = (i * 29 + 11) % size;
+      const fy = (i * 41 + 5) % size;
+      sCtx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+      sCtx.beginPath();
+      sCtx.ellipse(fx, fy, 1.3, 3.2, 0, 0, Math.PI * 2);
+      sCtx.fill();
     }
   }
 
   const streamTex = new THREE.CanvasTexture(streamCanvas);
   streamTex.wrapS = THREE.RepeatWrapping;
   streamTex.wrapT = THREE.RepeatWrapping;
-  streamTex.repeat.set(1.5, 5.5);
+  streamTex.repeat.set(1.2, 5.2);
   streamTex.colorSpace = THREE.SRGBColorSpace;
 
   // 2) Crisp vertical waterfall cascade streaks

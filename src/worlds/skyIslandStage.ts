@@ -53,6 +53,8 @@ import {
   StreamRockSpec,
 } from './waterEffects';
 
+import { CAVE_PORTAL_X, CavePondInfo, createCaveSystem } from './caveInterior';
+
 export type {
   BalloonAnchorInfo,
   CircleCollider,
@@ -62,13 +64,16 @@ export type {
   QuestBoardAnchorInfo,
 };
 
+export const SWING_SEAT_ID = 900;
+
 export type SurfaceType =
   | 'bridge'
   | 'water-edge'
   | 'path'
   | 'hill'
   | 'grass'
-  | 'upper-town';
+  | 'upper-town'
+  | 'cave';
 
 export interface BoxCollider {
   minX: number;
@@ -87,6 +92,11 @@ export interface VineZoneInfo {
   getCliffZAtY: (y: number) => number;
 }
 
+export interface SwingSeatHandle extends PicnicSeatInfo {
+  setOccupied: (occupied: boolean) => void;
+  getWorldPose: (outPos: THREE.Vector3) => number;
+}
+
 export interface SkyIslandStage {
   group: THREE.Group;
   getGroundHeight: (x: number, z: number, currentY?: number) => number;
@@ -103,6 +113,22 @@ export interface SkyIslandStage {
   getBalloonAnchor: () => BalloonAnchorInfo;
   getPicnicSeats: () => PicnicSeatInfo[];
   getPicnicCenter: () => { x: number; z: number };
+  getSwingSeat: () => SwingSeatHandle;
+  isInCave: () => boolean;
+  setInCave: (inCave: boolean) => void;
+  getCaveZone: () => {
+    portalX: number;
+    portalZ: number;
+    transitionZ: number;
+    exitZ: number;
+    cavernCenterX: number;
+    cavernCenterZ: number;
+  };
+  getCaveSignAnchor: () => THREE.Vector3;
+  getCaveSignRayTargets: () => THREE.Object3D[];
+  getCavePondInfo: () => CavePondInfo;
+  getSoupPotAnchor: () => THREE.Vector3;
+  getSoupPotRayTargets: () => THREE.Object3D[];
   getDiningSeats: () => PicnicSeatInfo[];
   getDiningTables: () => { id: number; x: number; z: number; seatIds: number[] }[];
   getQuestBoardAnchor: () => QuestBoardAnchorInfo;
@@ -110,6 +136,7 @@ export interface SkyIslandStage {
   getHarvestNodes: () => HarvestNodeInfo[];
   getFruitTreeNodes: () => FruitTreeInfo[];
   harvestFruitTree: (nodeId: string) => boolean;
+  harvestMushroomNode: (nodeId: string) => string | null;
   triggerHarvestHit: (nodeId: string, hitDirX: number, hitDirZ: number) => void;
   clampCameraPosition: (
     camPos: THREE.Vector3,
@@ -318,13 +345,19 @@ function seededRand(seed: number): () => number {
 }
 
 export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
+  const stageRoot = new THREE.Group();
+  // All outdoor islands/flora live inside `group` so entering the underground cave hides outdoor geometry in 1 toggle!
   const group = new THREE.Group();
+  stageRoot.add(group);
   const rand = seededRand(20261129);
 
   // Bright sunlit sky atmosphere with soft cloud-horizon fog (NO ocean!)
   const skyColor = new THREE.Color('#CBEBFB');
+  const caveBgColor = new THREE.Color('#161B26');
+  const outdoorFog = new THREE.Fog('#DCF2FD', 38, 102);
+  const caveFog = new THREE.Fog('#161B26', 18, 46);
   scene.background = skyColor;
-  scene.fog = new THREE.Fog('#DCF2FD', 38, 102);
+  scene.fog = outdoorFog;
 
   // Warm Lil Gator / Animal Crossing 3-point + ambient sunlit lighting
   // AmbientLight uses simple vec3 uniform (safe even if legacy mobile GPU drops struct light arrays)
@@ -571,7 +604,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     map: waterTextures.streamTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.64,
+    opacity: 0.78,
     side: THREE.FrontSide,
     depthWrite: false,
   });
@@ -580,14 +613,14 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     map: waterTextures.fallTex,
     vertexColors: true,
     transparent: true,
-    opacity: 0.86,
+    opacity: 0.88,
     side: THREE.FrontSide,
     depthWrite: false,
   });
 
-  const cWaterFoam = new THREE.Color('#A7E8FA');
-  const cWaterEdge = new THREE.Color('#47BFE6');
-  const cWaterDeep = new THREE.Color('#1A8AC7');
+  const cWaterFoam = new THREE.Color('#B8F1FF');
+  const cWaterEdge = new THREE.Color('#3AB7E5');
+  const cWaterDeep = new THREE.Color('#147AB4');
 
   // 7-column continuous stream + pond ribbon recessed cleanly inside sculpted banks
   const brookStartZ = -11.2;
@@ -607,20 +640,21 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     const pondBell = pondT < 1 ? Math.pow(Math.cos(pondT * Math.PI * 0.5), 1.25) : 0;
     const lipTaper = z > 12.2 ? smoothstep(12.2, brookEndZ, z) : 0;
     const centerX = THREE.MathUtils.lerp(cx, -5.0, pondBell * 0.85);
-    const halfW = THREE.MathUtils.lerp(1.86, 1.24, lipTaper) + pondBell * 2.25;
+    const edgeRipple = Math.sin(z * 0.72) * 0.12 + Math.cos(z * 1.25) * 0.05;
+    const halfW = THREE.MathUtils.lerp(1.84, 1.24, lipTaper) + pondBell * 2.25 + edgeRipple;
     const lipDrop = z > 13.05 ? smoothstep(13.05, brookEndZ, z) * 0.12 : 0;
     for (let c = 0; c < brookCols; c++) {
       const u = (c / (brookCols - 1)) * 2 - 1; // -1..1
       const absU = Math.abs(u);
       // Tuck outermost water skirt vertices cleanly beneath sculpted bank wall
-      const edgeTuck = absU > 0.84 ? 0.085 : 0;
+      const edgeTuck = absU > 0.82 ? 0.11 : 0;
       brookPos.push(centerX + u * halfW, WATER_Y - lipDrop - edgeTuck, z);
       brookUvs.push(c / (brookCols - 1), frac * 3.6);
       tmpColor.copy(cWaterDeep);
-      tmpColor.lerp(cWaterEdge, smoothstep(0.35, 0.82, absU));
+      tmpColor.lerp(cWaterEdge, smoothstep(0.32, 0.82, absU));
       tmpColor.lerp(
         cWaterFoam,
-        Math.max(smoothstep(0.84, 1.0, absU) * 0.55, lipDrop > 0 ? 0.45 * (lipDrop / 0.12) : 0),
+        Math.max(smoothstep(0.84, 1.0, absU) * 0.58, lipDrop > 0 ? 0.48 * (lipDrop / 0.12) : 0),
       );
       brookVCols.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
@@ -1660,7 +1694,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   buildMiniSkyIslet(31, 3.5, 9, 1.0);
 
   // ---------------------------------------------------------------------------
-  // 10. UPPER TOWN PLATEAU, CLIFF WATERFALL & GIANT VINE
+  // 10. UPPER TOWN PLATEAU, CLIFF WATERFALL, LOWER SWING & UNDERGROUND CAVE
   // ---------------------------------------------------------------------------
   const upperTown = buildUpperTownAndLandmarks(
     group,
@@ -1671,6 +1705,349 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   );
   harvestNodes.push(...upperTown.upperHarvestNodes);
   fruitTreeHandles.push(...upperTown.upperFruitTrees);
+
+  // COZY TALL SINGLE-POST WOODEN GARDEN SWING ("Xích Đu Gỗ Đảo Mây")
+  const SWING_X = 0.55;
+  const SWING_Z = 7.35;
+  const SWING_YAW = -0.35;
+  const swingGroundY = getTerrainHeight(SWING_X, SWING_Z);
+  const swingGroup = new THREE.Group();
+  swingGroup.position.set(SWING_X, swingGroundY, SWING_Z);
+  swingGroup.rotation.y = SWING_YAW;
+
+  const swingFrameMat = createToonMaterial('#9A6238');
+  const swingTrimMat = createToonMaterial('#7D4E2C');
+  const swingSeatMat = createToonMaterial('#D29356');
+  const swingRopeMat = createToonMaterial('#DFC394');
+  const swingLeafMat = createToonMaterial('#53AB4D');
+  const swingBlossomMat = createToonMaterial('#FF93A8');
+
+  const postHalfSpan = 0.92;
+  const beamHeight = 2.66;
+
+  // Single sturdy upright timber post per side (zero V-frame clutter!) + grounded base blocks
+  for (const side of [-1, 1]) {
+    const legX = side * postHalfSpan;
+    const footPad = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.11, 0.72),
+      swingTrimMat,
+    );
+    footPad.position.set(legX, 0.055, 0);
+    const footBrace = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.085, 0.105, 0.24, 8),
+      swingTrimMat,
+    );
+    footBrace.position.set(legX, 0.18, 0);
+
+    const post = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.072, 0.084, beamHeight, 10),
+      swingFrameMat,
+    );
+    post.position.set(legX, beamHeight * 0.5, 0);
+
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.095, 8, 6), postCapMat);
+    cap.position.set(legX, beamHeight + 0.07, 0);
+
+    swingGroup.add(footPad, footBrace, post, cap);
+
+    const worldLegX = SWING_X + Math.cos(SWING_YAW) * legX;
+    const worldLegZ = SWING_Z - Math.sin(SWING_YAW) * legX;
+    circleColliders.push({ x: worldLegX, z: worldLegZ, radius: 0.34 });
+  }
+
+  // Tall top cross-beam comfortably clear above seated character's head
+  const topBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.068, 0.068, postHalfSpan * 2 + 0.36, 10),
+    swingFrameMat,
+  );
+  topBeam.rotation.z = Math.PI / 2;
+  topBeam.position.set(0, beamHeight - 0.04, 0);
+  swingGroup.add(topBeam);
+  for (const side of [-1, 1]) {
+    const endCap = new THREE.Mesh(new THREE.SphereGeometry(0.082, 8, 6), postCapMat);
+    endCap.position.set(side * (postHalfSpan + 0.18), beamHeight - 0.04, 0);
+    const flowerBud = new THREE.Mesh(
+      new THREE.SphereGeometry(0.072, 7, 5),
+      swingBlossomMat,
+    );
+    flowerBud.position.set(side * (postHalfSpan - 0.18), beamHeight + 0.05, 0.05);
+    const leaf = new THREE.Mesh(
+      new THREE.SphereGeometry(0.082, 6, 5),
+      swingLeafMat,
+    );
+    leaf.scale.set(1.2, 0.45, 0.8);
+    leaf.position.set(side * (postHalfSpan - 0.28), beamHeight + 0.03, -0.04);
+    swingGroup.add(endCap, flowerBud, leaf);
+  }
+
+  // Oscillating seat pivot anchored high at crossbar (y = 2.62), seat hanging cleanly at y = 0.56
+  const swingSeatPivot = new THREE.Group();
+  swingSeatPivot.position.set(0, beamHeight - 0.04, 0);
+  const swingSeatLocalY = -(beamHeight - 0.04 - 0.56); // -2.06
+
+  for (const side of [-1, 1]) {
+    const rope = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.018, Math.abs(swingSeatLocalY), 6),
+      swingRopeMat,
+    );
+    rope.position.set(side * 0.46, swingSeatLocalY * 0.5, 0);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.014, 6, 10), swingTrimMat);
+    ring.rotation.y = Math.PI * 0.5;
+    ring.position.set(side * 0.46, 0, 0);
+    swingSeatPivot.add(rope, ring);
+  }
+
+  const seatBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.94, 0.075, 0.38),
+    swingSeatMat,
+  );
+  seatBoard.position.set(0, swingSeatLocalY, 0);
+  const seatCushion = new THREE.Mesh(
+    new THREE.BoxGeometry(0.72, 0.042, 0.3),
+    createToonMaterial('#F7BA4E'),
+  );
+  seatCushion.position.set(0, swingSeatLocalY + 0.048, 0);
+  swingSeatPivot.add(seatBoard, seatCushion);
+  swingGroup.add(swingSeatPivot);
+  group.add(swingGroup);
+
+  let swingOccupied = false;
+  let swingCurrentPitch = 0;
+  const swingSeatAnchorObj = new THREE.Object3D();
+  swingSeatAnchorObj.position.set(0, swingSeatLocalY + 0.06, 0.02);
+  swingSeatPivot.add(swingSeatAnchorObj);
+
+  const swingSeatHandle: SwingSeatHandle = {
+    id: SWING_SEAT_ID,
+    label: 'Ngồi xích đu',
+    color: '#E07A42',
+    x: SWING_X,
+    y: swingGroundY + 0.62,
+    z: SWING_Z,
+    yaw: SWING_YAW,
+    setOccupied: (occupied: boolean) => {
+      swingOccupied = occupied;
+    },
+    getWorldPose: (outPos: THREE.Vector3) => {
+      swingSeatPivot.updateMatrixWorld(true);
+      swingSeatAnchorObj.getWorldPosition(outPos);
+      return swingCurrentPitch;
+    },
+  };
+
+  // CUTE ANIMATED CAMPFIRE SOUP POT ("Nồi Súp Ấm Áp Đảo Mây")
+  const SOUP_POT_X = 0.62;
+  const SOUP_POT_Z = 4.25;
+  const soupGroundY = getTerrainHeight(SOUP_POT_X, SOUP_POT_Z);
+  const soupPotGroup = new THREE.Group();
+  soupPotGroup.position.set(SOUP_POT_X, soupGroundY, SOUP_POT_Z);
+  soupPotGroup.rotation.y = -0.32;
+
+  const soupStoneMat = createToonMaterial('#7D8591');
+  const soupLogMat = createToonMaterial('#7C4B2A');
+  const soupEmberMat = createToonMaterial('#F97316', {
+    emissive: '#EA580C',
+    emissiveIntensity: 0.9,
+  });
+  const flameOuterMat = createToonMaterial('#EF4444', {
+    emissive: '#DC2626',
+    emissiveIntensity: 0.75,
+  });
+  const flameMidMat = createToonMaterial('#FB923C', {
+    emissive: '#F97316',
+    emissiveIntensity: 0.85,
+  });
+  const flameCoreMat = createToonMaterial('#FDE047', {
+    emissive: '#FACC15',
+    emissiveIntensity: 0.95,
+  });
+  const potBodyMat = createToonMaterial('#E27248');
+  const potRimMat = createToonMaterial('#FFF3E0');
+  const potSoupMat = createToonMaterial('#F7BC4E');
+  const steamMat = new THREE.MeshBasicMaterial({
+    color: '#FFFDF7',
+    transparent: true,
+    opacity: 0.56,
+  });
+
+  // Ring of 8 rounded firepit stones
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const stone = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.135, 0),
+      soupStoneMat,
+    );
+    stone.scale.set(1.18, 0.72, 0.95);
+    stone.position.set(Math.cos(a) * 0.44, 0.07, Math.sin(a) * 0.44);
+    stone.rotation.set(i * 0.3, a, 0.1 * i);
+    soupPotGroup.add(stone);
+  }
+
+  // Glowing ember bed + crossed firewood logs
+  const emberBed = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.36, 0.055, 10),
+    soupEmberMat,
+  );
+  emberBed.position.y = 0.03;
+  soupPotGroup.add(emberBed);
+
+  for (let i = 0; i < 3; i++) {
+    const log = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.052, 0.058, 0.62, 7),
+      soupLogMat,
+    );
+    log.rotation.z = Math.PI * 0.46;
+    log.rotation.y = (i / 3) * Math.PI;
+    log.position.y = 0.085;
+    soupPotGroup.add(log);
+  }
+
+  // Stylized multi-layered campfire flames flickering under pot
+  const flameMeshes: { mesh: THREE.Mesh; speed: number; phase: number; baseY: number }[] = [];
+  const flameSpecs: [number, number, number, number, THREE.Material, number][] = [
+    [0, 0.22, 0, 0.14, flameOuterMat, 0.44],
+    [0.08, 0.21, 0.06, 0.10, flameMidMat, 0.34],
+    [-0.08, 0.20, -0.05, 0.095, flameMidMat, 0.32],
+    [0.01, 0.23, 0.02, 0.075, flameCoreMat, 0.25],
+  ];
+  flameSpecs.forEach(([fx, fy, fz, r, mat, h], idx) => {
+    const fl = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), mat);
+    fl.position.set(fx, fy, fz);
+    soupPotGroup.add(fl);
+    flameMeshes.push({ mesh: fl, speed: 7.5 + idx * 2.1, phase: idx * 1.4, baseY: fy });
+  });
+
+  // Rustic wooden tripod poles + crossbar supporting pot
+  const tripodMat = createToonMaterial('#8B5831');
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.35;
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.032, 0.044, 1.38, 7),
+      tripodMat,
+    );
+    pole.position.set(Math.cos(a) * 0.34, 0.62, Math.sin(a) * 0.34);
+    pole.lookAt(0, 1.24, 0);
+    pole.rotateX(Math.PI * 0.5);
+    soupPotGroup.add(pole);
+  }
+  const tripodApex = new THREE.Mesh(
+    new THREE.SphereGeometry(0.068, 8, 6),
+    swingRopeMat,
+  );
+  tripodApex.position.set(0, 1.24, 0);
+  const hangerChain = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.015, 0.015, 0.42, 6),
+    swingTrimMat,
+  );
+  hangerChain.position.set(0, 1.02, 0);
+  soupPotGroup.add(tripodApex, hangerChain);
+
+  // Cute chunky enamel soup pot (with ears, cream rim, simmering soup + bubbling lid + ladle!)
+  const potGroup = new THREE.Group();
+  potGroup.position.set(0, 0.54, 0);
+  soupPotGroup.add(potGroup);
+
+  const potBelly = new THREE.Mesh(
+    new THREE.SphereGeometry(0.32, 14, 10),
+    potBodyMat,
+  );
+  potBelly.scale.set(1.06, 0.84, 1.06);
+  const potRim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.285, 0.038, 7, 16),
+    potRimMat,
+  );
+  potRim.rotation.x = Math.PI * 0.5;
+  potRim.position.y = 0.165;
+  const potSoupSurf = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.265, 0.25, 0.04, 14),
+    potSoupMat,
+  );
+  potSoupSurf.position.y = 0.145;
+  potGroup.add(potBelly, potRim, potSoupSurf);
+
+  // Side pot ear handles
+  for (const s of [-1, 1]) {
+    const ear = new THREE.Mesh(
+      new THREE.TorusGeometry(0.068, 0.022, 6, 10, Math.PI),
+      potRimMat,
+    );
+    ear.position.set(s * 0.32, 0.08, 0);
+    ear.rotation.z = s * -Math.PI * 0.5;
+    potGroup.add(ear);
+  }
+
+  // Cute wooden ladle sticking cheerily out of the stew
+  const ladleStick = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.018, 0.015, 0.34, 6),
+    swingSeatMat,
+  );
+  ladleStick.position.set(0.14, 0.26, 0.08);
+  ladleStick.rotation.set(0.22, 0, -0.45);
+  potGroup.add(ladleStick);
+
+  // Boiling soup bubbles popping around rim
+  const soupBubbles: { mesh: THREE.Mesh; phase: number; ox: number; oz: number }[] = [];
+  for (let b = 0; b < 4; b++) {
+    const ba = (b / 4) * Math.PI * 2 + 0.5;
+    const ox = Math.cos(ba) * 0.14;
+    const oz = Math.sin(ba) * 0.14;
+    const bub = new THREE.Mesh(
+      new THREE.SphereGeometry(0.036, 7, 6),
+      flameCoreMat,
+    );
+    bub.position.set(ox, 0.17, oz);
+    potGroup.add(bub);
+    soupBubbles.push({ mesh: bub, phase: b * 0.95, ox, oz });
+  }
+
+  // Cute rattling domed lid bubbling up & down from steam pressure!
+  const lidGroup = new THREE.Group();
+  const LID_BASE_Y = 0.185;
+  lidGroup.position.set(-0.02, LID_BASE_Y, -0.01);
+  const lidDome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.285, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.45),
+    potBodyMat,
+  );
+  lidDome.scale.set(1.02, 0.48, 1.02);
+  const lidKnob = new THREE.Mesh(
+    new THREE.SphereGeometry(0.052, 8, 6),
+    potRimMat,
+  );
+  lidKnob.position.y = 0.145;
+  lidGroup.add(lidDome, lidKnob);
+  potGroup.add(lidGroup);
+
+  // Rising fluffy steam puffs
+  const steamPuffs: { mesh: THREE.Mesh; phase: number; ox: number; oz: number }[] = [];
+  for (let s = 0; s < 5; s++) {
+    const sp = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), steamMat);
+    const ox = Math.cos(s * 1.9) * 0.08;
+    const oz = Math.sin(s * 1.9) * 0.08;
+    sp.position.set(ox, 0.88 + s * 0.14, oz);
+    soupPotGroup.add(sp);
+    steamPuffs.push({ mesh: sp, phase: s * 0.2, ox, oz });
+  }
+
+  // Invisible tap hitbox for Soup Pot
+  const soupHitProxy = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.62, 0.62, 1.3, 8),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  soupHitProxy.position.y = 0.65;
+  soupPotGroup.add(soupHitProxy);
+
+  group.add(soupPotGroup);
+  circleColliders.push({ x: SOUP_POT_X, z: SOUP_POT_Z, radius: 0.72 });
+
+  const soupPotAnchor = new THREE.Vector3(SOUP_POT_X, soupGroundY + 0.85, SOUP_POT_Z);
+  const soupPotRayTargets: THREE.Object3D[] = [potBelly, lidDome, soupHitProxy];
+
+  // CLIFF CAVE ARCHWAY + DESCENDING STAIRS + SPACIOUS LIT CAVERN
+  const portalCliffZ = getSouthCliffFaceZ(CAVE_PORTAL_X, 0);
+  const caveSystem = createCaveSystem(portalCliffZ, getTerrainHeight, circleColliders);
+  harvestNodes.push(...caveSystem.harvestNodes);
+  group.add(caveSystem.portalGroup);
+  stageRoot.add(caveSystem.cavernGroup);
 
   const harvestNodeById = new Map<string, HarvestNodeHandle>();
   for (const hn of harvestNodes) {
@@ -1688,7 +2065,35 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     dirZ: number;
   }[] = [];
 
-  scene.add(group);
+  stageRoot.updateMatrixWorld(true);
+  scene.add(stageRoot);
+
+  let inCaveState = false;
+  const setInCave = (inCave: boolean) => {
+    if (inCaveState === inCave) return;
+    inCaveState = inCave;
+    group.visible = !inCave;
+    caveSystem.setLightsEnabled(inCave);
+    if (inCave) {
+      scene.background = caveBgColor;
+      scene.fog = caveFog;
+      ambLight.intensity = 0.68;
+      hemiLight.color.set('#FFE0B8');
+      hemiLight.groundColor.set('#4D4742');
+      hemiLight.intensity = 0.78;
+      keyLight.intensity = 0.16;
+      rimLight.intensity = 0.22;
+    } else {
+      scene.background = skyColor;
+      scene.fog = outdoorFog;
+      ambLight.intensity = 0.45;
+      hemiLight.color.set('#FFFFFF');
+      hemiLight.groundColor.set('#98C47A');
+      hemiLight.intensity = 0.86;
+      keyLight.intensity = 0.9;
+      rimLight.intensity = 0.38;
+    }
+  };
 
   // ---------------------------------------------------------------------------
   // PUBLIC QUERIES & COLLISION RESOLUTION
@@ -1698,6 +2103,9 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     z: number,
     currentY = 0,
   ): number => {
+    if (inCaveState) {
+      return caveSystem.getGroundHeight(x, z);
+    }
     if (currentY >= 5.5) {
       return getUpperTerrainHeight(x, z);
     }
@@ -1712,6 +2120,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     z: number,
     currentY = 0,
   ): SurfaceType => {
+    if (inCaveState) return 'cave';
     if (currentY >= 5.5) return 'upper-town';
     if (getBridgeDeckY(x, z) !== null) return 'bridge';
     if (getWaterDistance(x, z) < 2.25) return 'water-edge';
@@ -1727,6 +2136,10 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     currentY = 0,
     airHeight = 0,
   ): { x: number; z: number } => {
+    if (inCaveState) {
+      return caveSystem.resolveCollision(x, z, actorRadius);
+    }
+
     let rx = x;
     let rz = z;
     const canJumpClear = (col: CircleCollider) =>
@@ -1844,16 +2257,17 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
       }
     }
 
-    // Stop player smoothly in front of the towering North cliff wall & hanging vine
+    // Stop player smoothly in front of towering North cliff wall EXCEPT inside Cave Archway!
     const cliffLimitZ = getSouthCliffFaceZ(rx, 0) + 0.72;
-    if (rz < cliffLimitZ) {
+    const inCaveCorridor = Math.abs(rx - CAVE_PORTAL_X) <= 0.78;
+    if (rz < cliffLimitZ && !inCaveCorridor) {
       rz = cliffLimitZ;
     }
 
     const angle = Math.atan2(rz, rx);
     const maxR = getIslandRadius(angle) - 0.72;
     const r = Math.hypot(rx, rz);
-    if (r > maxR) {
+    if (r > maxR && !inCaveCorridor) {
       rx = (rx / r) * maxR;
       rz = (rz / r) * maxR;
     }
@@ -1867,6 +2281,11 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     activeGroundY: number,
     isClimbing = false,
   ) => {
+    if (inCaveState) {
+      caveSystem.clampCameraPosition(camPos);
+      return;
+    }
+
     // 1. Prevent camera from penetrating the towering Upper Town cliff or dipping under the plateau
     if (Math.abs(camPos.x) < UPPER_RX + 1.0) {
       const southLimit = getSouthCliffFaceZ(camPos.x, 0) + 0.95;
@@ -1915,7 +2334,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   };
 
   return {
-    group,
+    group: stageRoot,
     getGroundHeight,
     getSurfaceType,
     resolveCollision,
@@ -1936,6 +2355,22 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     getBalloonAnchor: () => balloon.anchor,
     getPicnicSeats,
     getPicnicCenter: () => ({ x: PICNIC_X, z: PICNIC_Z }),
+    getSwingSeat: () => swingSeatHandle,
+    isInCave: () => inCaveState,
+    setInCave,
+    getCaveZone: () => ({
+      portalX: caveSystem.portalX,
+      portalZ: caveSystem.portalZ,
+      transitionZ: caveSystem.transitionZ,
+      exitZ: caveSystem.exitZ,
+      cavernCenterX: caveSystem.cavernCenterX,
+      cavernCenterZ: caveSystem.cavernCenterZ,
+    }),
+    getCaveSignAnchor: () => caveSystem.signAnchor,
+    getCaveSignRayTargets: () => caveSystem.signRayTargets,
+    getCavePondInfo: () => caveSystem.pondInfo,
+    getSoupPotAnchor: () => soupPotAnchor,
+    getSoupPotRayTargets: () => soupPotRayTargets,
     getDiningSeats: () => upperTown.diningSeats,
     getDiningTables: () => upperTown.tableCenters,
     getQuestBoardAnchor: () => upperTown.questBoardAnchor,
@@ -1946,6 +2381,11 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
       const ft = fruitTreeById.get(nodeId);
       if (!ft) return false;
       return ft.harvest(performance.now());
+    },
+    harvestMushroomNode: (nodeId: string) => {
+      const hn = harvestNodeById.get(nodeId);
+      if (!hn || hn.kind !== 'mushroom' || !hn.harvestMushroom) return null;
+      return hn.harvestMushroom(performance.now()) ? hn.mushroomId ?? 'mushroom_common' : null;
     },
     triggerHarvestHit: (nodeId: string, hitDirX: number, hitDirZ: number) => {
       const node = harvestNodeById.get(nodeId);
@@ -1969,10 +2409,8 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     clampCameraPosition,
     update: (() => {
       let lastCloudUpdate = -1;
+      let swingAmp = 0.04;
       return (elapsed: number, delta: number, playerY = 0) => {
-        waterTextures.update(elapsed, delta);
-        upperTown.update(elapsed, playerY);
-
         for (let i = activeShakes.length - 1; i >= 0; i--) {
           const sh = activeShakes[i];
           sh.elapsed += delta;
@@ -1987,6 +2425,21 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
           }
         }
 
+        if (inCaveState) {
+          caveSystem.update(elapsed, delta, true);
+          return;
+        }
+        caveSystem.update(elapsed, delta, false);
+
+        waterTextures.update(elapsed, delta);
+        upperTown.update(elapsed, playerY);
+
+        // Smooth garden swing sway (gentler when empty, lively when seated)
+        const targetAmp = swingOccupied ? 0.34 : 0.045;
+        swingAmp += (targetAmp - swingAmp) * Math.min(1, delta * 3.5);
+        swingCurrentPitch = Math.sin(elapsed * 2.15) * swingAmp;
+        swingSeatPivot.rotation.x = swingCurrentPitch;
+
         if (playerY < 8.5) {
           balloon.update(elapsed);
           lowerWaterwheel.update(elapsed);
@@ -1995,13 +2448,46 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
             const cs = 0.9 + Math.sin(elapsed * 4.0 + i * 1.2) * 0.14;
             lowerCrestPuffs[i].scale.set(1.2 * cs, 0.45 * cs, 0.9 * cs);
           }
+
+          // Animated cozy soup pot: flickering campfire + boiling lid rattle + bubbles + rising steam!
+          for (let i = 0; i < flameMeshes.length; i++) {
+            const f = flameMeshes[i];
+            const flick = 0.86 + Math.sin(elapsed * f.speed + f.phase) * 0.22;
+            f.mesh.scale.set(0.92 + Math.cos(elapsed * f.speed) * 0.1, flick, 0.92);
+            f.mesh.position.y = f.baseY + (flick - 1) * 0.08;
+          }
+          const boilPulse = 0.55 + 0.45 * Math.sin(elapsed * 2.1);
+          const lidBounce = Math.abs(Math.sin(elapsed * 16.0)) * 0.045 * boilPulse;
+          lidGroup.position.y = LID_BASE_Y + lidBounce;
+          lidGroup.rotation.z = Math.sin(elapsed * 19.0) * 0.075 * boilPulse - 0.06;
+          lidGroup.rotation.x = Math.cos(elapsed * 13.0) * 0.045 * boilPulse;
+          for (let b = 0; b < soupBubbles.length; b++) {
+            const sb = soupBubbles[b];
+            const bp = (elapsed * 1.7 + sb.phase) % 1;
+            sb.mesh.position.set(sb.ox, 0.155 + bp * 0.045, sb.oz);
+            sb.mesh.scale.setScalar(Math.sin(bp * Math.PI) * 1.15);
+          }
+          for (let s = 0; s < steamPuffs.length; s++) {
+            const sp = steamPuffs[s];
+            const prog = (elapsed * 0.55 + sp.phase) % 1;
+            sp.mesh.position.set(
+              sp.ox + Math.sin(elapsed * 2.3 + s) * 0.04,
+              0.78 + prog * 0.58,
+              sp.oz + Math.cos(elapsed * 1.9 + s) * 0.04,
+            );
+            const sc = Math.sin(prog * Math.PI) * (0.85 + prog * 0.65);
+            sp.mesh.scale.setScalar(Math.max(0.01, sc));
+          }
         }
 
-        // Refresh picked fruit trees after their 25s regrow timer
+        // Refresh picked fruit trees & harvested mushrooms after cooldown timer
         if (lastCloudUpdate < 0 || elapsed - lastCloudUpdate >= 0.05) {
           const nowMs = performance.now();
           for (let i = 0; i < fruitTreeHandles.length; i++) {
             fruitTreeHandles[i].updateRegrow(nowMs);
+          }
+          for (let i = 0; i < harvestNodes.length; i++) {
+            harvestNodes[i].updateRegrow?.(nowMs);
           }
         }
 
@@ -2031,7 +2517,8 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     })(),
     dispose: () => {
       waterTextures.dispose();
-      group.traverse((obj) => {
+      caveSystem.dispose();
+      stageRoot.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh || (obj as THREE.Points).isPoints) {
           const item = obj as THREE.Mesh;
           item.geometry?.dispose();
@@ -2042,7 +2529,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
           }
         }
       });
-      scene.remove(group);
+      scene.remove(stageRoot);
       scene.remove(ambLight);
       scene.remove(hemiLight);
       scene.remove(keyLight);

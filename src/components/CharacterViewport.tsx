@@ -18,6 +18,8 @@ import {
   HarvestNodeInfo,
   PicnicSeatInfo,
   SurfaceType,
+  SWING_SEAT_ID,
+  SwingSeatHandle,
 } from '../worlds/skyIslandStage';
 import {
   createValleyStage,
@@ -25,12 +27,14 @@ import {
   ValleyStage,
 } from '../worlds/valleyStage';
 import { disposeSharedMaterialResources, createToonMaterial } from '../engine/materials';
-import type {
-  CaughtBugEntry,
-  CaughtFishEntry,
-  ToolId,
-  TownBuildingId,
-  TownNpcSpec,
+import {
+  isAxeTool,
+  isPickaxeTool,
+  type CaughtBugEntry,
+  type CaughtFishEntry,
+  type ToolId,
+  type TownBuildingId,
+  type TownNpcSpec,
 } from '../types/townSystem';
 import type {
   AnimalCareEntry,
@@ -66,6 +70,18 @@ import {
   WaterFishingSpot,
 } from '../features/fishing/waterSpotFinder';
 import { BugWorldManager } from '../features/bugs/bugManager';
+import {
+  buildHouseStage,
+  HOUSE_ENTRY_SPAWN,
+  HouseStageWorld,
+} from '../worlds/houseStage';
+import {
+  FURNITURE_BY_ID,
+  isPointOnFurnitureSurface,
+} from '../data/furnitureCatalog';
+import { snapPointToNearestWall } from '../three/housePlacement';
+import type { PlacedFurniture } from '../types/furniture';
+import { soundFX } from '../utils/soundEffects';
 
 export type FishingPhase =
   | 'idle'
@@ -95,7 +111,10 @@ interface CharacterViewportProps {
   balloonLabelRef: React.RefObject<HTMLDivElement | null>;
   jacobLabelRef: React.RefObject<HTMLDivElement | null>;
   questBoardLabelRef: React.RefObject<HTMLDivElement | null>;
+  caveSignLabelRef?: React.RefObject<HTMLDivElement | null>;
+  soupPotLabelRef?: React.RefObject<HTMLDivElement | null>;
   townNpcLabelRef: React.RefObject<HTMLDivElement | null>;
+  valleyHomeLabelRef?: React.RefObject<HTMLDivElement | null>;
   valleyKitchenLabelRef?: React.RefObject<HTMLDivElement | null>;
   valleyFarmerLabelRef?: React.RefObject<HTMLDivElement | null>;
   valleyCowLabelRef?: React.RefObject<HTMLDivElement | null>;
@@ -114,6 +133,7 @@ interface CharacterViewportProps {
   townNpcWaveSignal?: { id: TownBuildingId; seq: number } | null;
   onActionCancel?: () => void;
   onSurfaceChange?: (surface: SurfaceType) => void;
+  onInCaveChange?: (inCave: boolean) => void;
   onBalloonProximityChange?: (near: boolean) => void;
   onPicnicProximityChange?: (near: boolean, seats: PicnicSeatInfo[]) => void;
   onActivePicnicSeatChange?: (seatId: number | null) => void;
@@ -121,13 +141,21 @@ interface CharacterViewportProps {
   onInteractJacob?: () => void;
   onQuestBoardProximityChange?: (near: boolean) => void;
   onInteractQuestBoard?: () => void;
+  onCaveSignProximityChange?: (near: boolean) => void;
+  onInteractCaveSign?: () => void;
+  onSoupPotProximityChange?: (near: boolean) => void;
+  onInteractSoupPot?: () => void;
   onNearestTownNpcChange?: (spec: TownNpcSpec | null) => void;
   onInteractTownNpc?: (id: TownBuildingId) => void;
   equippedToolId?: ToolId | null;
   holdingWateringCan?: boolean;
   harvestSignal?: number;
   onNearbyHarvestChange?: (target: HarvestNodeInfo | null) => void;
-  onHarvestImpact?: (node: HarvestNodeInfo, yieldedItemId: string | null) => void;
+  onHarvestImpact?: (
+    node: HarvestNodeInfo,
+    yieldedItemId: string | null,
+    bonusItems?: string[],
+  ) => void;
   pickFruitSignal?: number;
   onNearbyFruitChange?: (target: FruitTreeInfo | null) => void;
   onCollectDropItem?: (itemId: string) => void;
@@ -147,7 +175,7 @@ interface CharacterViewportProps {
   onBugCaught?: (caught: CaughtBugEntry) => void;
   onBugAlert?: (msg: string) => void;
   heldShowcaseCritter?: {
-    kind: 'fish' | 'bug' | 'dish' | 'crop';
+    kind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom';
     id: string;
     carryMode: 'hand' | 'hug';
     mutation?: CropMutationVariant;
@@ -184,6 +212,7 @@ interface CharacterViewportProps {
   onNearWellCanChange?: (near: boolean) => void;
   onInteractWellCan?: () => void;
   onValleyProximityChange?: (state: {
+    nearHome: boolean;
     nearKitchen: boolean;
     nearFarmer: boolean;
     nearCow: boolean;
@@ -193,6 +222,7 @@ interface CharacterViewportProps {
     nearArtisan: boolean;
     nearFeedMill: boolean;
   }) => void;
+  onInteractHome?: () => void;
   onInteractKitchen?: () => void;
   onInteractFarmer?: () => void;
   onInteractCow?: () => void;
@@ -201,6 +231,45 @@ interface CharacterViewportProps {
   onInteractHive?: () => void;
   onInteractArtisan?: () => void;
   onInteractFeedMill?: () => void;
+  inHouse?: boolean;
+  placedFurniture?: PlacedFurniture[];
+  editFurnitureMode?: boolean;
+  selectedFurnitureId?: string | null;
+  houseLightsOn?: boolean;
+  openDoors?: Record<string, boolean>;
+  lampStates?: Record<string, boolean>;
+  onExitHouse?: () => void;
+  onSelectFurniture?: (instanceId: string | null) => void;
+  onMoveFurniture?: (
+    instanceId: string,
+    x: number,
+    z: number,
+    rotY?: number,
+    y?: number,
+  ) => void;
+  onOpenWardrobe?: () => void;
+  onOpenFurnitureDisplay?: (furnitureId: string) => void;
+  onHouseInteractBoost?: (
+    deltaEnergy: number,
+    deltaHappiness: number,
+    toastMsg?: string,
+  ) => void;
+  onHouseEnvChange?: (next: {
+    houseLightsOn: boolean;
+    openDoors: Record<string, boolean>;
+    lampStates: Record<string, boolean>;
+  }) => void;
+  onHomeSpotChange?: (x: number, z: number) => void;
+  onNearbyHouseDoorChange?: (
+    door: { id: string; label: string; isOpen: boolean } | null,
+  ) => void;
+  houseDoorToggleSignal?: number;
+  onNearbyHouseLampChange?: (
+    lamp: { id: string; label: string; isOn: boolean } | null,
+  ) => void;
+  houseLampToggleSignal?: number;
+  onHousePoseChange?: (pose: 'sit' | 'sleep' | 'bath' | null) => void;
+  houseStandSignal?: number;
 }
 
 const _moveVec = new THREE.Vector3();
@@ -233,7 +302,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   balloonLabelRef,
   jacobLabelRef,
   questBoardLabelRef,
+  caveSignLabelRef,
+  soupPotLabelRef,
   townNpcLabelRef,
+  valleyHomeLabelRef,
   valleyKitchenLabelRef,
   valleyFarmerLabelRef,
   valleyCowLabelRef,
@@ -252,6 +324,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   townNpcWaveSignal = null,
   onActionCancel,
   onSurfaceChange,
+  onInCaveChange,
   onBalloonProximityChange,
   onPicnicProximityChange,
   onActivePicnicSeatChange,
@@ -259,6 +332,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onInteractJacob,
   onQuestBoardProximityChange,
   onInteractQuestBoard,
+  onCaveSignProximityChange,
+  onInteractCaveSign,
+  onSoupPotProximityChange,
+  onInteractSoupPot,
   onNearestTownNpcChange,
   onInteractTownNpc,
   equippedToolId = null,
@@ -307,6 +384,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onNearWellCanChange,
   onInteractWellCan,
   onValleyProximityChange,
+  onInteractHome,
   onInteractKitchen,
   onInteractFarmer,
   onInteractCow,
@@ -315,6 +393,27 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onInteractHive,
   onInteractArtisan,
   onInteractFeedMill,
+  inHouse = false,
+  placedFurniture = [],
+  editFurnitureMode = false,
+  selectedFurnitureId = null,
+  houseLightsOn = true,
+  openDoors = {},
+  lampStates = {},
+  onExitHouse,
+  onSelectFurniture,
+  onMoveFurniture,
+  onOpenWardrobe,
+  onOpenFurnitureDisplay,
+  onHouseInteractBoost,
+  onHouseEnvChange,
+  onHomeSpotChange,
+  onNearbyHouseDoorChange,
+  houseDoorToggleSignal = 0,
+  onNearbyHouseLampChange,
+  houseLampToggleSignal = 0,
+  onHousePoseChange,
+  houseStandSignal = 0,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [fallbackError, setFallbackError] = useState<string | null>(null);
@@ -339,6 +438,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onActionCancelRef.current = onActionCancel;
   const onSurfaceChangeRef = useRef(onSurfaceChange);
   onSurfaceChangeRef.current = onSurfaceChange;
+  const onInCaveChangeRef = useRef(onInCaveChange);
+  onInCaveChangeRef.current = onInCaveChange;
   const onBalloonProximityRef = useRef(onBalloonProximityChange);
   onBalloonProximityRef.current = onBalloonProximityChange;
   const onPicnicProximityRef = useRef(onPicnicProximityChange);
@@ -353,6 +454,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onQuestBoardProximityRef.current = onQuestBoardProximityChange;
   const onInteractQuestBoardRef = useRef(onInteractQuestBoard);
   onInteractQuestBoardRef.current = onInteractQuestBoard;
+  const onCaveSignProximityRef = useRef(onCaveSignProximityChange);
+  onCaveSignProximityRef.current = onCaveSignProximityChange;
+  const onInteractCaveSignRef = useRef(onInteractCaveSign);
+  onInteractCaveSignRef.current = onInteractCaveSign;
+  const onSoupPotProximityRef = useRef(onSoupPotProximityChange);
+  onSoupPotProximityRef.current = onSoupPotProximityChange;
+  const onInteractSoupPotRef = useRef(onInteractSoupPot);
+  onInteractSoupPotRef.current = onInteractSoupPot;
   const onNearestTownNpcRef = useRef(onNearestTownNpcChange);
   onNearestTownNpcRef.current = onNearestTownNpcChange;
   const onInteractTownNpcRef = useRef(onInteractTownNpc);
@@ -415,6 +524,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onInteractWellCanRef.current = onInteractWellCan;
   const onValleyProximityRef = useRef(onValleyProximityChange);
   onValleyProximityRef.current = onValleyProximityChange;
+  const onInteractHomeRef = useRef(onInteractHome);
+  onInteractHomeRef.current = onInteractHome;
   const onInteractKitchenRef = useRef(onInteractKitchen);
   onInteractKitchenRef.current = onInteractKitchen;
   const onInteractFarmerRef = useRef(onInteractFarmer);
@@ -437,6 +548,49 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   placingNectarBushRef.current = placingNectarBush;
   const onPlaceNectarBushRef = useRef(onPlaceNectarBush);
   onPlaceNectarBushRef.current = onPlaceNectarBush;
+
+  const inHouseRef = useRef(inHouse);
+  inHouseRef.current = inHouse;
+  const placedFurnitureRef = useRef(placedFurniture);
+  placedFurnitureRef.current = placedFurniture;
+  const editFurnitureModeRef = useRef(editFurnitureMode);
+  editFurnitureModeRef.current = editFurnitureMode;
+  const selectedFurnitureIdRef = useRef(selectedFurnitureId);
+  selectedFurnitureIdRef.current = selectedFurnitureId;
+  const houseLightsOnRef = useRef(houseLightsOn);
+  houseLightsOnRef.current = houseLightsOn;
+  const openDoorsRef = useRef<Record<string, boolean>>(openDoors);
+  openDoorsRef.current = openDoors;
+  const lampStatesRef = useRef<Record<string, boolean>>(lampStates);
+  lampStatesRef.current = lampStates;
+  const onExitHouseRef = useRef(onExitHouse);
+  onExitHouseRef.current = onExitHouse;
+  const onSelectFurnitureRef = useRef(onSelectFurniture);
+  onSelectFurnitureRef.current = onSelectFurniture;
+  const onMoveFurnitureRef = useRef(onMoveFurniture);
+  onMoveFurnitureRef.current = onMoveFurniture;
+  const onOpenWardrobeRef = useRef(onOpenWardrobe);
+  onOpenWardrobeRef.current = onOpenWardrobe;
+  const onOpenFurnitureDisplayRef = useRef(onOpenFurnitureDisplay);
+  onOpenFurnitureDisplayRef.current = onOpenFurnitureDisplay;
+  const onHouseInteractBoostRef = useRef(onHouseInteractBoost);
+  onHouseInteractBoostRef.current = onHouseInteractBoost;
+  const onHouseEnvChangeRef = useRef(onHouseEnvChange);
+  onHouseEnvChangeRef.current = onHouseEnvChange;
+  const onHomeSpotChangeRef = useRef(onHomeSpotChange);
+  onHomeSpotChangeRef.current = onHomeSpotChange;
+  const onNearbyHouseDoorChangeRef = useRef(onNearbyHouseDoorChange);
+  onNearbyHouseDoorChangeRef.current = onNearbyHouseDoorChange;
+  const onNearbyHouseLampChangeRef = useRef(onNearbyHouseLampChange);
+  onNearbyHouseLampChangeRef.current = onNearbyHouseLampChange;
+  const onHousePoseChangeRef = useRef(onHousePoseChange);
+  onHousePoseChangeRef.current = onHousePoseChange;
+
+  const houseSyncTickRef = useRef<(() => void) | null>(null);
+  const houseEnvSyncRef = useRef<(() => void) | null>(null);
+  const pendingHouseDoorToggleRef = useRef(false);
+  const pendingHouseLampToggleRef = useRef(false);
+  const pendingHouseStandRef = useRef(false);
 
   // Physics refs synced from React signals
   const pendingJumpRef = useRef<boolean>(false);
@@ -592,6 +746,32 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   }, [farmTileFxSignal]);
 
   useEffect(() => {
+    houseSyncTickRef.current?.();
+  }, [worldMap, inHouse, placedFurniture, editFurnitureMode]);
+
+  useEffect(() => {
+    houseEnvSyncRef.current?.();
+  }, [houseLightsOn, openDoors, lampStates]);
+
+  useEffect(() => {
+    if (houseDoorToggleSignal > 0) {
+      pendingHouseDoorToggleRef.current = true;
+    }
+  }, [houseDoorToggleSignal]);
+
+  useEffect(() => {
+    if (houseLampToggleSignal > 0) {
+      pendingHouseLampToggleRef.current = true;
+    }
+  }, [houseLampToggleSignal]);
+
+  useEffect(() => {
+    if (houseStandSignal > 0) {
+      pendingHouseStandRef.current = true;
+    }
+  }, [houseStandSignal]);
+
+  useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
@@ -602,6 +782,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
     let controls: OrbitControls | null = null;
     let stage: ReturnType<typeof createSkyIslandStage> | null = null;
     let valleyStage: ValleyStage | null = null;
+    let houseStage: HouseStageWorld | null = null;
     let rig: CritterCharacterRig | null = null;
     let jacob: JacobBearNpc | null = null;
     let pet: PetCompanion | null = null;
@@ -639,11 +820,13 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       }
 
       const activeGroundHeight = (x: number, z: number, curY?: number): number =>
-        valleyStage
-          ? valleyStage.getGroundHeight(x, z, curY)
-          : stage
-            ? stage.getGroundHeight(x, z, curY)
-            : 0;
+        houseStage
+          ? 0
+          : valleyStage
+            ? valleyStage.getGroundHeight(x, z, curY)
+            : stage
+              ? stage.getGroundHeight(x, z, curY)
+              : 0;
 
       const activeResolveCollision = (
         x: number,
@@ -652,11 +835,13 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         curY = 0,
         airHeight = 0,
       ) =>
-        valleyStage
-          ? valleyStage.resolveCollision(x, z, actorRadius, curY, airHeight)
-          : stage
-            ? stage.resolveCollision(x, z, actorRadius, curY, airHeight)
-            : { x, z };
+        houseStage
+          ? houseStage.resolveCollision(x, z, actorRadius)
+          : valleyStage
+            ? valleyStage.resolveCollision(x, z, actorRadius, curY, airHeight)
+            : stage
+              ? stage.resolveCollision(x, z, actorRadius, curY, airHeight)
+              : { x, z };
 
       const spawn = valleyStage
         ? valleyStage.getSpawnPoint()
@@ -668,12 +853,27 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       const fruitTreeNodes = stage ? stage.getFruitTreeNodes() : [];
       const picnicSeats = stage ? stage.getPicnicSeats() : [];
       const picnicCenter = stage ? stage.getPicnicCenter() : { x: 0, z: 0 };
+      const swingSeat: SwingSeatHandle | null = stage ? stage.getSwingSeat() : null;
       const diningSeats = stage ? stage.getDiningSeats() : [];
       const diningTables = stage ? stage.getDiningTables() : [];
-      const allSeats: PicnicSeatInfo[] = [...picnicSeats, ...diningSeats];
+      const allSeats: PicnicSeatInfo[] = [
+        ...picnicSeats,
+        ...diningSeats,
+        ...(swingSeat ? [swingSeat] : []),
+      ];
       const questBoardAnchor = stage ? stage.getQuestBoardAnchor() : null;
       const questBoardRayTargets = stage ? stage.getQuestBoardRayTargets() : [];
+      const caveSignAnchor = stage ? stage.getCaveSignAnchor() : null;
+      const caveSignRayTargets = stage ? stage.getCaveSignRayTargets() : [];
+      const soupPotAnchor = stage ? stage.getSoupPotAnchor() : null;
+      const soupPotRayTargets = stage ? stage.getSoupPotRayTargets() : [];
 
+      const valleyHomeAnchor: ValleyInteractAnchor | null = valleyStage
+        ? valleyStage.getHomeAnchor()
+        : null;
+      const valleyHomeRayTargets = valleyStage
+        ? valleyStage.getHomeRayTargets()
+        : [];
       const valleyKitchenAnchor: ValleyInteractAnchor | null = valleyStage
         ? valleyStage.getKitchenAnchor()
         : null;
@@ -747,9 +947,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           : null;
       }
 
+      onInCaveChangeRef.current?.(false);
       onPicnicProximityRef.current?.(false, picnicSeats);
       onNearWellCanChangeRef.current?.(false);
       onValleyProximityRef.current?.({
+        nearHome: false,
         nearKitchen: false,
         nearFarmer: false,
         nearCow: false,
@@ -866,14 +1068,27 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       };
 
       // Pooled 3D ground drops (pop out on hit/pick, bounce, then swoosh into backpack)
+      const DROP_ITEM_IDS = [
+        'mat_wood',
+        'mat_stone',
+        'ing_apple',
+        'ing_berry',
+        'ore_iron',
+        'ore_gold',
+        'mat_diamond',
+        'mat_fossil_shell',
+        'mushroom_common',
+        'mushroom_glow_lantern',
+        'mushroom_coral_shelf',
+        'mushroom_golden_trumpet',
+        'mushroom_amethyst_cluster',
+      ] as const;
+
       interface GroundDropSlot {
         group: THREE.Group;
-        woodMesh: THREE.Group;
-        stoneMesh: THREE.Group;
-        appleMesh: THREE.Group;
-        berryMesh: THREE.Group;
+        meshes: Record<string, THREE.Group>;
         active: boolean;
-        itemId: 'mat_wood' | 'mat_stone' | 'ing_apple' | 'ing_berry';
+        itemId: string;
         phase: 'arc' | 'rest' | 'magnet';
         t: number;
         startX: number;
@@ -884,25 +1099,23 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         landZ: number;
       }
       const dropPool: GroundDropSlot[] = [];
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 10; i++) {
         const dg = new THREE.Group();
-        const wm = buildItem3DMesh('mat_wood');
-        const sm = buildItem3DMesh('mat_stone');
-        const am = buildItem3DMesh('ing_apple');
-        const bm = buildItem3DMesh('ing_berry');
-        wm.scale.setScalar(0.85);
-        sm.scale.setScalar(0.85);
-        am.scale.setScalar(0.95);
-        bm.scale.setScalar(0.95);
-        dg.add(wm, sm, am, bm);
+        const meshes: Record<string, THREE.Group> = {};
+        for (const id of DROP_ITEM_IDS) {
+          const m = buildItem3DMesh(id);
+          m.scale.setScalar(
+            id.startsWith('mushroom_') ? 1.05 : id === 'ing_apple' || id === 'ing_berry' ? 0.95 : 0.85,
+          );
+          m.visible = false;
+          dg.add(m);
+          meshes[id] = m;
+        }
         dg.visible = false;
         scene.add(dg);
         dropPool.push({
           group: dg,
-          woodMesh: wm,
-          stoneMesh: sm,
-          appleMesh: am,
-          berryMesh: bm,
+          meshes,
           active: false,
           itemId: 'mat_wood',
           phase: 'arc',
@@ -917,7 +1130,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       }
 
       const spawnGroundDrop = (
-        itemId: 'mat_wood' | 'mat_stone' | 'ing_apple' | 'ing_berry',
+        itemId: string,
         sx: number,
         sy: number,
         sz: number,
@@ -941,10 +1154,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         slot.landX = lx;
         slot.landZ = lz;
         slot.landY = activeGroundHeight(lx, lz, refY) + 0.06;
-        slot.woodMesh.visible = itemId === 'mat_wood';
-        slot.stoneMesh.visible = itemId === 'mat_stone';
-        slot.appleMesh.visible = itemId === 'ing_apple';
-        slot.berryMesh.visible = itemId === 'ing_berry';
+        for (const id of DROP_ITEM_IDS) {
+          if (slot.meshes[id]) {
+            slot.meshes[id].visible = id === itemId;
+          }
+        }
         slot.group.position.set(sx, sy, sz);
         slot.group.scale.setScalar(0.95);
         slot.group.visible = true;
@@ -1140,6 +1354,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let activeZoneSeats: PicnicSeatInfo[] = [];
       let lastNearJacob = false;
       let lastNearQuestBoard = false;
+      let lastNearCaveSign = false;
+      let lastNearSoupPot = false;
       let lastNearestTownNpcId: TownBuildingId | null = null;
       let lastNearbyHarvestId: string | null = null;
       let activeNearestHarvest: HarvestNodeInfo | null = null;
@@ -1148,7 +1364,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let lastNearbyPlotKey = '';
       let lastNearWellCan = false;
       let lastWellCanHeld: boolean | null = null;
+      let inCaveRuntime = false;
+      const _swingPos = new THREE.Vector3();
       let lastValleyProx = {
+        nearHome: false,
         nearKitchen: false,
         nearFarmer: false,
         nearCow: false,
@@ -1191,6 +1410,207 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let activeCaughtBug: CaughtBugEntry | null = null;
       let lastSyncedShowcaseKey = '';
       let currentPlayerSpeed = 0;
+
+      // House interior dynamic runtime state (embedded cleanly inside Valley scene)
+      const selectionRingGeo = new THREE.RingGeometry(0.84, 1.0, 28);
+      selectionRingGeo.rotateX(-Math.PI / 2);
+      const selectionRingMat = new THREE.MeshBasicMaterial({
+        color: '#F59E0B',
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.88,
+        depthWrite: false,
+      });
+      const selectionRing = new THREE.Mesh(selectionRingGeo, selectionRingMat);
+      selectionRing.visible = false;
+      selectionRing.renderOrder = 6;
+      scene.add(selectionRing);
+
+      let wasInHouse = false;
+      let houseExitDispatched = false;
+      let valleyReturnPos: { x: number; y: number; z: number } | null = null;
+      let housePoseState: {
+        kind: 'sit' | 'sleep' | 'bath';
+        x: number;
+        y: number;
+        z: number;
+        rotY: number;
+        standX: number;
+        standZ: number;
+        furnitureId: string | null;
+      } | null = null;
+      let activeBedId: string | null = null;
+      let activeBathtubId: string | null = null;
+      let lastHomeSpotX = HOUSE_ENTRY_SPAWN.x;
+      let lastHomeSpotZ = HOUSE_ENTRY_SPAWN.z;
+      let lastHouseDoorKey = '';
+      let lastHouseLampKey = '';
+      let nearbyHouseDoorId: string | null = null;
+      let nearbyHouseLampId: string | null = null;
+
+      const syncHouseEnvInPlace = () => {
+        if (!houseStage) return;
+        houseStage.setHouseLightsOn(houseLightsOnRef.current);
+        const curDoors = openDoorsRef.current ?? {};
+        for (const door of houseStage.doors) {
+          const wantOpen = Boolean(curDoors[door.id]);
+          if (door.isOpen !== wantOpen) {
+            door.setOpen(wantOpen);
+          }
+        }
+        const curLamps = lampStatesRef.current ?? {};
+        for (const lamp of houseStage.getHouseLamps()) {
+          const wantOn = curLamps[lamp.id] ?? true;
+          houseStage.setLampOn(lamp.id, wantOn);
+        }
+      };
+
+      const syncHouseWorld = () => {
+        if (!scene || !rig) return;
+        const wantHouse = Boolean(isValleyMap && inHouseRef.current && valleyStage);
+        if (!wantHouse) {
+          if (houseStage) {
+            scene.remove(houseStage.group);
+            houseStage.dispose();
+            houseStage = null;
+          }
+          selectionRing.visible = false;
+          if (wasInHouse) {
+            wasInHouse = false;
+            houseExitDispatched = false;
+            housePoseState = null;
+            activeBedId = null;
+            activeBathtubId = null;
+            nearbyHouseDoorId = null;
+            nearbyHouseLampId = null;
+            lastHouseDoorKey = '';
+            lastHouseLampKey = '';
+            onHousePoseChangeRef.current?.(null);
+            onNearbyHouseDoorChangeRef.current?.(null);
+            onNearbyHouseLampChangeRef.current?.(null);
+            if (valleyStage) {
+              valleyStage.group.visible = true;
+            }
+            const ret =
+              valleyReturnPos ??
+              (valleyHomeAnchor
+                ? {
+                    x: valleyHomeAnchor.groundX,
+                    y: valleyStage
+                      ? valleyStage.getGroundHeight(
+                          valleyHomeAnchor.groundX,
+                          valleyHomeAnchor.groundZ,
+                        )
+                      : 0,
+                    z: valleyHomeAnchor.groundZ + 0.55,
+                  }
+                : valleyStage?.getSpawnPoint() ?? { x: 0, y: 0, z: 0 });
+            rig.root.position.set(ret.x, ret.y, ret.z);
+            rig.root.rotation.set(0, 0, 0);
+            playerY = ret.y;
+            prevGroundY = ret.y;
+            velY = 0;
+            isAirborne = false;
+            pet?.resetNearPlayer(
+              ret.x,
+              ret.y,
+              ret.z,
+              0,
+              activeGroundHeight,
+              activeResolveCollision,
+            );
+            controls!.maxDistance = 58;
+            isTransitioningCamRef.current = true;
+          }
+          return;
+        }
+
+        const enteringNow = !wasInHouse;
+        if (enteringNow) {
+          valleyReturnPos = valleyHomeAnchor
+            ? {
+                x: valleyHomeAnchor.groundX,
+                y: valleyStage
+                  ? valleyStage.getGroundHeight(
+                      valleyHomeAnchor.groundX,
+                      valleyHomeAnchor.groundZ,
+                    )
+                  : 0,
+                z: valleyHomeAnchor.groundZ + 0.55,
+              }
+            : { x: rig.root.position.x, y: playerY, z: rig.root.position.z };
+          wasInHouse = true;
+          houseExitDispatched = false;
+          housePoseState = null;
+          activeBedId = null;
+          activeBathtubId = null;
+          lastHouseDoorKey = '';
+          lastHouseLampKey = '';
+          onHousePoseChangeRef.current?.(null);
+          valleyStage!.group.visible = false;
+          cancelFishingSession(true);
+          cancelBugShowcase(true);
+        }
+
+        if (houseStage) {
+          scene.remove(houseStage.group);
+          houseStage.dispose();
+          houseStage = null;
+        }
+
+        houseStage = buildHouseStage({
+          placedFurniture: placedFurnitureRef.current ?? [],
+          editFurnitureMode: Boolean(editFurnitureModeRef.current),
+          houseLightsOn: houseLightsOnRef.current,
+          openDoors: openDoorsRef.current,
+          lampStates: lampStatesRef.current,
+        });
+        scene.add(houseStage.group);
+
+        if (activeBedId) {
+          houseStage.setActiveBed(activeBedId);
+        }
+        if (activeBathtubId) {
+          houseStage.setActiveBathtub(activeBathtubId);
+        }
+
+        if (enteringNow) {
+          rig.root.position.set(HOUSE_ENTRY_SPAWN.x, 0, HOUSE_ENTRY_SPAWN.z);
+          rig.root.rotation.set(0, Math.PI, 0);
+          playerY = 0;
+          prevGroundY = 0;
+          velY = 0;
+          isAirborne = false;
+          lastHomeSpotX = HOUSE_ENTRY_SPAWN.x;
+          lastHomeSpotZ = HOUSE_ENTRY_SPAWN.z;
+          onHomeSpotChangeRef.current?.(HOUSE_ENTRY_SPAWN.x, HOUSE_ENTRY_SPAWN.z);
+          pet?.resetNearPlayer(
+            HOUSE_ENTRY_SPAWN.x,
+            0,
+            HOUSE_ENTRY_SPAWN.z,
+            Math.PI,
+            activeGroundHeight,
+            activeResolveCollision,
+          );
+          if (controls) {
+            controls.maxDistance = 26;
+            camera.position.set(
+              HOUSE_ENTRY_SPAWN.x,
+              4.35,
+              HOUSE_ENTRY_SPAWN.z + 7.2,
+            );
+            controls.target.set(HOUSE_ENTRY_SPAWN.x, 0.72, HOUSE_ENTRY_SPAWN.z);
+            controls.update();
+          }
+          isTransitioningCamRef.current = false;
+        }
+      };
+
+      houseSyncTickRef.current = syncHouseWorld;
+      houseEnvSyncRef.current = syncHouseEnvInPlace;
+      if (isValleyMap && inHouseRef.current) {
+        syncHouseWorld();
+      }
 
       const cancelBugShowcase = (resetCam = false) => {
         if (!activeCaughtBug) return;
@@ -1328,7 +1748,282 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         }
 
+        if (houseStage) {
+          if (editFurnitureModeRef.current) {
+            const hits = _raycaster.intersectObjects(houseStage.clickTargets, true);
+            const selId = selectedFurnitureIdRef.current;
+            const placedList = placedFurnitureRef.current ?? [];
+            const selPlaced = selId
+              ? placedList.find((p) => p.instanceId === selId) ?? null
+              : null;
+            const selCat = selPlaced ? FURNITURE_BY_ID[selPlaced.catalogId] : null;
+            const isSelStackable = Boolean(
+              selCat &&
+                !selCat.wallMount &&
+                !selCat.walkable &&
+                selCat.kind !== 'floor_paint' &&
+                selCat.kind !== 'wall_paint' &&
+                selCat.kind !== 'kitchen_l_counter',
+            );
+            let firstWallHitPoint: THREE.Vector3 | null = null;
+            let firstWallHitId: string | undefined;
+
+            for (const h of hits) {
+              let obj: THREE.Object3D | null = h.object;
+              while (obj && (!obj.userData || !obj.userData.kind)) {
+                obj = obj.parent;
+              }
+              if (obj && obj.userData.furnitureId) {
+                const hitFid = obj.userData.furnitureId as string;
+                if (selId && isSelStackable && hitFid !== selId) {
+                  const hitPlaced = placedList.find((p) => p.instanceId === hitFid);
+                  const hitCat = hitPlaced ? FURNITURE_BY_ID[hitPlaced.catalogId] : null;
+                  if (
+                    hitPlaced &&
+                    hitCat &&
+                    !hitCat.wallMount &&
+                    hitCat.surfaceHeight &&
+                    isPointOnFurnitureSurface(h.point.x, h.point.z, hitPlaced, hitCat)
+                  ) {
+                    soundFX.tap();
+                    onMoveFurnitureRef.current?.(selId, h.point.x, h.point.z);
+                    return;
+                  }
+                }
+                soundFX.tap();
+                onSelectFurnitureRef.current?.(hitFid);
+                return;
+              }
+              if (!firstWallHitPoint && obj && obj.userData.kind === 'house_wall') {
+                firstWallHitPoint = h.point;
+                firstWallHitId = obj.userData.wallId as string | undefined;
+              }
+            }
+
+            if (selId) {
+              if (selCat?.wallMount && selPlaced) {
+                let refPt = firstWallHitPoint;
+                if (!refPt && houseStage.groundMesh) {
+                  const gHits = _raycaster.intersectObject(houseStage.groundMesh, false);
+                  if (gHits.length > 0) refPt = gHits[0].point;
+                }
+                if (refPt) {
+                  const snapped = snapPointToNearestWall(
+                    refPt.x,
+                    refPt.z,
+                    selCat,
+                    camera.position,
+                    houseStage.wallSurfaces,
+                    placedList,
+                    selId,
+                    firstWallHitPoint ? firstWallHitId : undefined,
+                    firstWallHitPoint ? firstWallHitPoint.y : undefined,
+                    selPlaced.y,
+                  );
+                  if (snapped.blocked) {
+                    soundFX.tap();
+                    onBugAlertRef.current?.(
+                      'Chỗ tường này đang có vật cản (cửa hoặc đồ cao)!',
+                    );
+                  } else {
+                    soundFX.tap();
+                    onMoveFurnitureRef.current?.(
+                      selId,
+                      snapped.x,
+                      snapped.z,
+                      snapped.rotY,
+                      snapped.y,
+                    );
+                  }
+                }
+              } else if (houseStage.groundMesh) {
+                const gHits = _raycaster.intersectObject(houseStage.groundMesh, false);
+                if (gHits.length > 0) {
+                  const pt = gHits[0].point;
+                  soundFX.tap();
+                  onMoveFurnitureRef.current?.(selId, pt.x, pt.z);
+                }
+              }
+            }
+            return;
+          }
+
+          // Normal Mode inside 3D House
+          const houseHits = _raycaster.intersectObjects(houseStage.clickTargets, true);
+          for (const h of houseHits) {
+            let obj: THREE.Object3D | null = h.object;
+            while (obj && (!obj.userData || !obj.userData.kind)) {
+              obj = obj.parent;
+            }
+            if (!obj || !obj.userData.kind) continue;
+            const data = obj.userData;
+            const kind = data.kind as string;
+            if (kind === 'house_wall') continue;
+
+            if (kind === 'exit') {
+              soundFX.enterDoor();
+              houseExitDispatched = true;
+              onExitHouseRef.current?.();
+              return;
+            }
+            if (kind === 'house_door') {
+              const doorId = data.doorId as string;
+              const door = houseStage.doors.find((d) => d.id === doorId);
+              if (door) {
+                const nextOpen = !door.isOpen;
+                door.setOpen(nextOpen);
+                openDoorsRef.current = {
+                  ...openDoorsRef.current,
+                  [door.id]: nextOpen,
+                };
+                onHouseEnvChangeRef.current?.({
+                  houseLightsOn: houseLightsOnRef.current,
+                  openDoors: { ...openDoorsRef.current },
+                  lampStates: { ...lampStatesRef.current },
+                });
+                soundFX.enterDoor();
+              }
+              return;
+            }
+            if (kind === 'lamp') {
+              const fid = data.furnitureId as string;
+              const label = (data.label as string) || 'Đèn';
+              const nextOn = !(lampStatesRef.current[fid] ?? true);
+              lampStatesRef.current = { ...lampStatesRef.current, [fid]: nextOn };
+              houseStage.setLampOn(fid, nextOn);
+              onHouseEnvChangeRef.current?.({
+                houseLightsOn: houseLightsOnRef.current,
+                openDoors: { ...openDoorsRef.current },
+                lampStates: { ...lampStatesRef.current },
+              });
+              soundFX.tap();
+              onHouseInteractBoostRef.current?.(
+                0,
+                0,
+                nextOn ? `Đã bật ${label}!` : `Đã tắt ${label}.`,
+              );
+              return;
+            }
+            if (kind === 'sofa') {
+              activeBedId = null;
+              activeBathtubId = null;
+              houseStage.setActiveBed(null);
+              houseStage.setActiveBathtub(null);
+              housePoseState = {
+                kind: 'sit',
+                x: (data.seatX as number) ?? -2.38,
+                y: (data.seatY as number) ?? 0.52,
+                z: (data.seatZ as number) ?? 1.3,
+                rotY: (data.sitRotY as number) ?? Math.PI / 2,
+                standX: (data.tx as number) ?? rig.root.position.x,
+                standZ: (data.tz as number) ?? rig.root.position.z,
+                furnitureId: (data.furnitureId as string) ?? null,
+              };
+              soundFX.sparkle();
+              onHousePoseChangeRef.current?.('sit');
+              onHouseInteractBoostRef.current?.(
+                0,
+                6,
+                'Ngồi thư giãn thật êm ái! (+Vui vẻ)',
+              );
+              return;
+            }
+            if (kind === 'bed') {
+              const bedId =
+                typeof data.furnitureId === 'string' ? data.furnitureId : null;
+              activeBathtubId = null;
+              houseStage.setActiveBathtub(null);
+              activeBedId = bedId;
+              houseStage.setActiveBed(bedId);
+              housePoseState = {
+                kind: 'sleep',
+                x: (data.seatX as number) ?? 2.35,
+                y: (data.seatY as number) ?? 0.65,
+                z: (data.seatZ as number) ?? -3.1,
+                rotY: (data.sitRotY as number) ?? 0,
+                standX: (data.tx as number) ?? rig.root.position.x,
+                standZ: (data.tz as number) ?? rig.root.position.z,
+                furnitureId: bedId,
+              };
+              soundFX.nap();
+              onHousePoseChangeRef.current?.('sleep');
+              onHouseInteractBoostRef.current?.(
+                100,
+                10,
+                (data.sleepMessage as string | undefined) ||
+                  'Ngủ một giấc thật ngon! (+Đầy Năng lượng)',
+              );
+              return;
+            }
+            if (kind === 'bathtub') {
+              const tubId =
+                typeof data.furnitureId === 'string' ? data.furnitureId : null;
+              activeBedId = null;
+              houseStage.setActiveBed(null);
+              activeBathtubId = tubId;
+              houseStage.setActiveBathtub(tubId);
+              housePoseState = {
+                kind: 'bath',
+                x: (data.seatX as number) ?? 9.2,
+                y: (data.seatY as number) ?? 0.245,
+                z: (data.seatZ as number) ?? -7.8,
+                rotY: (data.sitRotY as number) ?? Math.PI / 2,
+                standX: (data.tx as number) ?? rig.root.position.x,
+                standZ: (data.tz as number) ?? rig.root.position.z,
+                furnitureId: tubId,
+              };
+              soundFX.splash();
+              onHousePoseChangeRef.current?.('bath');
+              onHouseInteractBoostRef.current?.(
+                5,
+                12,
+                'Ngâm bồn tắm nước ấm thật sảng khoái! (+Vui vẻ)',
+              );
+              return;
+            }
+            if (kind === 'wardrobe') {
+              soundFX.sparkle();
+              onOpenWardrobeRef.current?.();
+              return;
+            }
+            if (
+              kind === 'microwave' ||
+              kind === 'mini_oven' ||
+              kind === 'kitchen_counter'
+            ) {
+              soundFX.sparkle();
+              onInteractKitchenRef.current?.();
+              return;
+            }
+            if (
+              kind === 'doll_display' ||
+              kind === 'aquarium_display' ||
+              kind === 'insect_display'
+            ) {
+              const fid = data.furnitureId as string;
+              soundFX.sparkle();
+              onOpenFurnitureDisplayRef.current?.(fid);
+              return;
+            }
+          }
+          if (petMenuOpenRef.current) {
+            onClosePetMenuRef.current?.();
+          }
+          return;
+        }
+
         if (valleyStage) {
+          if (valleyHomeAnchor) {
+            const hd = Math.hypot(
+              rig.root.position.x - valleyHomeAnchor.groundX,
+              rig.root.position.z - valleyHomeAnchor.groundZ,
+            );
+            if (hd <= 4.2 && _raycaster.intersectObjects(valleyHomeRayTargets, false).length > 0) {
+              onClosePetMenuRef.current?.();
+              onInteractHomeRef.current?.();
+              return;
+            }
+          }
           if (valleyKitchenAnchor) {
             const kd = Math.hypot(
               rig.root.position.x - valleyKitchenAnchor.groundX,
@@ -1453,7 +2148,22 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             }
           }
           manualTargetPlotId = null;
-        } else {
+        } else if (!inCaveRuntime) {
+          if (soupPotAnchor && playerY < 5.5) {
+            const spDist = Math.hypot(
+              rig.root.position.x - soupPotAnchor.x,
+              rig.root.position.z - soupPotAnchor.z,
+            );
+            if (spDist <= 3.6) {
+              const hits = _raycaster.intersectObjects(soupPotRayTargets, false);
+              if (hits.length > 0) {
+                onClosePetMenuRef.current?.();
+                onInteractSoupPotRef.current?.();
+                return;
+              }
+            }
+          }
+
           if (jacob && playerY < 5.5) {
             const dist = Math.hypot(
               rig.root.position.x - jacob.root.position.x,
@@ -1501,6 +2211,19 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                 onInteractQuestBoardRef.current?.();
                 return;
               }
+            }
+          }
+        } else if (inCaveRuntime && caveSignAnchor) {
+          const csDist = Math.hypot(
+            rig.root.position.x - caveSignAnchor.x,
+            rig.root.position.z - caveSignAnchor.z,
+          );
+          if (csDist <= 4.2) {
+            const hits = _raycaster.intersectObjects(caveSignRayTargets, false);
+            if (hits.length > 0) {
+              onClosePetMenuRef.current?.();
+              onInteractCaveSignRef.current?.();
+              return;
             }
           }
         }
@@ -1631,9 +2354,26 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           pendingResetRef.current = false;
           cancelFishingSession(true);
           cancelBugShowcase(true);
-          const sp = valleyStage ? valleyStage.getSpawnPoint() : stage!.getSpawnPoint();
+          if (inCaveRuntime && stage) {
+            inCaveRuntime = false;
+            stage.setInCave(false);
+            onInCaveChangeRef.current?.(false);
+          }
+          if (houseStage) {
+            housePoseState = null;
+            activeBedId = null;
+            activeBathtubId = null;
+            houseStage.setActiveBed(null);
+            houseStage.setActiveBathtub(null);
+            onHousePoseChangeRef.current?.(null);
+          }
+          const sp = houseStage
+            ? HOUSE_ENTRY_SPAWN
+            : valleyStage
+              ? valleyStage.getSpawnPoint()
+              : stage!.getSpawnPoint();
           rig.root.position.set(sp.x, sp.y, sp.z);
-          rig.root.rotation.y = 0;
+          rig.root.rotation.set(0, houseStage ? Math.PI : 0, 0);
           playerY = sp.y;
           prevGroundY = sp.y;
           velY = 0;
@@ -1641,6 +2381,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           isClimbing = false;
           vineCooldown = 0.4;
           manualCamCooldown = 0;
+          swingSeat?.setOccupied(false);
           if (activeSeatId !== null) {
             activeSeatId = null;
             onActivePicnicSeatRef.current?.(null);
@@ -1653,6 +2394,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           if (targetId === null || targetId === activeSeatId) {
             if (activeSeatId !== null) {
               activeSeatId = null;
+              swingSeat?.setOccupied(false);
+              rig.root.rotation.x = 0;
               onActivePicnicSeatRef.current?.(null);
             }
           } else if (!isClimbing && fishingPhase === 'idle') {
@@ -1661,8 +2404,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               activeSeatId = seat.id;
               isAirborne = false;
               velY = 0;
+              swingSeat?.setOccupied(seat.id === SWING_SEAT_ID);
               rig.root.position.set(seat.x, seat.y, seat.z);
               rig.root.rotation.y = seat.yaw;
+              rig.root.rotation.x = 0;
               playerY = seat.y;
               onActivePicnicSeatRef.current?.(seat.id);
             }
@@ -1689,7 +2434,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               fishCastStartX = _rodTipPos.x;
               fishCastStartY = _rodTipPos.y;
               fishCastStartZ = _rodTipPos.z;
-              pendingFishRoll = rollFishCatch();
+              pendingFishRoll = rollFishCatch(inCaveRuntime);
               fishingPhase = 'casting';
               fishPhaseTimer = 0;
               rig.setCaughtFish(null);
@@ -1757,21 +2502,30 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             activeSeatId === null &&
             activeNearestHarvest
           ) {
-            const isAxe = toolId === 'tool_axe_wood' || toolId === 'tool_axe_stone';
-            const isPick = toolId === 'tool_pick_wood' || toolId === 'tool_pick_stone';
+            const isAxe = isAxeTool(toolId);
+            const isPick = isPickaxeTool(toolId);
             if (
-              (isAxe && activeNearestHarvest.kind === 'tree') ||
+              (isAxe &&
+                (activeNearestHarvest.kind === 'tree' ||
+                  activeNearestHarvest.kind === 'mushroom')) ||
               (isPick && activeNearestHarvest.kind === 'rock')
             ) {
               clearActiveAction();
               const hitDirX = activeNearestHarvest.x - rig.root.position.x;
               const hitDirZ = activeNearestHarvest.z - rig.root.position.z;
               swingTargetYaw = Math.atan2(hitDirX, hitDirZ);
-              swingLockTimer = 0.62;
-              rig.triggerSwing(activeNearestHarvest.kind === 'tree' ? 'chop' : 'mine');
+              const isMush = activeNearestHarvest.kind === 'mushroom';
+              swingLockTimer = isMush ? 0.5 : 0.62;
+              rig.triggerSwing(
+                isMush
+                  ? 'chop-mushroom'
+                  : activeNearestHarvest.kind === 'tree'
+                    ? 'chop'
+                    : 'mine',
+              );
               pendingImpact = {
                 node: activeNearestHarvest,
-                timer: 0.23,
+                timer: isMush ? 0.21 : 0.23,
                 hitDirX,
                 hitDirZ,
               };
@@ -1931,11 +2685,30 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             cancelFishingSession(true);
           }
           clearActiveAction();
-          if (activeSeatId !== null) {
+          if (housePoseState) {
+            const standResolved = activeResolveCollision(
+              housePoseState.standX,
+              housePoseState.standZ,
+              0.36,
+              0,
+              0,
+            );
+            rig.root.position.set(standResolved.x, 0, standResolved.z);
+            playerY = 0;
+            prevGroundY = 0;
+            rig.root.rotation.x = 0;
+            housePoseState = null;
+            activeBedId = null;
+            activeBathtubId = null;
+            houseStage?.setActiveBed(null);
+            houseStage?.setActiveBathtub(null);
+            onHousePoseChangeRef.current?.(null);
+          } else if (activeSeatId !== null) {
             activeSeatId = null;
+            swingSeat?.setOccupied(false);
+            rig.root.rotation.x = 0;
             onActivePicnicSeatRef.current?.(null);
-          }
-          if (isClimbing && vineZone && stage) {
+          } else if (isClimbing && vineZone && stage) {
             if (climbProgress > 0.72) {
               const exitY = stage.getGroundHeight(
                 vineZone.x,
@@ -1957,6 +2730,29 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           } else if (!isAirborne) {
             velY = 6.35;
             isAirborne = true;
+          }
+        }
+
+        if (pendingHouseStandRef.current) {
+          pendingHouseStandRef.current = false;
+          if (housePoseState) {
+            const standResolved = activeResolveCollision(
+              housePoseState.standX,
+              housePoseState.standZ,
+              0.36,
+              0,
+              0,
+            );
+            rig.root.position.set(standResolved.x, 0, standResolved.z);
+            playerY = 0;
+            prevGroundY = 0;
+            rig.root.rotation.x = 0;
+            housePoseState = null;
+            activeBedId = null;
+            activeBathtubId = null;
+            houseStage?.setActiveBed(null);
+            houseStage?.setActiveBathtub(null);
+            onHousePoseChangeRef.current?.(null);
           }
         }
 
@@ -2067,8 +2863,30 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             }
           }
 
+          if (housePoseState && inputLen > 0.16) {
+            const standResolved = activeResolveCollision(
+              housePoseState.standX,
+              housePoseState.standZ,
+              0.36,
+              0,
+              0,
+            );
+            rig.root.position.set(standResolved.x, 0, standResolved.z);
+            playerY = 0;
+            prevGroundY = 0;
+            rig.root.rotation.x = 0;
+            housePoseState = null;
+            activeBedId = null;
+            activeBathtubId = null;
+            houseStage?.setActiveBed(null);
+            houseStage?.setActiveBathtub(null);
+            onHousePoseChangeRef.current?.(null);
+          }
+
           if (activeSeatId !== null && inputLen > 0.14) {
             activeSeatId = null;
+            swingSeat?.setOccupied(false);
+            rig.root.rotation.x = 0;
             onActivePicnicSeatRef.current?.(null);
           }
 
@@ -2090,16 +2908,37 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
 
           currentPlayerSpeed = 0;
-          if (activeSeatId !== null) {
-            const seat = allSeats.find((s) => s.id === activeSeatId);
-            if (seat) {
-              rig.root.position.set(seat.x, seat.y, seat.z);
-              rig.root.rotation.y = seat.yaw;
-              playerY = seat.y;
-              groundY = seat.y;
+          if (housePoseState) {
+            rig.root.position.set(housePoseState.x, housePoseState.y, housePoseState.z);
+            rig.root.rotation.y = housePoseState.rotY;
+            rig.root.rotation.x = 0;
+            playerY = housePoseState.y;
+            groundY = housePoseState.y;
+            inputLen = 0;
+          } else if (activeSeatId !== null) {
+            if (activeSeatId === SWING_SEAT_ID && swingSeat) {
+              swingSeat.setOccupied(true);
+              const swingPitch = swingSeat.getWorldPose(_swingPos);
+              rig.root.position.copy(_swingPos);
+              rig.root.rotation.y = swingSeat.yaw;
+              rig.root.rotation.x = swingPitch * 0.45;
+              playerY = _swingPos.y;
+              groundY = _swingPos.y;
+            } else {
+              swingSeat?.setOccupied(false);
+              rig.root.rotation.x = 0;
+              const seat = allSeats.find((s) => s.id === activeSeatId);
+              if (seat) {
+                rig.root.position.set(seat.x, seat.y, seat.z);
+                rig.root.rotation.y = seat.yaw;
+                playerY = seat.y;
+                groundY = seat.y;
+              }
             }
             inputLen = 0;
           } else {
+            rig.root.rotation.x = 0;
+            swingSeat?.setOccupied(false);
             let moveDirZ = 0;
             if (
               inputLen > moveDeadzone &&
@@ -2233,11 +3072,47 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         }
 
+        // Underground Cave Entry / Exit Transition (Lower Island North Cliff)
+        if (stage && !isClimbing) {
+          const caveZone = stage.getCaveZone();
+          if (!inCaveRuntime) {
+            if (
+              playerY < 5.5 &&
+              Math.abs(rig.root.position.x - caveZone.portalX) < 0.72 &&
+              rig.root.position.z < caveZone.transitionZ
+            ) {
+              inCaveRuntime = true;
+              stage.setInCave(true);
+              onInCaveChangeRef.current?.(true);
+              camera.position.set(
+                caveZone.portalX,
+                rig.root.position.y + 3.4,
+                rig.root.position.z + 1.05,
+              );
+              controls.target.set(
+                caveZone.portalX,
+                rig.root.position.y + 0.4,
+                rig.root.position.z - 2.6,
+              );
+              controls.update();
+            }
+          } else if (rig.root.position.z > caveZone.exitZ) {
+            inCaveRuntime = false;
+            stage.setInCave(false);
+            onInCaveChangeRef.current?.(false);
+            camera.position.z = Math.max(camera.position.z, rig.root.position.z + 3.6);
+            camera.position.y = Math.max(camera.position.y, rig.root.position.y + 2.6);
+          }
+        }
+        controls.maxDistance = houseStage ? 26 : inCaveRuntime ? 18 : 58;
+
         const airHeight = isClimbing ? 0 : Math.max(0, playerY - groundY);
 
-        const surface: SurfaceType = stage
-          ? stage.getSurfaceType(rig.root.position.x, rig.root.position.z, playerY)
-          : 'grass';
+        const surface: SurfaceType = houseStage
+          ? 'path'
+          : stage
+            ? stage.getSurfaceType(rig.root.position.x, rig.root.position.z, playerY)
+            : 'grass';
         if (surface !== lastSurface) {
           lastSurface = surface;
           onSurfaceChangeRef.current?.(surface);
@@ -2256,8 +3131,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           isAirborne,
           isClimbing,
           climbAnimPhase,
-          activeSeatId !== null,
+          activeSeatId !== null || housePoseState !== null,
           isSneaking,
+          housePoseState ? housePoseState.kind : null,
         );
         if (pendingPetJoyRef.current) {
           pendingPetJoyRef.current = false;
@@ -2286,15 +3162,36 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         }
 
-        jacob?.update(
+        if (!inCaveRuntime) {
+          jacob?.update(
+            delta,
+            elapsed,
+            rig.root.position.x,
+            rig.root.position.z,
+            !isClimbing && playerY < 5.5,
+            jacobOpenRef.current,
+            activeGroundHeight,
+            activeResolveCollision,
+          );
+          townNpcs?.update(
+            delta,
+            elapsed,
+            rig.root.position.x,
+            rig.root.position.z,
+            !isClimbing && playerY >= 10.2 && playerY < 15.8,
+            activeTownNpcIdRef.current ?? null,
+          );
+        }
+        bugManager?.update(
           delta,
           elapsed,
           rig.root.position.x,
+          playerY,
           rig.root.position.z,
-          !isClimbing && playerY < 5.5,
-          jacobOpenRef.current,
-          activeGroundHeight,
-          activeResolveCollision,
+          isClimbing ? 0 : currentPlayerSpeed,
+          camera.position.x,
+          camera.position.z,
+          inCaveRuntime,
         );
         pet?.update(
           delta,
@@ -2308,71 +3205,201 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           activeResolveCollision,
           petMenuOpenRef.current,
         );
-        townNpcs?.update(
-          delta,
-          elapsed,
-          rig.root.position.x,
-          rig.root.position.z,
-          !isClimbing && playerY >= 10.2 && playerY < 15.8,
-          activeTownNpcIdRef.current ?? null,
-        );
-        bugManager?.update(
-          delta,
-          elapsed,
-          rig.root.position.x,
-          playerY,
-          rig.root.position.z,
-          isClimbing ? 0 : currentPlayerSpeed,
-          camera.position.x,
-          camera.position.z,
-        );
         stage?.update(elapsed, delta, playerY);
 
         let valleyTargetPlotId: string | null = null;
-        if (valleyStage) {
-          const heldCan = Boolean(holdingWateringCanRef.current);
-          if (heldCan !== lastWellCanHeld) {
-            lastWellCanHeld = heldCan;
-            valleyStage.setWellWateringCanVisible(!heldCan);
-            rig.setHoldingWorldWateringCan(heldCan);
+        if (houseStage) {
+          houseStage.update(elapsed, {
+            cameraPos: camera.position,
+            playerPos: { x: rig.root.position.x, z: rig.root.position.z },
+          });
+
+          if (
+            Math.hypot(
+              rig.root.position.x - lastHomeSpotX,
+              rig.root.position.z - lastHomeSpotZ,
+            ) > 0.25
+          ) {
+            lastHomeSpotX = rig.root.position.x;
+            lastHomeSpotZ = rig.root.position.z;
+            onHomeSpotChangeRef.current?.(lastHomeSpotX, lastHomeSpotZ);
           }
-          valleyTargetPlotId =
-            manualTargetPlotId ??
-            valleyStage.getTargetPlotAtPlayer(
-              rig.root.position.x,
-              rig.root.position.z,
-              rig.root.rotation.y,
+
+          if (
+            !editFurnitureModeRef.current &&
+            !housePoseState &&
+            !houseExitDispatched &&
+            Math.abs(rig.root.position.x + 1.8) < 1.05 &&
+            rig.root.position.z >= 6.84
+          ) {
+            houseExitDispatched = true;
+            soundFX.enterDoor();
+            onExitHouseRef.current?.();
+          }
+
+          if (editFurnitureModeRef.current && selectedFurnitureIdRef.current) {
+            const sel = (placedFurnitureRef.current ?? []).find(
+              (p) => p.instanceId === selectedFurnitureIdRef.current,
             );
-          if (activeHighlightedPlotIdRef) {
-            activeHighlightedPlotIdRef.current = valleyTargetPlotId;
-          }
-          valleyStage.syncFarmPlots(farmPlotsRef.current ?? {}, valleyTargetPlotId);
-          valleyStage.syncLivestock(
-            cowMilkReadyRef.current,
-            coopEggCountRef.current,
-            sheepWoolReadyRef.current,
-            hiveHoneyReadyRef.current,
-            artisanActiveRef.current,
-            animalCareRef.current,
-            feedMillActiveRef.current,
-          );
-          if (placingNectarBushRef.current) {
-            const px =
-              bushHoverPos?.x ??
-              rig.root.position.x + Math.sin(rig.root.rotation.y) * 1.15;
-            const pz =
-              bushHoverPos?.z ??
-              rig.root.position.z + Math.cos(rig.root.rotation.y) * 1.15;
-            valleyStage.syncNectarBushes(nectarBushesRef.current ?? [], {
-              active: true,
-              x: px,
-              z: pz,
-              valid: valleyStage.isValidNectarBushPos(px, pz),
-            });
+            const cat = sel ? FURNITURE_BY_ID[sel.catalogId] : null;
+            if (sel && cat) {
+              selectionRing.visible = true;
+              selectionRing.position.set(
+                sel.x,
+                cat.wallMount ? 0.03 : (sel.y ?? 0) + 0.03,
+                sel.z,
+              );
+              const ringRadius =
+                Math.max(cat.halfW, cat.halfD) * 1.28 +
+                Math.sin(elapsed * 5) * 0.035;
+              selectionRing.scale.set(ringRadius, ringRadius, 1);
+            } else {
+              selectionRing.visible = false;
+            }
           } else {
-            valleyStage.syncNectarBushes(nectarBushesRef.current ?? [], null);
+            selectionRing.visible = false;
           }
-          valleyStage.update(elapsed, delta);
+
+          // Nearest door proximity & quick toggle signal
+          let bestDoor: (typeof houseStage.doors)[number] | null = null;
+          let bestDoorDist = 2.35;
+          for (const d of houseStage.doors) {
+            const dist = Math.hypot(rig.root.position.x - d.x, rig.root.position.z - d.z);
+            if (dist < bestDoorDist) {
+              bestDoorDist = dist;
+              bestDoor = d;
+            }
+          }
+          if (pendingHouseDoorToggleRef.current) {
+            pendingHouseDoorToggleRef.current = false;
+            const targetDoor =
+              bestDoor ??
+              houseStage.doors.find((d) => d.id === nearbyHouseDoorId) ??
+              null;
+            if (targetDoor) {
+              const nextOpen = !targetDoor.isOpen;
+              targetDoor.setOpen(nextOpen);
+              openDoorsRef.current = {
+                ...openDoorsRef.current,
+                [targetDoor.id]: nextOpen,
+              };
+              onHouseEnvChangeRef.current?.({
+                houseLightsOn: houseLightsOnRef.current,
+                openDoors: { ...openDoorsRef.current },
+                lampStates: { ...lampStatesRef.current },
+              });
+              soundFX.enterDoor();
+            }
+          }
+          nearbyHouseDoorId = bestDoor ? bestDoor.id : null;
+          const nextDoorKey = bestDoor
+            ? `${bestDoor.id}:${bestDoor.isOpen ? 1 : 0}`
+            : '';
+          if (nextDoorKey !== lastHouseDoorKey) {
+            lastHouseDoorKey = nextDoorKey;
+            onNearbyHouseDoorChangeRef.current?.(
+              bestDoor
+                ? {
+                    id: bestDoor.id,
+                    label: bestDoor.label,
+                    isOpen: bestDoor.isOpen,
+                  }
+                : null,
+            );
+          }
+
+          // Nearest lamp proximity & quick toggle signal
+          const houseLamps = houseStage.getHouseLamps();
+          let bestLamp: (typeof houseLamps)[number] | null = null;
+          let bestLampDist = 2.25;
+          for (const l of houseLamps) {
+            const dist = Math.hypot(rig.root.position.x - l.x, rig.root.position.z - l.z);
+            if (dist < bestLampDist) {
+              bestLampDist = dist;
+              bestLamp = l;
+            }
+          }
+          if (pendingHouseLampToggleRef.current) {
+            pendingHouseLampToggleRef.current = false;
+            const targetLamp =
+              bestLamp ??
+              houseLamps.find((l) => l.id === nearbyHouseLampId) ??
+              null;
+            if (targetLamp) {
+              const nextOn = !(lampStatesRef.current[targetLamp.id] ?? true);
+              lampStatesRef.current = {
+                ...lampStatesRef.current,
+                [targetLamp.id]: nextOn,
+              };
+              houseStage.setLampOn(targetLamp.id, nextOn);
+              onHouseEnvChangeRef.current?.({
+                houseLightsOn: houseLightsOnRef.current,
+                openDoors: { ...openDoorsRef.current },
+                lampStates: { ...lampStatesRef.current },
+              });
+              soundFX.tap();
+            }
+          }
+          nearbyHouseLampId = bestLamp ? bestLamp.id : null;
+          const curLampOn = bestLamp
+            ? lampStatesRef.current[bestLamp.id] ?? bestLamp.isOn
+            : false;
+          const nextLampKey = bestLamp ? `${bestLamp.id}:${curLampOn ? 1 : 0}` : '';
+          if (nextLampKey !== lastHouseLampKey) {
+            lastHouseLampKey = nextLampKey;
+            onNearbyHouseLampChangeRef.current?.(
+              bestLamp
+                ? { id: bestLamp.id, label: bestLamp.name, isOn: curLampOn }
+                : null,
+            );
+          }
+        } else {
+          selectionRing.visible = false;
+          if (valleyStage) {
+            const heldCan = Boolean(holdingWateringCanRef.current);
+            if (heldCan !== lastWellCanHeld) {
+              lastWellCanHeld = heldCan;
+              valleyStage.setWellWateringCanVisible(!heldCan);
+              rig.setHoldingWorldWateringCan(heldCan);
+            }
+            valleyTargetPlotId =
+              manualTargetPlotId ??
+              valleyStage.getTargetPlotAtPlayer(
+                rig.root.position.x,
+                rig.root.position.z,
+                rig.root.rotation.y,
+              );
+            if (activeHighlightedPlotIdRef) {
+              activeHighlightedPlotIdRef.current = valleyTargetPlotId;
+            }
+            valleyStage.syncFarmPlots(farmPlotsRef.current ?? {}, valleyTargetPlotId);
+            valleyStage.syncLivestock(
+              cowMilkReadyRef.current,
+              coopEggCountRef.current,
+              sheepWoolReadyRef.current,
+              hiveHoneyReadyRef.current,
+              artisanActiveRef.current,
+              animalCareRef.current,
+              feedMillActiveRef.current,
+            );
+            if (placingNectarBushRef.current) {
+              const px =
+                bushHoverPos?.x ??
+                rig.root.position.x + Math.sin(rig.root.rotation.y) * 1.15;
+              const pz =
+                bushHoverPos?.z ??
+                rig.root.position.z + Math.cos(rig.root.rotation.y) * 1.15;
+              valleyStage.syncNectarBushes(nectarBushesRef.current ?? [], {
+                active: true,
+                x: px,
+                z: pz,
+                valid: valleyStage.isValidNectarBushPos(px, pz),
+              });
+            } else {
+              valleyStage.syncNectarBushes(nectarBushesRef.current ?? [], null);
+            }
+            valleyStage.update(elapsed, delta);
+          }
         }
 
         // Timed blade/pickaxe contact impact -> node shake, chip burst, sound & 3D drop
@@ -2385,66 +3412,130 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             const normX = hitDirX / len;
             const normZ = hitDirZ / len;
 
-            stage.triggerHarvestHit(node.id, normX, normZ);
-            if (node.kind === 'tree') {
+            if (node.kind === 'mushroom') {
               playWoodChopSound();
-            } else {
-              playRockMineSound();
-            }
-
-            spawnChipBurst(
-              node.kind,
-              node.x - normX * node.radius * 0.45,
-              node.y + (node.kind === 'tree' ? 0.92 : 0.44),
-              node.z - normZ * node.radius * 0.45,
-              -normX,
-              -normZ,
-            );
-
-            const nowMs = performance.now();
-            let charge = nodeCharges.get(node.id);
-            if (!charge || (charge.remainingDrops <= 0 && nowMs >= charge.rechargeAt)) {
-              charge = {
-                remainingDrops: 3,
-                hitsLeftForNextDrop: randomHitsNeeded(),
-                rechargeAt: nowMs + 8500,
-              };
-            }
-
-            if (charge.remainingDrops > 0) {
-              charge.hitsLeftForNextDrop -= 1;
-              if (charge.hitsLeftForNextDrop <= 0) {
-                charge.remainingDrops -= 1;
-                if (charge.remainingDrops > 0) {
-                  charge.hitsLeftForNextDrop = randomHitsNeeded();
-                } else {
-                  charge.rechargeAt = nowMs + 8500;
-                }
-                nodeCharges.set(node.id, charge);
-
-                const dropItem: 'mat_wood' | 'mat_stone' =
-                  node.kind === 'tree' ? 'mat_wood' : 'mat_stone';
+              const harvestedId = stage.harvestMushroomNode(node.id);
+              if (harvestedId) {
                 const sideSign = Math.random() > 0.5 ? 1 : -1;
-                const landDist = node.radius + 0.65;
-                const landX = node.x + (-normX * 0.55 - normZ * 0.65 * sideSign) * landDist;
-                const landZ = node.z + (-normZ * 0.55 + normX * 0.65 * sideSign) * landDist;
-
+                const landDist = 0.72;
+                const landX = node.x + (-normX * 0.5 - normZ * 0.65 * sideSign) * landDist;
+                const landZ = node.z + (-normZ * 0.5 + normX * 0.65 * sideSign) * landDist;
                 spawnGroundDrop(
-                  dropItem,
-                  node.x - normX * 0.25,
-                  node.y + (node.kind === 'tree' ? 0.85 : 0.42),
-                  node.z - normZ * 0.25,
+                  harvestedId,
+                  node.x,
+                  node.y + 0.18,
+                  node.z,
                   landX,
                   landZ,
                   playerY,
                 );
-                onHarvestImpactRef.current?.(node, dropItem);
+                onHarvestImpactRef.current?.(node, harvestedId);
               } else {
-                // Intermediate swing hit: tree/rock wobbles and chips fly without dropping item yet
-                nodeCharges.set(node.id, charge);
+                onHarvestImpactRef.current?.(node, null);
               }
             } else {
-              onHarvestImpactRef.current?.(node, null);
+              stage.triggerHarvestHit(node.id, normX, normZ);
+              if (node.kind === 'tree') {
+                playWoodChopSound();
+              } else {
+                playRockMineSound();
+              }
+
+              spawnChipBurst(
+                node.kind,
+                node.x - normX * node.radius * 0.45,
+                node.y + (node.kind === 'tree' ? 0.92 : 0.44),
+                node.z - normZ * node.radius * 0.45,
+                -normX,
+                -normZ,
+              );
+
+              const nowMs = performance.now();
+              let charge = nodeCharges.get(node.id);
+              if (!charge || (charge.remainingDrops <= 0 && nowMs >= charge.rechargeAt)) {
+                charge = {
+                  remainingDrops: 3,
+                  hitsLeftForNextDrop: randomHitsNeeded(),
+                  rechargeAt: nowMs + 8500,
+                };
+              }
+
+              if (charge.remainingDrops > 0) {
+                charge.hitsLeftForNextDrop -= 1;
+                if (charge.hitsLeftForNextDrop <= 0) {
+                  charge.remainingDrops -= 1;
+                  if (charge.remainingDrops > 0) {
+                    charge.hitsLeftForNextDrop = randomHitsNeeded();
+                  } else {
+                    charge.rechargeAt = nowMs + 8500;
+                  }
+                  nodeCharges.set(node.id, charge);
+
+                  const dropItem: 'mat_wood' | 'mat_stone' =
+                    node.kind === 'tree' ? 'mat_wood' : 'mat_stone';
+                  const sideSign = Math.random() > 0.5 ? 1 : -1;
+                  const landDist = node.radius + 0.65;
+                  const landX = node.x + (-normX * 0.55 - normZ * 0.65 * sideSign) * landDist;
+                  const landZ = node.z + (-normZ * 0.55 + normX * 0.65 * sideSign) * landDist;
+
+                  spawnGroundDrop(
+                    dropItem,
+                    node.x - normX * 0.25,
+                    node.y + (node.kind === 'tree' ? 0.85 : 0.42),
+                    node.z - normZ * 0.25,
+                    landX,
+                    landZ,
+                    playerY,
+                  );
+
+                  // Cave boulder bonus ore & fossil drops
+                  const bonusItems: string[] = [];
+                  if (node.kind === 'rock' && node.plateau === 'cave') {
+                    if (Math.random() < 0.48) {
+                      bonusItems.push('ore_iron');
+                    }
+                    if (Math.random() < 0.18) {
+                      bonusItems.push('mat_fossil_shell');
+                    }
+                    const toolId = equippedToolIdRef.current;
+                    if (toolId === 'tool_pick_iron' || toolId === 'tool_pick_gold') {
+                      if (Math.random() < 0.28) {
+                        bonusItems.push('ore_gold');
+                      }
+                      if (Math.random() < 0.11) {
+                        bonusItems.push('mat_diamond');
+                      }
+                    }
+                    bonusItems.forEach((bId, bIdx) => {
+                      const angleOffset = (bIdx + 1) * 0.72 * -sideSign;
+                      const bCos = Math.cos(angleOffset);
+                      const bSin = Math.sin(angleOffset);
+                      const bx = -normX * bCos - -normZ * bSin;
+                      const bz = -normX * bSin + -normZ * bCos;
+                      spawnGroundDrop(
+                        bId,
+                        node.x - normX * 0.25,
+                        node.y + 0.48,
+                        node.z - normZ * 0.25,
+                        node.x + bx * (node.radius + 0.78),
+                        node.z + bz * (node.radius + 0.78),
+                        playerY,
+                      );
+                    });
+                  }
+
+                  onHarvestImpactRef.current?.(
+                    node,
+                    dropItem,
+                    bonusItems.length > 0 ? bonusItems : undefined,
+                  );
+                } else {
+                  // Intermediate swing hit: tree/rock wobbles and chips fly without dropping item yet
+                  nodeCharges.set(node.id, charge);
+                }
+              } else {
+                onHarvestImpactRef.current?.(node, null);
+              }
             }
           }
         }
@@ -2530,6 +3621,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                   playerY,
                   rig.root.position.z,
                   rig.root.rotation.y,
+                  inCaveRuntime,
                 )
               : valleyStage
                 ? valleyStage.evaluateValleyNetCatch(
@@ -2872,8 +3964,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           controls.target.z = THREE.MathUtils.damp(controls.target.z, _targetLookAt.z, k, delta);
           controls.update();
         } else if (isTransitioningCamRef.current) {
-          if (preset === 'overview') {
-            if (isValleyMap) {
+          if (preset === 'overview' && !inCaveRuntime) {
+            if (houseStage) {
+              _targetLookAt.set(-1.5, 0.5, -1.0);
+              _targetCamPos.set(-1.5, 14.8, 13.8);
+            } else if (isValleyMap) {
               _targetLookAt.set(0.5, 0.8, -0.5);
               _targetCamPos.set(14.5, 16.5, 18.0);
             } else {
@@ -2890,7 +3985,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           } else {
             // Classic steady 'animal-crossing' view behind & above player
             _targetLookAt.set(charPos.x, focusY + 0.72, charPos.z);
-            _targetCamPos.set(charPos.x, focusY + 4.35, charPos.z + 7.2);
+            _targetCamPos.set(
+              charPos.x,
+              focusY + (inCaveRuntime ? 2.6 : 4.35),
+              charPos.z + (inCaveRuntime ? 4.4 : 7.2),
+            );
           }
 
           const k = 6.2;
@@ -2936,7 +4035,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             isTransitioningCamRef.current = false;
           }
           controls.update();
-        } else if (preset !== 'overview') {
+        } else if (preset !== 'overview' || inCaveRuntime) {
           const followK = isClimbing ? 7.6 : 6.6;
           const prevX = controls.target.x;
           const prevY = controls.target.y;
@@ -3003,7 +4102,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         }
 
         // Keep camera strictly above terrain and outside steep cliff walls
-        if (valleyStage) {
+        if (houseStage) {
+          if (camera.position.y < 1.2) camera.position.y = 1.2;
+        } else if (valleyStage) {
           valleyStage.clampCameraPosition(camera.position, focusY);
         } else {
           stage!.clampCameraPosition(camera.position, playerY, focusY, isClimbing);
@@ -3013,7 +4114,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         // Zero-GC 3D-to-2D projection for Hot Air Balloon ("Sang Thung lũng" / "Về Đảo Mây") when standing close
         const balloonDist =
-          isValleyMap || playerY < 5.5
+          !houseStage && !inCaveRuntime && (isValleyMap || playerY < 5.5)
             ? Math.hypot(
                 charPos.x - balloonAnchor.groundX,
                 charPos.z - balloonAnchor.groundZ,
@@ -3039,8 +4140,41 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onBalloonProximityRef.current?.(isNearBalloon);
         }
 
-        // Valley interactive anchors (Kitchen, Farmer Tom, Dairy Cows, Chicken Coop) + targeted plot
-        if (valleyStage) {
+        // Valley interactive anchors (Home Door, Kitchen, Farmer Tom, Dairy Cows, Chicken Coop) + targeted plot
+        if (houseStage && valleyStage) {
+          if (lastNearWellCan) {
+            lastNearWellCan = false;
+            onNearWellCanChangeRef.current?.(false);
+          }
+          if (
+            lastValleyProx.nearHome ||
+            lastValleyProx.nearKitchen ||
+            lastValleyProx.nearFarmer ||
+            lastValleyProx.nearCow ||
+            lastValleyProx.nearCoop ||
+            lastValleyProx.nearSheep ||
+            lastValleyProx.nearHive ||
+            lastValleyProx.nearArtisan ||
+            lastValleyProx.nearFeedMill
+          ) {
+            lastValleyProx = {
+              nearHome: false,
+              nearKitchen: false,
+              nearFarmer: false,
+              nearCow: false,
+              nearCoop: false,
+              nearSheep: false,
+              nearHive: false,
+              nearArtisan: false,
+              nearFeedMill: false,
+            };
+            onValleyProximityRef.current?.(lastValleyProx);
+          }
+          if (lastNearbyPlotKey !== '') {
+            lastNearbyPlotKey = '';
+            onNearbyFarmPlotRef.current?.(null);
+          }
+        } else if (valleyStage) {
           const w = container.clientWidth || window.innerWidth;
           const h = container.clientHeight || window.innerHeight;
           const projectValleyAnchor = (
@@ -3064,6 +4198,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             return true;
           };
 
+          const nearHome = projectValleyAnchor(
+            valleyHomeAnchor,
+            valleyHomeLabelRef,
+            2.95,
+          );
           const nearKitchen = projectValleyAnchor(
             valleyKitchenAnchor,
             valleyKitchenLabelRef,
@@ -3108,6 +4247,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
 
           if (
+            nearHome !== lastValleyProx.nearHome ||
             nearKitchen !== lastValleyProx.nearKitchen ||
             nearFarmer !== lastValleyProx.nearFarmer ||
             nearCow !== lastValleyProx.nearCow ||
@@ -3118,6 +4258,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             nearFeedMill !== lastValleyProx.nearFeedMill
           ) {
             lastValleyProx = {
+              nearHome,
               nearKitchen,
               nearFarmer,
               nearCow,
@@ -3145,7 +4286,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         // Zero-GC 3D-to-2D projection for "Jacob" brown bear NPC (visible only when close on lower island)
         let isNearJacob = false;
-        if (jacob && !isClimbing && playerY < 5.5) {
+        if (jacob && !isClimbing && !inCaveRuntime && playerY < 5.5) {
           const jDist = Math.hypot(
             charPos.x - jacob.root.position.x,
             charPos.z - jacob.root.position.z,
@@ -3172,7 +4313,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         // Zero-GC 3D-to-2D projection for "Bảng nhiệm vụ" in Upper Town Square
         let isNearQuestBoard = false;
-        if (questBoardAnchor && !isClimbing && playerY >= 10.2 && playerY < 15.8) {
+        if (questBoardAnchor && !isClimbing && !inCaveRuntime && playerY >= 10.2 && playerY < 15.8) {
           const qbDist = Math.hypot(
             charPos.x - questBoardAnchor.groundX,
             charPos.z - questBoardAnchor.groundZ,
@@ -3198,9 +4339,65 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onQuestBoardProximityRef.current?.(isNearQuestBoard);
         }
 
+        // Zero-GC 3D-to-2D projection for Cave Mining Guide Signpost
+        let isNearCaveSign = false;
+        if (caveSignAnchor && inCaveRuntime && !isClimbing) {
+          const csDist = Math.hypot(
+            charPos.x - caveSignAnchor.x,
+            charPos.z - caveSignAnchor.z,
+          );
+          if (csDist < 3.6) {
+            _balloonProj
+              .set(caveSignAnchor.x, caveSignAnchor.y + 0.55, caveSignAnchor.z)
+              .project(camera);
+            if (_balloonProj.z <= 1) {
+              isNearCaveSign = true;
+              if (caveSignLabelRef?.current) {
+                const w = container.clientWidth || window.innerWidth;
+                const h = container.clientHeight || window.innerHeight;
+                const sx = (_balloonProj.x * 0.5 + 0.5) * w;
+                const sy = (-_balloonProj.y * 0.5 + 0.5) * h;
+                caveSignLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+              }
+            }
+          }
+        }
+        if (isNearCaveSign !== lastNearCaveSign) {
+          lastNearCaveSign = isNearCaveSign;
+          onCaveSignProximityRef.current?.(isNearCaveSign);
+        }
+
+        // Zero-GC 3D-to-2D projection for Lower Island Cozy Campfire Soup Pot
+        let isNearSoupPot = false;
+        if (soupPotAnchor && !inCaveRuntime && !isClimbing && playerY < 5.5) {
+          const spDist = Math.hypot(
+            charPos.x - soupPotAnchor.x,
+            charPos.z - soupPotAnchor.z,
+          );
+          if (spDist < 3.5) {
+            _balloonProj
+              .set(soupPotAnchor.x, soupPotAnchor.y + 0.45, soupPotAnchor.z)
+              .project(camera);
+            if (_balloonProj.z <= 1) {
+              isNearSoupPot = true;
+              if (soupPotLabelRef?.current) {
+                const w = container.clientWidth || window.innerWidth;
+                const h = container.clientHeight || window.innerHeight;
+                const sx = (_balloonProj.x * 0.5 + 0.5) * w;
+                const sy = (-_balloonProj.y * 0.5 + 0.5) * h;
+                soupPotLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+              }
+            }
+          }
+        }
+        if (isNearSoupPot !== lastNearSoupPot) {
+          lastNearSoupPot = isNearSoupPot;
+          onSoupPotProximityRef.current?.(isNearSoupPot);
+        }
+
         // Zero-GC 3D-to-2D projection for nearest Town Shopkeeper NPC
         let nearestTownNpc = null;
-        if (townNpcs && !isClimbing && playerY >= 10.2 && playerY < 15.8) {
+        if (townNpcs && !isClimbing && !inCaveRuntime && playerY >= 10.2 && playerY < 15.8) {
           const candidate = townNpcs.getNearestNpc(charPos.x, charPos.z, 3.6);
           if (candidate) {
             townNpcs.getHeadAnchor(candidate, _townNpcHead);
@@ -3243,7 +4440,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           petMenuAnchorRef.current.style.visibility = 'hidden';
         }
 
-        // Proximity detection for Tree Chopping / Rock Mining
+        // Proximity detection for Tree Chopping, Mushroom Foraging, & Rock/Ore Mining
         let candidateHarvest: HarvestNodeInfo | null = null;
         const activeToolId = equippedToolIdRef.current;
         if (
@@ -3253,26 +4450,33 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           !jacobOpenRef.current &&
           activeTownNpcIdRef.current === null
         ) {
-          const wantKind: 'tree' | 'rock' | null =
-            activeToolId === 'tool_axe_wood' || activeToolId === 'tool_axe_stone'
-              ? 'tree'
-              : activeToolId === 'tool_pick_wood' || activeToolId === 'tool_pick_stone'
-                ? 'rock'
-                : null;
-          const activePlateau: 'lower' | 'upper' | null =
-            playerY < 6.0
+          const isAxe = isAxeTool(activeToolId);
+          const isPick = isPickaxeTool(activeToolId);
+          const activePlateau: 'lower' | 'upper' | 'cave' | null = inCaveRuntime
+            ? 'cave'
+            : playerY < 6.0
               ? 'lower'
               : playerY >= 9.5
                 ? 'upper'
                 : null;
 
-          if (wantKind && activePlateau) {
+          if ((isAxe || isPick) && activePlateau) {
             let bestSurfaceDist = 1.78;
             for (let i = 0; i < harvestNodes.length; i++) {
               const hn = harvestNodes[i];
-              if (hn.kind !== wantKind || hn.plateau !== activePlateau) continue;
+              if (hn.plateau !== activePlateau) continue;
+              if (isAxe) {
+                if (hn.kind === 'mushroom') {
+                  if (hn.available === false) continue;
+                } else if (hn.kind !== 'tree') {
+                  continue;
+                }
+              } else if (isPick) {
+                if (hn.kind !== 'rock') continue;
+              }
+              const maxDist = hn.kind === 'mushroom' ? 1.55 : 1.78;
               const d = Math.hypot(charPos.x - hn.x, charPos.z - hn.z) - hn.radius;
-              if (d < bestSurfaceDist) {
+              if (d < maxDist && d < bestSurfaceDist) {
                 bestSurfaceDist = d;
                 candidateHarvest = hn;
               }
@@ -3280,10 +4484,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         }
         activeNearestHarvest = candidateHarvest;
-        const nextHarvestId = candidateHarvest ? candidateHarvest.id : null;
+        const nextHarvestId = candidateHarvest
+          ? `${candidateHarvest.id}:${candidateHarvest.available === false ? 0 : 1}`
+          : null;
         if (nextHarvestId !== lastNearbyHarvestId) {
           lastNearbyHarvestId = nextHarvestId;
-          onNearbyHarvestRef.current?.(candidateHarvest);
+          onNearbyHarvestRef.current?.(candidateHarvest ? { ...candidateHarvest } : null);
         }
 
         // Proximity detection for Pickable Fruit Trees ("Hái táo" / "Hái quả mọng")
@@ -3291,6 +4497,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         if (
           !isClimbing &&
           !isAirborne &&
+          !inCaveRuntime &&
           activeSeatId === null &&
           fishingPhase === 'idle' &&
           !jacobOpenRef.current &&
@@ -3320,7 +4527,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onNearbyFruitRef.current?.(candidateFruit ? { ...candidateFruit } : null);
         }
 
-        // Proximity detection for Open-Water Fishing Spot when holding Fishing Rod (Sky Island & Valley brook)
+        // Proximity detection for Open-Water Fishing Spot when holding Fishing Rod (Sky Island, Cave Pond & Valley brook)
         let nextWaterSpot: WaterFishingSpot | null = null;
         if (
           activeToolId === 'tool_rod_wood' &&
@@ -3337,6 +4544,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             charPos.z,
             rig.root.rotation.y,
             isValleyMap ? 'valley' : 'island',
+            inCaveRuntime,
           );
         }
         activeWaterSpot = nextWaterSpot;
@@ -3346,13 +4554,13 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onCanFishChangeRef.current?.(canFishNow);
         }
 
-        // Hilltop picnic blanket (4 cushions) + Restaurant 2 tables (8 chairs) proximity & projection
+        // Hilltop picnic blanket (4 cushions) + Restaurant 2 tables (8 chairs) + Lower Island Swing proximity & projection
         let nextZoneKey = '';
-        if (stage && !isClimbing && playerY >= 15.8) {
+        if (stage && !isClimbing && !inCaveRuntime && playerY >= 15.8) {
           if (Math.hypot(charPos.x - picnicCenter.x, charPos.z - picnicCenter.z) < 2.25) {
             nextZoneKey = 'picnic';
           }
-        } else if (stage && !isClimbing && playerY >= 10.2 && playerY < 15.8) {
+        } else if (stage && !isClimbing && !inCaveRuntime && playerY >= 10.2 && playerY < 15.8) {
           let bestDist = 2.45;
           let bestTableId: number | null = null;
           for (const tbl of diningTables) {
@@ -3364,6 +4572,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
           if (bestTableId !== null) {
             nextZoneKey = `table-${bestTableId}`;
+          }
+        } else if (stage && swingSeat && !isClimbing && !inCaveRuntime && playerY < 5.5) {
+          if (
+            Math.hypot(
+              charPos.x - swingSeat.x,
+              charPos.z - swingSeat.z,
+            ) < 2.25
+          ) {
+            nextZoneKey = 'swing';
           }
         }
 
@@ -3377,12 +4594,16 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             activeZoneSeats = tbl
               ? diningSeats.filter((s) => tbl.seatIds.includes(s.id))
               : [];
+          } else if (nextZoneKey === 'swing' && swingSeat) {
+            activeZoneSeats = [swingSeat];
           } else {
             activeZoneSeats = [];
           }
           onPicnicProximityRef.current?.(activeZoneSeats.length > 0, activeZoneSeats);
           if (activeZoneSeats.length === 0 && activeSeatId !== null) {
             activeSeatId = null;
+            swingSeat?.setOccupied(false);
+            rig.root.rotation.x = 0;
             onActivePicnicSeatRef.current?.(null);
           }
         }
@@ -3434,14 +4655,19 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         canvas.removeEventListener('webglcontextlost', onContextLost);
         canvas.removeEventListener('webglcontextrestored', onContextRestored);
 
+        houseSyncTickRef.current = null;
+        houseEnvSyncRef.current = null;
         controls?.dispose();
         rig?.dispose();
         jacob?.dispose();
         pet?.dispose();
         townNpcs?.dispose();
         bugManager?.dispose();
+        houseStage?.dispose();
         stage?.dispose();
         valleyStage?.dispose();
+        selectionRingGeo.dispose();
+        selectionRingMat.dispose();
         woodChipGeo.dispose();
         woodChipMat.dispose();
         stoneChipGeo.dispose();

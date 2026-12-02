@@ -6,15 +6,30 @@ import { CropMutationVariant, getCropById } from './farmingCatalog';
  * Garden Hoe (wood or stone tier) anchored at grip (0,0,0), shaft extending +Y, blade +Z.
  * Sculpted ash-wood handle, leather grip wrap, pinned ferrule collar & beveled weeding blade.
  */
-export function buildHoeMesh(tier: 'wood' | 'stone' = 'wood'): THREE.Group {
+export function buildHoeMesh(
+  tier: 'wood' | 'stone' | 'iron' | 'gold' = 'wood',
+): THREE.Group {
   const g = new THREE.Group();
   const isStone = tier === 'stone';
-  const shaftMat = createToonMaterial(isStone ? '#845431' : '#C88D55');
-  const gripMat = createToonMaterial(isStone ? '#5C3A21' : '#9E6639');
-  const collarMat = createToonMaterial(isStone ? '#CBD5E1' : '#D4A045');
-  const bladeMat = createToonMaterial(isStone ? '#7B8998' : '#8A522B');
-  const edgeMat = createToonMaterial(isStone ? '#CBD5E1' : '#C78A52');
-  const rivetMat = createToonMaterial('#FACC15');
+  const isIron = tier === 'iron';
+  const isGold = tier === 'gold';
+
+  const shaftMat = createToonMaterial(
+    isGold ? '#6B3418' : isIron ? '#6E4629' : isStone ? '#845431' : '#C88D55',
+  );
+  const gripMat = createToonMaterial(
+    isGold ? '#4A2210' : isIron ? '#4E311D' : isStone ? '#5C3A21' : '#9E6639',
+  );
+  const collarMat = createToonMaterial(
+    isGold ? '#FDE047' : isIron ? '#E2E8F0' : isStone ? '#CBD5E1' : '#D4A045',
+  );
+  const bladeMat = createToonMaterial(
+    isGold ? '#EAB308' : isIron ? '#94A3B8' : isStone ? '#7B8998' : '#8A522B',
+  );
+  const edgeMat = createToonMaterial(
+    isGold ? '#FEF08A' : isIron ? '#E2E8F0' : isStone ? '#CBD5E1' : '#C78A52',
+  );
+  const rivetMat = createToonMaterial(isGold ? '#FFFBEB' : '#FACC15');
 
   // Tapered main ash handle + stitched grip sleeve
   const shaft = new THREE.Mesh(
@@ -81,7 +96,7 @@ export function buildHoeMesh(tier: 'wood' | 'stone' = 'wood'): THREE.Group {
   bladeShape.quadraticCurveTo(0.085, -0.045, -0.015, -0.024);
   bladeShape.closePath();
 
-  const bladeWidth = isStone ? 0.16 : 0.14;
+  const bladeWidth = isGold ? 0.175 : isIron ? 0.168 : isStone ? 0.16 : 0.14;
   const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
     depth: bladeWidth,
     bevelEnabled: true,
@@ -1572,6 +1587,141 @@ export function buildDish3DMesh(dishId: string): THREE.Group {
       );
       lid.position.set(0.08, 0.142, -0.02);
       g.add(tray, cup, tea, jamPot, lid);
+      break;
+    }
+
+    case 'meal_cloud_croissant': {
+      addCeramicPlate(0.21, '#FFFBEB');
+      const pastryMat = createToonMaterial('#E59838');
+      const glazeMat = createToonMaterial('#FDE68A');
+      for (let i = -2; i <= 2; i++) {
+        const seg = new THREE.Mesh(
+          new THREE.SphereGeometry(0.062 - Math.abs(i) * 0.011, 10, 8),
+          pastryMat,
+        );
+        const angle = i * 0.36;
+        seg.scale.set(0.95, 0.85, 1.15);
+        seg.position.set(
+          Math.sin(angle) * 0.088,
+          0.085,
+          Math.cos(angle) * 0.042 - 0.02,
+        );
+        g.add(seg);
+      }
+      const sugar = new THREE.Mesh(
+        new THREE.SphereGeometry(0.042, 8, 6),
+        glazeMat,
+      );
+      sugar.scale.set(1.5, 0.3, 0.9);
+      sugar.position.set(0, 0.128, 0.01);
+      g.add(sugar);
+      break;
+    }
+
+    case 'meal_mushroom_ramen': {
+      const bowl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.195, 0.11, 0.145, 18),
+        createToonMaterial('#DC2626'),
+      );
+      bowl.position.y = 0.072;
+      const broth = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.175, 0.175, 0.02, 18),
+        createToonMaterial('#F59E0B'),
+      );
+      broth.position.y = 0.132;
+      const noodle = new THREE.Mesh(
+        new THREE.TorusGeometry(0.085, 0.026, 7, 16),
+        createToonMaterial('#FDE047'),
+      );
+      noodle.rotation.x = Math.PI / 2;
+      noodle.position.y = 0.142;
+      const eggHalf = new THREE.Mesh(
+        new THREE.SphereGeometry(0.042, 10, 8),
+        createToonMaterial('#FFFDF8'),
+      );
+      eggHalf.scale.set(1.0, 0.55, 1.25);
+      eggHalf.position.set(0.06, 0.155, 0.03);
+      const yolk = new THREE.Mesh(
+        new THREE.SphereGeometry(0.022, 8, 6),
+        createToonMaterial('#F97316'),
+      );
+      yolk.position.set(0.06, 0.168, 0.03);
+      const mushroomCap = new THREE.Mesh(
+        new THREE.SphereGeometry(0.046, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        createToonMaterial('#92400E'),
+      );
+      mushroomCap.position.set(-0.065, 0.155, -0.02);
+      const greenOnion = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.018, 0.018, 0.02, 8),
+        createToonMaterial('#22C55E'),
+      );
+      greenOnion.position.set(0, 0.155, -0.07);
+      g.add(bowl, broth, noodle, eggHalf, yolk, mushroomCap, greenOnion);
+      break;
+    }
+
+    case 'meal_matcha_float': {
+      addCeramicPlate(0.18, '#ECFDF5');
+      const cup = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.095, 0.072, 0.18, 16),
+        createToonMaterial('#D1FAE5'),
+      );
+      cup.position.y = 0.135;
+      const tea = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.088, 0.088, 0.025, 16),
+        createToonMaterial('#16A34A'),
+      );
+      tea.position.y = 0.215;
+      const iceCream = new THREE.Mesh(
+        new THREE.SphereGeometry(0.068, 12, 10),
+        createToonMaterial('#FFFDF9'),
+      );
+      iceCream.position.y = 0.258;
+      const straw = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.012, 0.012, 0.15, 8),
+        createToonMaterial('#EC4899'),
+      );
+      straw.position.set(0.048, 0.285, -0.02);
+      straw.rotation.z = -0.25;
+      const matchaDust = new THREE.Mesh(
+        new THREE.SphereGeometry(0.022, 8, 6),
+        createToonMaterial('#22C55E'),
+      );
+      matchaDust.scale.set(1.2, 0.5, 1.2);
+      matchaDust.position.y = 0.318;
+      g.add(cup, tea, iceCream, straw, matchaDust);
+      break;
+    }
+
+    case 'meal_berry_waffle': {
+      addCeramicPlate(0.22, '#FFF1F2');
+      const waffleMat = createToonMaterial('#E59E42');
+      const waffle = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.145, 0.148, 0.036, 18),
+        waffleMat,
+      );
+      waffle.position.y = 0.068;
+      const honey = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.105, 0.118, 0.014, 14),
+        createToonMaterial('#F59E0B'),
+      );
+      honey.position.y = 0.092;
+      const cream = new THREE.Mesh(
+        new THREE.SphereGeometry(0.048, 10, 8),
+        createToonMaterial('#FFFDF9'),
+      );
+      cream.position.y = 0.125;
+      const redBerry = new THREE.Mesh(
+        new THREE.SphereGeometry(0.032, 8, 8),
+        createToonMaterial('#EF4444'),
+      );
+      redBerry.position.set(-0.048, 0.115, 0.035);
+      const blueBerry = new THREE.Mesh(
+        new THREE.SphereGeometry(0.026, 8, 8),
+        createToonMaterial('#4F46E5'),
+      );
+      blueBerry.position.set(0.052, 0.112, 0.025);
+      g.add(waffle, honey, cream, redBerry, blueBerry);
       break;
     }
 

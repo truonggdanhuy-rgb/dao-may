@@ -1,22 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Apple,
+  Armchair,
   ArrowUp,
   Axe,
   Backpack,
   Bug,
+  Check,
   Cherry,
   Cloud,
   Cog,
+  DoorOpen,
   Droplets,
   Egg,
   Fish,
   Flower2,
   Hand,
+  Home,
   LayoutGrid,
+  Lightbulb,
+  LightbulbOff,
   Milk,
+  Moon,
+  Move,
   Navigation,
+  PackageMinus,
   Pickaxe,
+  RotateCw,
   Scissors,
   ScrollText,
   Smile,
@@ -27,6 +37,7 @@ import {
   Wheat,
   Wrench,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   ActionType,
@@ -41,6 +52,8 @@ import {
   FishingPhase,
 } from './components/CharacterViewport';
 import { BackpackModal, BackpackTab } from './components/BackpackModal';
+import { FurnitureDisplayModal } from './components/FurnitureDisplayModal';
+import { FurnitureModal } from './components/FurnitureModal';
 import { Item3DIcon } from './components/Item3DIcon';
 import { PhoneHUD } from './components/PhoneHUD';
 import { ShopNpcModal } from './components/ShopNpcModal';
@@ -54,21 +67,38 @@ import { ValleyFarmerModal } from './components/ValleyFarmerModal';
 import { ValleyFeedMillModal } from './components/ValleyFeedMillModal';
 import { ValleyKitchenModal } from './components/ValleyKitchenModal';
 import { FishingCatchBanner } from './features/fishing/FishingCatchBanner';
+import {
+  FURNITURE_BY_ID,
+  computeStackedY,
+  isPointOnFurnitureSurface,
+} from './data/furnitureCatalog';
+import { clampDropIntoHouse } from './three/housePlacement';
 import type {
-  FruitTreeInfo,
-  HarvestNodeInfo,
-  PicnicSeatInfo,
+  FurnitureCategory,
+  FurnitureDisplayItem,
+  PlacedFurniture,
+} from './types/furniture';
+import {
+  SWING_SEAT_ID,
+  type FruitTreeInfo,
+  type HarvestNodeInfo,
+  type PicnicSeatInfo,
 } from './worlds/skyIslandStage';
 import {
   CaughtBugEntry,
   CaughtFishEntry,
   PET_CATALOG,
+  RestaurantMealDef,
   ToolId,
   TownBuildingId,
   TownNpcSpec,
   TownPlayerState,
   getItemDisplayName,
+  getRestaurantMealById,
   getToolDef,
+  isAxeTool,
+  isHoeTool,
+  isPickaxeTool,
   isRepairableTool,
   loadTownPlayerState,
   saveTownPlayerState,
@@ -79,9 +109,11 @@ import {
   playCraftSound,
   playLivestockCollectSound,
   playToolBreakSound,
+  soundFX,
 } from './utils/soundEffects';
 import { getFishDef } from './features/fishing/fishingCatalog';
 import { getBugDef } from './features/bugs/bugCatalog';
+import { getMushroomDef } from './features/mushrooms/mushroomCatalog';
 import {
   ANIMAL_SICK_CHANCE,
   AnimalGroupKey,
@@ -171,9 +203,12 @@ export default function App() {
   const [resetPoseSignal, setResetPoseSignal] = useState(0);
   const [jumpSignal, setJumpSignal] = useState(0);
   const [nearBalloon, setNearBalloon] = useState(false);
+  const [inCave, setInCave] = useState(false);
   const [worldMap, setWorldMap] = useState<'island' | 'valley'>('island');
   const [travelMsg, setTravelMsg] = useState<string | null>(null);
   const [valleyModalOpen, setValleyModalOpen] = useState(false);
+  const [homeSleepOpen, setHomeSleepOpen] = useState(false);
+  const [sleepingCurtain, setSleepingCurtain] = useState(false);
   const [kitchenModalOpen, setKitchenModalOpen] = useState(false);
   const [artisanModalOpen, setArtisanModalOpen] = useState(false);
   const [feedMillModalOpen, setFeedMillModalOpen] = useState(false);
@@ -199,6 +234,7 @@ export default function App() {
     seq: number;
   } | null>(null);
   const [valleyProx, setValleyProx] = useState({
+    nearHome: false,
     nearKitchen: false,
     nearFarmer: false,
     nearCow: false,
@@ -220,6 +256,12 @@ export default function App() {
   );
   const [nearQuestBoard, setNearQuestBoard] = useState(false);
   const [questBoardOpen, setQuestBoardOpen] = useState(false);
+  const [nearCaveSign, setNearCaveSign] = useState(false);
+  const [caveGuideOpen, setCaveGuideOpen] = useState(false);
+  const [nearSoupPot, setNearSoupPot] = useState(false);
+  const [soupPotOpen, setSoupPotOpen] = useState(false);
+  const [soupCooldownRemaining, setSoupCooldownRemaining] = useState(0);
+  const soupCooldownUntilRef = useRef(0);
   const [nearPicnic, setNearPicnic] = useState(false);
   const [picnicSeats, setPicnicSeats] = useState<PicnicSeatInfo[]>([]);
   const [selectedPicnicSeat, setSelectedPicnicSeat] = useState<number | null>(
@@ -260,15 +302,38 @@ export default function App() {
   const netCooldownUntilRef = useRef(0);
   const [repairPromptToolId, setRepairPromptToolId] = useState<ToolId | null>(null);
   const [heldShowcaseCritter, setHeldShowcaseCritter] = useState<{
-    kind: 'fish' | 'bug' | 'dish' | 'crop';
+    kind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom';
     id: string;
     carryMode: 'hand' | 'hug';
     mutation?: CropMutationVariant;
   } | null>(null);
   const [requestedPhoneScreen, setRequestedPhoneScreen] = useState<{
-    screen: 'encyclopedia';
+    screen: 'encyclopedia' | 'wardrobe';
     seq: number;
   } | null>(null);
+  const [inHouse, setInHouse] = useState(false);
+  const [editFurnitureMode, setEditFurnitureMode] = useState(false);
+  const [selectedFurnitureId, setSelectedFurnitureId] = useState<string | null>(null);
+  const [furnitureModalOpen, setFurnitureModalOpen] = useState(false);
+  const [furnitureModalTab, setFurnitureModalTab] = useState<'all' | FurnitureCategory>('all');
+  const [activeDisplayFurnitureId, setActiveDisplayFurnitureId] = useState<string | null>(null);
+  const [houseToolsOpen, setHouseToolsOpen] = useState(false);
+  const [nearbyHouseDoor, setNearbyHouseDoor] = useState<{
+    id: string;
+    label: string;
+    isOpen: boolean;
+  } | null>(null);
+  const [houseDoorToggleSignal, setHouseDoorToggleSignal] = useState(0);
+  const [nearbyHouseLamp, setNearbyHouseLamp] = useState<{
+    id: string;
+    label: string;
+    isOn: boolean;
+  } | null>(null);
+  const [houseLampToggleSignal, setHouseLampToggleSignal] = useState(0);
+  const [housePose, setHousePose] = useState<'sit' | 'sleep' | 'bath' | null>(null);
+  const [houseStandSignal, setHouseStandSignal] = useState(0);
+  const homeSpotRef = useRef({ x: -1.8, z: 4.8 });
+  const returnToFurnitureModalRef = useRef(false);
   const [petMenuOpen, setPetMenuOpen] = useState(false);
   const [petJoySignal, setPetJoySignal] = useState(0);
   const [petWhistleSignal, setPetWhistleSignal] = useState(0);
@@ -281,7 +346,10 @@ export default function App() {
   const balloonLabelRef = useRef<HTMLDivElement | null>(null);
   const jacobLabelRef = useRef<HTMLDivElement | null>(null);
   const questBoardLabelRef = useRef<HTMLDivElement | null>(null);
+  const caveSignLabelRef = useRef<HTMLDivElement | null>(null);
+  const soupPotLabelRef = useRef<HTMLDivElement | null>(null);
   const townNpcLabelRef = useRef<HTMLDivElement | null>(null);
+  const valleyHomeLabelRef = useRef<HTMLDivElement | null>(null);
   const valleyKitchenLabelRef = useRef<HTMLDivElement | null>(null);
   const valleyFarmerLabelRef = useRef<HTMLDivElement | null>(null);
   const valleyCowLabelRef = useRef<HTMLDivElement | null>(null);
@@ -801,6 +869,25 @@ export default function App() {
     setHappiness((h) => Math.min(100, h + 1));
   };
 
+  const energyWorkAccumRef = useRef(0);
+  const consumeEnergyWork = useCallback((points: number) => {
+    if (points <= 0) return;
+    energyWorkAccumRef.current += points;
+    const whole = Math.floor(energyWorkAccumRef.current);
+    if (whole > 0) {
+      energyWorkAccumRef.current -= whole;
+      setEnergy((e) => Math.max(0, e - whole));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activePicnicSeat !== SWING_SEAT_ID) return;
+    const timer = window.setInterval(() => {
+      setHappiness((h) => Math.min(100, h + 1));
+    }, 3800);
+    return () => window.clearInterval(timer);
+  }, [activePicnicSeat]);
+
   const handleSelectAction = (nextAction: ActionType) => {
     if (nextAction === 'cheer') {
       startTimedCheer();
@@ -811,8 +898,6 @@ export default function App() {
     setAction(nextAction);
     if (nextAction === 'wave') {
       setHappiness((h) => Math.min(100, h + 2));
-    } else if (nextAction === 'sit') {
-      setEnergy((en) => Math.min(100, en + 2));
     }
   };
 
@@ -858,8 +943,12 @@ export default function App() {
       } else {
         showToast('Đi chậm rón rén tiếp cận chính diện bọ/ếch rồi bấm Bắt (3s)!');
       }
-    } else if (toolId === 'tool_hoe_wood' || toolId === 'tool_hoe_stone') {
+    } else if (toolId && isHoeTool(toolId)) {
       showToast('Đứng trên vườn để Cuốc từng ô, Cuốc mọi ô, hoặc chạm ô cỏ!');
+    } else if (toolId && isAxeTool(toolId)) {
+      showToast('Dùng Rìu để chặt cây lấy gỗ hoặc hái nấm quanh đảo!');
+    } else if (toolId && isPickaxeTool(toolId)) {
+      showToast('Dùng Cuốc Chim để đập đá trên đảo hoặc đào quặng trong hang động!');
     }
   };
 
@@ -870,6 +959,7 @@ export default function App() {
         setHeldShowcaseCritter(null);
       }
       if (phase === 'caught' && caught) {
+        consumeEnergyWork(2);
         const prevBest = fishRecordsRef.current[caught.fishId] ?? 0;
         setCaughtIsNewRecord(caught.weightKg > prevBest);
         setCaughtBug(null);
@@ -893,10 +983,11 @@ export default function App() {
         setCaughtFish(null);
       }
     },
-    [],
+    [consumeEnergyWork],
   );
 
   const handleBugCaught = useCallback((caught: CaughtBugEntry) => {
+    consumeEnergyWork(1.5);
     setHeldShowcaseCritter(null);
     const prevBest = bugRecordsRef.current[caught.bugId] ?? 0;
     setCaughtIsNewRecord(caught.weightKg > prevBest);
@@ -917,10 +1008,10 @@ export default function App() {
         [caught.bugId]: (prev.bugCatchCounts[caught.bugId] ?? 0) + 1,
       },
     }));
-  }, []);
+  }, [consumeEnergyWork]);
 
   const handleSelectHoldCritter = useCallback(
-    (kind: 'fish' | 'bug' | 'crop', id: string) => {
+    (kind: 'fish' | 'bug' | 'crop' | 'mushroom', id: string) => {
       if (
         heldShowcaseCritter &&
         heldShowcaseCritter.kind === kind &&
@@ -948,6 +1039,13 @@ export default function App() {
         showToast(`Đang cầm ${crop.harvestName}!`);
         return;
       }
+      if (kind === 'mushroom') {
+        const mDef = getMushroomDef(id);
+        setHeldShowcaseCritter({ kind: 'mushroom', id, carryMode: 'hand' });
+        setPhoneOpen(false);
+        showToast(`Đang cầm ${mDef.name} trên tay!`);
+        return;
+      }
       const carryMode = kind === 'fish' ? getFishDef(id).carryMode : 'hand';
       const label = kind === 'fish' ? getFishDef(id).name : getBugDef(id).name;
       setHeldShowcaseCritter({ kind, id, carryMode });
@@ -972,35 +1070,68 @@ export default function App() {
   }, [consumeActiveToolDurability]);
 
   const handleHarvestImpact = useCallback(
-    (node: HarvestNodeInfo, yieldedItemId: string | null) => {
+    (node: HarvestNodeInfo, yieldedItemId: string | null, bonusItems?: string[]) => {
       setHeldShowcaseCritter(null);
       if (!yieldedItemId) {
         showToast(
-          node.kind === 'tree'
-            ? 'Cây vừa rụng hết gỗ, chờ chút hoặc qua cây khác nhé!'
-            : 'Tảng đá vừa khai thác xong, thử tảng đá bên cạnh nhé!',
+          node.kind === 'mushroom'
+            ? 'Cây nấm vừa được hái, chờ một lát sẽ mọc lại nhé!'
+            : node.kind === 'tree'
+              ? 'Cây vừa rụng hết gỗ, chờ chút hoặc qua cây khác nhé!'
+              : 'Tảng đá vừa khai thác xong, thử tảng đá bên cạnh nhé!',
         );
         return;
       }
 
       let breakNotice: string | null = null;
       let didBreak = false;
+      const wear = node.kind === 'mushroom' ? 0.5 : 1;
+
+      const isMushroomYield = yieldedItemId.startsWith('mushroom_');
+      const mushroomDef = isMushroomYield ? getMushroomDef(yieldedItemId) : null;
+      const rolledMushroomKg = mushroomDef
+        ? Number(
+            (
+              (mushroomDef.rarity === 'rare' ? 0.25 : 0.12) +
+              Math.random() * (mushroomDef.rarity === 'rare' ? 0.45 : 0.28)
+            ).toFixed(2),
+          )
+        : 0;
 
       setTownState((prev) => {
-        const activeId = prev.equippedToolId;
-        if (!activeId) return prev;
-        const curStack = prev.toolStacks[activeId];
-        if (!curStack || curStack.count <= 0) return prev;
+        let nextPrev = prev;
+        if (isMushroomYield) {
+          nextPrev = {
+            ...prev,
+            mushroomCounts: {
+              ...prev.mushroomCounts,
+              [yieldedItemId]: (prev.mushroomCounts[yieldedItemId] ?? 0) + 1,
+            },
+            mushroomRecords: {
+              ...prev.mushroomRecords,
+              [yieldedItemId]: Math.max(
+                prev.mushroomRecords[yieldedItemId] ?? 0,
+                rolledMushroomKg,
+              ),
+            },
+          };
+        }
+
+        const activeId = nextPrev.equippedToolId;
+        if (!activeId) return nextPrev;
+        const curStack = nextPrev.toolStacks[activeId];
+        if (!curStack || curStack.count <= 0) return nextPrev;
 
         const def = getToolDef(activeId);
-        if (curStack.currentDurability > 1) {
+        const remainingDur = Number((curStack.currentDurability - wear).toFixed(1));
+        if (remainingDur > 0) {
           return {
-            ...prev,
+            ...nextPrev,
             toolStacks: {
-              ...prev.toolStacks,
+              ...nextPrev.toolStacks,
               [activeId]: {
                 count: curStack.count,
-                currentDurability: curStack.currentDurability - 1,
+                currentDurability: remainingDur,
               },
             },
           };
@@ -1011,9 +1142,9 @@ export default function App() {
           const nextCount = curStack.count - 1;
           breakNotice = `${def.name} đã hỏng — tự động cầm cây mới (còn x${nextCount})`;
           return {
-            ...prev,
+            ...nextPrev,
             toolStacks: {
-              ...prev.toolStacks,
+              ...nextPrev.toolStacks,
               [activeId]: {
                 count: nextCount,
                 currentDurability: def.maxDurability,
@@ -1022,11 +1153,11 @@ export default function App() {
           };
         }
 
-        const nextStacks = { ...prev.toolStacks };
+        const nextStacks = { ...nextPrev.toolStacks };
         delete nextStacks[activeId];
         breakNotice = `${def.name} đã gãy! Ghé Xưởng Rèn Bruno để rèn thêm nhé.`;
         return {
-          ...prev,
+          ...nextPrev,
           toolStacks: nextStacks,
           equippedToolId: null,
         };
@@ -1037,13 +1168,27 @@ export default function App() {
       }
       if (breakNotice) {
         showToast(breakNotice);
+      } else if (mushroomDef && mushroomDef.rarity === 'rare') {
+        showToast(`Hái được ${mushroomDef.name} quý hiếm! (${rolledMushroomKg.toFixed(2)} kg)`);
+      } else if (bonusItems && bonusItems.length > 0) {
+        if (bonusItems.includes('mat_diamond')) {
+          showToast('Tuyệt vời! Bạn vừa đào trúng Kim Cương lấp lánh!');
+        } else if (bonusItems.includes('ore_gold')) {
+          showToast('May mắn quá! Đào ra Quặng Vàng quý hiếm!');
+        } else if (bonusItems.includes('mat_fossil_shell')) {
+          showToast('Phát hiện Vỏ Ốc Hóa Thạch cổ xưa trong đá!');
+        }
       }
+      consumeEnergyWork(node.kind === 'mushroom' ? 0.75 : 1.5);
     },
-    [showToast],
+    [consumeEnergyWork, showToast],
   );
 
   const handleCollectDropItem = useCallback(
     (itemId: string) => {
+      if (itemId === 'ing_apple' || itemId === 'ing_berry') {
+        consumeEnergyWork(0.75);
+      }
       setTownState((prev) => ({
         ...prev,
         inventory: {
@@ -1053,12 +1198,24 @@ export default function App() {
       }));
       showToast(`+1 ${getItemDisplayName(itemId)}`);
     },
-    [showToast],
+    [consumeEnergyWork, showToast],
   );
 
   const handleTravelToMap = useCallback(
     (dest: 'island' | 'valley') => {
+      setInCave(false);
+      setInHouse(false);
+      setEditFurnitureMode(false);
+      setSelectedFurnitureId(null);
+      setFurnitureModalOpen(false);
+      setActiveDisplayFurnitureId(null);
+      setHouseToolsOpen(false);
+      setNearbyHouseDoor(null);
+      setNearbyHouseLamp(null);
+      setHousePose(null);
+      returnToFurnitureModalRef.current = false;
       setValleyModalOpen(false);
+      setHomeSleepOpen(false);
       setPhoneOpen(false);
       setBackpackOpen(false);
       setKitchenModalOpen(false);
@@ -1076,6 +1233,10 @@ export default function App() {
       setActiveTownNpcId(null);
       setJacobOpen(false);
       setQuestBoardOpen(false);
+      setNearCaveSign(false);
+      setCaveGuideOpen(false);
+      setNearSoupPot(false);
+      setSoupPotOpen(false);
       setPetMenuOpen(false);
       setNearBalloon(false);
       setNearbyHarvestNode(null);
@@ -1148,10 +1309,10 @@ export default function App() {
   const holdingWateringCanRef = useRef(holdingWateringCan);
   holdingWateringCanRef.current = holdingWateringCan;
 
-  const getActiveHoeId = useCallback((): 'tool_hoe_wood' | 'tool_hoe_stone' | null => {
+  const getActiveHoeId = useCallback((): ToolId | null => {
     const snap = townStateRef.current;
     const eq = snap.equippedToolId;
-    if (eq === 'tool_hoe_wood' || eq === 'tool_hoe_stone') {
+    if (eq && isHoeTool(eq)) {
       const st = snap.toolStacks[eq];
       if (st && st.count > 0 && st.currentDurability > 0) return eq;
     }
@@ -1250,6 +1411,7 @@ export default function App() {
           };
         });
         consumeActiveToolDurability(hoeId, 1);
+        consumeEnergyWork(1);
         return;
       }
 
@@ -1286,6 +1448,7 @@ export default function App() {
           };
         });
         consumeActiveToolDurability(hoeId, batchIds.length);
+        consumeEnergyWork(Math.min(8, Math.max(2, Math.ceil(batchIds.length * 0.4))));
         showToast(`Đã cuốc xong ${batchIds.length} ô đất!`);
         return;
       }
@@ -1305,6 +1468,7 @@ export default function App() {
             },
           };
         });
+        consumeEnergyWork(0.5);
         showToast('Đã tưới nước!');
         return;
       }
@@ -1345,6 +1509,7 @@ export default function App() {
             },
           };
         });
+        consumeEnergyWork(0.5);
         showToast(`Đã gieo ${def.seedName}!`);
         return;
       }
@@ -1379,6 +1544,7 @@ export default function App() {
             },
           };
         });
+        consumeEnergyWork(0.5);
         showToast('Đã bón phân! Cây lớn nhanh & dễ ra đột biến!');
         return;
       }
@@ -1459,6 +1625,10 @@ export default function App() {
             },
           };
         });
+        consumeEnergyWork(0.75);
+        if (mutatedVariant) {
+          setHappiness((h) => Math.min(100, h + 6));
+        }
         if (outcome.isGiantHug) {
           setHeldShowcaseCritter({
             kind: 'crop',
@@ -1477,7 +1647,7 @@ export default function App() {
                 : '';
         showToast(
           mutatedVariant
-            ? `Thu 1 ${def.harvestName} (${outcome.weightKg} kg${tag} — Bán cho Bác Tom +${xuValue} Xu)${
+            ? `Thu 1 ${def.harvestName} (${outcome.weightKg} kg${tag} +6% Vui vẻ — Bán cho Bác Tom +${xuValue} Xu)${
                 def.isFlower ? ' +1 hạt' : ''
               }`
             : `+${def.harvestQty} ${def.harvestName} (${outcome.weightKg} kg)${
@@ -1486,7 +1656,7 @@ export default function App() {
         );
       }
     },
-    [consumeActiveToolDurability, getActiveHoeId, showToast],
+    [consumeActiveToolDurability, consumeEnergyWork, getActiveHoeId, showToast],
   );
 
   const handleTapFarmPlot = useCallback(
@@ -1715,6 +1885,23 @@ export default function App() {
 
   const handleEatDish = useCallback(
     (dishId: string) => {
+      const cocoMeal = getRestaurantMealById(dishId);
+      if (cocoMeal) {
+        if (
+          heldShowcaseCritter?.kind === 'dish' &&
+          heldShowcaseCritter.id === dishId
+        ) {
+          setHeldShowcaseCritter(null);
+        }
+        setEnergy((e) => Math.min(100, e + cocoMeal.energyGain));
+        setHappiness((h) => Math.min(100, h + cocoMeal.happinessGain));
+        playCraftSound();
+        showToast(
+          `Thưởng thức ${cocoMeal.name} (+${cocoMeal.energyGain}% Thể lực)!`,
+        );
+        return;
+      }
+
       const count = townStateRef.current.dishInventory[dishId] ?? 0;
       if (count <= 0) return;
       const recipe = getKitchenRecipe(dishId);
@@ -1747,6 +1934,62 @@ export default function App() {
     },
     [heldShowcaseCritter, showToast],
   );
+
+  useEffect(() => {
+    if (soupCooldownRemaining <= 0) return;
+    const timer = window.setInterval(() => {
+      const left = Math.max(0, Math.ceil((soupCooldownUntilRef.current - Date.now()) / 1000));
+      setSoupCooldownRemaining(left);
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, [soupCooldownRemaining]);
+
+  const handleDrinkCampfireSoup = useCallback(() => {
+    const now = Date.now();
+    if (now < soupCooldownUntilRef.current) {
+      const left = Math.max(1, Math.ceil((soupCooldownUntilRef.current - now) / 1000));
+      showToast(`Nồi súp đang sôi lại thêm chút, chờ ${left}s nhé!`);
+      return;
+    }
+    soupCooldownUntilRef.current = now + 15000;
+    setSoupCooldownRemaining(15);
+    setEnergy((e) => Math.min(100, e + 22));
+    setHappiness((h) => Math.min(100, h + 8));
+    playCraftSound();
+    setSoupPotOpen(false);
+    showToast('Húp chén súp nấm nóng hổi thật sảng khoái! (+22% Thể lực, +8% Vui vẻ)');
+  }, [showToast]);
+
+  const handleBuyRestaurantMeal = useCallback(
+    (meal: RestaurantMealDef) => {
+      setTownState((prev) => ({
+        ...prev,
+        equippedToolId: null,
+      }));
+      setHoldingWateringCan(false);
+      setHeldShowcaseCritter({
+        kind: 'dish',
+        id: meal.id,
+        carryMode: 'hand',
+      });
+      showToast(
+        `Đang cầm ${meal.name} trên tay — bấm Ăn ngay để hồi ${meal.energyGain}% Thể lực!`,
+      );
+    },
+    [showToast],
+  );
+
+  const handleSleepInBed = useCallback(() => {
+    setHomeSleepOpen(false);
+    setSleepingCurtain(true);
+    window.setTimeout(() => {
+      setEnergy(100);
+      setHappiness((h) => Math.min(100, h + 8));
+      playCraftSound();
+      setSleepingCurtain(false);
+      showToast('Ngủ ngon trên giường! Năng lượng đã hồi đầy 100%!');
+    }, 1000);
+  }, [showToast]);
 
   const handleBuySeedPack = useCallback(
     (crop: CropDef) => {
@@ -2331,12 +2574,342 @@ export default function App() {
           },
         };
       });
-      setEnergy((e) => Math.min(100, e + 10));
-      setHappiness((h) => Math.min(100, h + 8));
+      setEnergy((e) => Math.min(100, e + 4));
+      setHappiness((h) => Math.min(100, h + 2));
       playCraftSound();
-      showToast(`Thưởng thức ${getItemDisplayName(itemId)} tươi ngon!`);
+      showToast(`Ăn ${getItemDisplayName(itemId)} tươi mát (+4% Năng lượng)`);
     },
     [showToast],
+  );
+
+  const handleEnterHouse = useCallback(() => {
+    setPetMenuOpen(false);
+    setHomeSleepOpen(false);
+    setKitchenModalOpen(false);
+    setFarmerModalOpen(false);
+    setArtisanModalOpen(false);
+    setFeedMillModalOpen(false);
+    setActiveAnimalModal(null);
+    setFarmTrayMode(null);
+    setPlacingNectarBush(false);
+    setHoldingWateringCan(false);
+    setSweepDragItem(null);
+    setBackpackOpen(false);
+    setPhoneOpen(false);
+    setEditFurnitureMode(false);
+    setSelectedFurnitureId(null);
+    setFurnitureModalOpen(false);
+    setActiveDisplayFurnitureId(null);
+    setHouseToolsOpen(false);
+    setNearbyHouseDoor(null);
+    setNearbyHouseLamp(null);
+    setHousePose(null);
+    returnToFurnitureModalRef.current = false;
+    setInHouse(true);
+    soundFX.enterDoor();
+  }, []);
+
+  const handleExitHouse = useCallback(() => {
+    setInHouse(false);
+    setEditFurnitureMode(false);
+    setSelectedFurnitureId(null);
+    setFurnitureModalOpen(false);
+    setActiveDisplayFurnitureId(null);
+    setHouseToolsOpen(false);
+    setNearbyHouseDoor(null);
+    setNearbyHouseLamp(null);
+    setHousePose(null);
+    returnToFurnitureModalRef.current = false;
+    soundFX.enterDoor();
+  }, []);
+
+  const handleToggleHouseLights = useCallback(() => {
+    soundFX.tap();
+    setTownState((prev) => ({
+      ...prev,
+      houseLightsOn: !prev.houseLightsOn,
+    }));
+  }, []);
+
+  const handleHouseEnvChange = useCallback(
+    (next: {
+      houseLightsOn: boolean;
+      openDoors: Record<string, boolean>;
+      lampStates: Record<string, boolean>;
+    }) => {
+      setTownState((prev) => ({
+        ...prev,
+        houseLightsOn: next.houseLightsOn,
+        openDoors: next.openDoors,
+        lampStates: next.lampStates,
+      }));
+    },
+    [],
+  );
+
+  const handlePlaceFurniture = useCallback(
+    (catalogId: string) => {
+      const cat = FURNITURE_BY_ID[catalogId];
+      if (!cat) return;
+      if ((townStateRef.current.furnitureInventory[catalogId] ?? 0) <= 0) {
+        showToast('Trong tủ nội thất đã hết món này.');
+        return;
+      }
+
+      const instanceId = `furn_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      let placeX = homeSpotRef.current.x;
+      let placeZ = homeSpotRef.current.z;
+      let placeRotY = 0;
+
+      if (cat.wallMount) {
+        const px = homeSpotRef.current.x;
+        const pz = homeSpotRef.current.z;
+        if (pz < -0.5) {
+          placeX = px < -4.75 ? -7.2 : px >= 4.0 ? 7.2 : -1.2;
+          placeZ = -9.32;
+          placeRotY = 0;
+        } else if (px >= 4.0) {
+          placeX = 10.33;
+          placeZ = 3.4;
+          placeRotY = -Math.PI / 2;
+        } else {
+          placeX = px < -4.75 ? -11.3 : 2.3;
+          placeZ = -0.35;
+          placeRotY = 0;
+        }
+      } else if (cat.paintSpec) {
+        const clamped = clampDropIntoHouse(placeX, placeZ);
+        placeX = clamped.x;
+        placeZ = clamped.z;
+      } else {
+        const clamped = clampDropIntoHouse(placeX + 0.9, placeZ - 0.6);
+        placeX = clamped.x;
+        placeZ = clamped.z;
+      }
+
+      const placeY = computeStackedY(
+        placeX,
+        placeZ,
+        catalogId,
+        townStateRef.current.placedFurniture,
+      );
+
+      const newItem: PlacedFurniture = {
+        instanceId,
+        catalogId,
+        x: placeX,
+        z: placeZ,
+        rotY: placeRotY,
+        y: placeY > 0.005 ? placeY : undefined,
+      };
+
+      setTownState((prev) => {
+        const cur = prev.furnitureInventory[catalogId] ?? 0;
+        if (cur <= 0) return prev;
+        const nextInv = { ...prev.furnitureInventory, [catalogId]: cur - 1 };
+        if (nextInv[catalogId] <= 0) delete nextInv[catalogId];
+        return {
+          ...prev,
+          furnitureInventory: nextInv,
+          placedFurniture: [...prev.placedFurniture, newItem],
+        };
+      });
+
+      playCraftSound();
+      returnToFurnitureModalRef.current = true;
+      setHouseStandSignal((n) => n + 1);
+      setFurnitureModalOpen(false);
+      setHouseToolsOpen(false);
+      setEditFurnitureMode(true);
+      setSelectedFurnitureId(instanceId);
+      showToast(`Đã đặt ${cat.name}! Chạm sàn hoặc tường để di chuyển.`);
+    },
+    [showToast],
+  );
+
+  const handleMoveFurniture = useCallback(
+    (instanceId: string, x: number, z: number, rotY?: number, y?: number) => {
+      setTownState((prev) => {
+        const target = prev.placedFurniture.find((p) => p.instanceId === instanceId);
+        if (!target) return prev;
+        const cat = FURNITURE_BY_ID[target.catalogId];
+        if (!cat) return prev;
+
+        let nx = x;
+        let nz = z;
+        if (!cat.wallMount) {
+          const clamped = clampDropIntoHouse(x, z);
+          nx = clamped.x;
+          nz = clamped.z;
+        }
+
+        const dx = nx - target.x;
+        const dz = nz - target.z;
+        const nextY =
+          y !== undefined
+            ? y
+            : computeStackedY(nx, nz, target.catalogId, prev.placedFurniture, instanceId);
+
+        const nextPlaced = prev.placedFurniture.map((p) => {
+          if (p.instanceId === instanceId) {
+            return {
+              ...p,
+              x: nx,
+              z: nz,
+              rotY: rotY !== undefined ? rotY : p.rotY,
+              y: nextY !== 0 ? nextY : undefined,
+            };
+          }
+          if (
+            !cat.wallMount &&
+            cat.surfaceHeight &&
+            (p.y ?? 0) > 0.01 &&
+            isPointOnFurnitureSurface(p.x, p.z, target, cat)
+          ) {
+            const pCat = FURNITURE_BY_ID[p.catalogId];
+            if (pCat && !pCat.wallMount) {
+              return { ...p, x: p.x + dx, z: p.z + dz };
+            }
+          }
+          return p;
+        });
+
+        return {
+          ...prev,
+          placedFurniture: nextPlaced,
+        };
+      });
+    },
+    [],
+  );
+
+  const handleRotateFurniture = useCallback((instanceId: string) => {
+    soundFX.tap();
+    setTownState((prev) => ({
+      ...prev,
+      placedFurniture: prev.placedFurniture.map((p) => {
+        if (p.instanceId !== instanceId) return p;
+        const cat = FURNITURE_BY_ID[p.catalogId];
+        const step = cat?.wallMount ? Math.PI / 2 : Math.PI / 4;
+        return { ...p, rotY: (p.rotY + step) % (Math.PI * 2) };
+      }),
+    }));
+  }, []);
+
+  const handleStowFurniture = useCallback(
+    (instanceId: string) => {
+      const target = townStateRef.current.placedFurniture.find(
+        (p) => p.instanceId === instanceId,
+      );
+      if (!target) return;
+      const cat = FURNITURE_BY_ID[target.catalogId];
+      soundFX.tap();
+
+      setTownState((prev) => {
+        const hit = prev.placedFurniture.find((p) => p.instanceId === instanceId);
+        if (!hit) return prev;
+        const remaining = prev.placedFurniture.filter((p) => p.instanceId !== instanceId);
+        const recomputed = remaining.map((p) => {
+          const pCat = FURNITURE_BY_ID[p.catalogId];
+          if (!pCat || pCat.wallMount) return p;
+          const sy = computeStackedY(p.x, p.z, p.catalogId, remaining, p.instanceId);
+          return { ...p, y: sy > 0.005 ? sy : undefined };
+        });
+        return {
+          ...prev,
+          furnitureInventory: {
+            ...prev.furnitureInventory,
+            [hit.catalogId]: (prev.furnitureInventory[hit.catalogId] ?? 0) + 1,
+          },
+          placedFurniture: recomputed,
+        };
+      });
+
+      setSelectedFurnitureId((cur) => (cur === instanceId ? null : cur));
+      setActiveDisplayFurnitureId((cur) => (cur === instanceId ? null : cur));
+      if (cat) showToast(`Đã cất ${cat.name} vào tủ nội thất.`);
+    },
+    [showToast],
+  );
+
+  const handleToggleEditFurniture = useCallback(() => {
+    soundFX.tap();
+    setEditFurnitureMode((prev) => {
+      if (prev) {
+        setSelectedFurnitureId(null);
+        if (returnToFurnitureModalRef.current) {
+          returnToFurnitureModalRef.current = false;
+          setFurnitureModalOpen(true);
+        }
+        return false;
+      }
+      returnToFurnitureModalRef.current = false;
+      setHouseStandSignal((n) => n + 1);
+      setFurnitureModalOpen(false);
+      setActiveDisplayFurnitureId(null);
+      return true;
+    });
+  }, []);
+
+  const handleUpdateFurnitureDisplayItems = useCallback(
+    (instanceId: string, items: FurnitureDisplayItem[]) => {
+      setTownState((prev) => ({
+        ...prev,
+        placedFurniture: prev.placedFurniture.map((p) =>
+          p.instanceId === instanceId ? { ...p, displayItems: items } : p,
+        ),
+      }));
+    },
+    [],
+  );
+
+  const handleOpenWardrobe = useCallback(() => {
+    setPetMenuOpen(false);
+    setBackpackOpen(false);
+    setFurnitureModalOpen(false);
+    setActiveDisplayFurnitureId(null);
+    setRequestedPhoneScreen((prev) => ({
+      screen: 'wardrobe',
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+    setPhoneOpen(true);
+  }, []);
+
+  const handleOpenFurnitureDisplay = useCallback((fid: string) => {
+    setEditFurnitureMode(false);
+    setSelectedFurnitureId(null);
+    setFurnitureModalOpen(false);
+    setActiveDisplayFurnitureId(fid);
+  }, []);
+
+  const handleHouseInteractBoost = useCallback(
+    (deltaEnergy: number, deltaHappiness: number, msg?: string) => {
+      if (deltaEnergy !== 0) {
+        setEnergy((e) => Math.max(0, Math.min(100, e + deltaEnergy)));
+      }
+      if (deltaHappiness !== 0) {
+        setHappiness((h) => Math.max(0, Math.min(100, h + deltaHappiness)));
+      }
+      if (msg) showToast(msg);
+    },
+    [showToast],
+  );
+
+  const selectedPlacedFurniture = useMemo(
+    () =>
+      selectedFurnitureId
+        ? townState.placedFurniture.find((p) => p.instanceId === selectedFurnitureId) ?? null
+        : null,
+    [townState.placedFurniture, selectedFurnitureId],
+  );
+
+  const activeDisplayFurniture = useMemo(
+    () =>
+      activeDisplayFurnitureId
+        ? townState.placedFurniture.find((p) => p.instanceId === activeDisplayFurnitureId) ??
+          null
+        : null,
+    [townState.placedFurniture, activeDisplayFurnitureId],
   );
 
   const equippedToolId = townState.equippedToolId;
@@ -2361,6 +2934,8 @@ export default function App() {
         balloonLabelRef={balloonLabelRef}
         jacobLabelRef={jacobLabelRef}
         questBoardLabelRef={questBoardLabelRef}
+        caveSignLabelRef={caveSignLabelRef}
+        soupPotLabelRef={soupPotLabelRef}
         townNpcLabelRef={townNpcLabelRef}
         seatButtonRefs={seatButtonRefs}
         selectedPicnicSeat={selectedPicnicSeat}
@@ -2372,6 +2947,19 @@ export default function App() {
         onActionCancel={() => {
           clearCheerTimer();
           setAction('idle');
+        }}
+        onInCaveChange={(entered) => {
+          setInCave(entered);
+          setNearCaveSign(false);
+          setCaveGuideOpen(false);
+          setNearSoupPot(false);
+          setSoupPotOpen(false);
+          if (entered) {
+            setValleyModalOpen(false);
+            setJacobOpen(false);
+            setQuestBoardOpen(false);
+            setActiveTownNpcId(null);
+          }
         }}
         onBalloonProximityChange={(near) => {
           setNearBalloon(near);
@@ -2393,6 +2981,26 @@ export default function App() {
         }}
         onInteractQuestBoard={() => {
           setQuestBoardOpen(true);
+        }}
+        onCaveSignProximityChange={(near) => {
+          setNearCaveSign(near);
+          if (!near) setCaveGuideOpen(false);
+        }}
+        onInteractCaveSign={() => {
+          setPetMenuOpen(false);
+          setPhoneOpen(false);
+          setBackpackOpen(false);
+          setCaveGuideOpen(true);
+        }}
+        onSoupPotProximityChange={(near) => {
+          setNearSoupPot(near);
+          if (!near) setSoupPotOpen(false);
+        }}
+        onInteractSoupPot={() => {
+          setPetMenuOpen(false);
+          setPhoneOpen(false);
+          setBackpackOpen(false);
+          setSoupPotOpen(true);
         }}
         onNearestTownNpcChange={(spec) => {
           setNearestTownNpc(spec);
@@ -2460,6 +3068,7 @@ export default function App() {
         onFarmPlotAction={handleFarmPlotAction}
         onNearWellCanChange={setNearWellCan}
         onInteractWellCan={handleToggleWellWateringCan}
+        valleyHomeLabelRef={valleyHomeLabelRef}
         valleyKitchenLabelRef={valleyKitchenLabelRef}
         valleyFarmerLabelRef={valleyFarmerLabelRef}
         valleyCowLabelRef={valleyCowLabelRef}
@@ -2470,8 +3079,33 @@ export default function App() {
         valleyFeedMillLabelRef={valleyFeedMillLabelRef}
         valleyWellCanLabelRef={valleyWellCanLabelRef}
         onValleyProximityChange={setValleyProx}
+        onInteractHome={handleEnterHouse}
+        inHouse={worldMap === 'valley' && inHouse}
+        placedFurniture={townState.placedFurniture}
+        editFurnitureMode={editFurnitureMode}
+        selectedFurnitureId={selectedFurnitureId}
+        houseLightsOn={townState.houseLightsOn}
+        openDoors={townState.openDoors}
+        lampStates={townState.lampStates}
+        onExitHouse={handleExitHouse}
+        onSelectFurniture={setSelectedFurnitureId}
+        onMoveFurniture={handleMoveFurniture}
+        onOpenWardrobe={handleOpenWardrobe}
+        onOpenFurnitureDisplay={handleOpenFurnitureDisplay}
+        onHouseInteractBoost={handleHouseInteractBoost}
+        onHouseEnvChange={handleHouseEnvChange}
+        onHomeSpotChange={(x, z) => {
+          homeSpotRef.current = { x, z };
+        }}
+        onNearbyHouseDoorChange={setNearbyHouseDoor}
+        houseDoorToggleSignal={houseDoorToggleSignal}
+        onNearbyHouseLampChange={setNearbyHouseLamp}
+        houseLampToggleSignal={houseLampToggleSignal}
+        onHousePoseChange={setHousePose}
+        houseStandSignal={houseStandSignal}
         onInteractKitchen={() => {
           setPetMenuOpen(false);
+          setHomeSleepOpen(false);
           setFarmerModalOpen(false);
           setArtisanModalOpen(false);
           setFeedMillModalOpen(false);
@@ -2668,15 +3302,59 @@ export default function App() {
         </button>
       </div>
 
-      {/* Floating 3D-projected Valley Landmarks (Kitchen, Farmer Tom, Dairy Cows, Chicken Coop) */}
-      {worldMap === 'valley' && (
+      {/* Floating 3D-projected Valley Landmarks (Farmhouse Door, Kitchen, Farmer Tom, Dairy Cows, Chicken Coop) */}
+      {worldMap === 'valley' && !inHouse && (
         <>
+          <div
+            ref={valleyHomeLabelRef}
+            style={{
+              opacity:
+                valleyProx.nearHome &&
+                !phoneOpen &&
+                !homeSleepOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
+                  ? 1
+                  : 0,
+              pointerEvents:
+                valleyProx.nearHome &&
+                !phoneOpen &&
+                !homeSleepOpen &&
+                !kitchenModalOpen &&
+                !artisanModalOpen &&
+                !feedMillModalOpen &&
+                !farmerModalOpen &&
+                !activeAnimalModal
+                  ? 'auto'
+                  : 'none',
+            }}
+            className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+          >
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                handleEnterHouse();
+              }}
+              className="flex items-center gap-1.5 rounded-xl border-2 border-[#4F6D9A] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
+            >
+              <DoorOpen className="h-3.5 w-3.5 text-[#4F6D9A]" />
+              <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
+                Vào Nhà
+              </span>
+            </button>
+          </div>
+
           <div
             ref={valleyKitchenLabelRef}
             style={{
               opacity:
                 valleyProx.nearKitchen &&
                 !phoneOpen &&
+                !homeSleepOpen &&
                 !kitchenModalOpen &&
                 !artisanModalOpen &&
                 !feedMillModalOpen &&
@@ -2687,6 +3365,7 @@ export default function App() {
               pointerEvents:
                 valleyProx.nearKitchen &&
                 !phoneOpen &&
+                !homeSleepOpen &&
                 !kitchenModalOpen &&
                 !artisanModalOpen &&
                 !feedMillModalOpen &&
@@ -3099,6 +3778,62 @@ export default function App() {
         </button>
       </div>
 
+      {/* Floating 3D-projected Cave Mining Guide Sign Label */}
+      <div
+        ref={caveSignLabelRef}
+        style={{
+          opacity: nearCaveSign && inCave && !phoneOpen ? 1 : 0,
+          pointerEvents: nearCaveSign && inCave && !phoneOpen ? 'auto' : 'none',
+        }}
+        className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+      >
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            setPetMenuOpen(false);
+            setBackpackOpen(false);
+            setCaveGuideOpen(true);
+          }}
+          className="flex items-center gap-1.5 rounded-xl border-2 border-[#38BDF8] bg-[#FFFDF7] px-2.5 py-1 shadow-md active:scale-95"
+        >
+          <Pickaxe className="h-3.5 w-3.5 text-[#0284C7]" />
+          <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
+            Hướng dẫn đào quặng
+          </span>
+        </button>
+      </div>
+
+      {/* Floating 3D-projected Campfire Soup Pot Label */}
+      <div
+        ref={soupPotLabelRef}
+        style={{
+          opacity:
+            nearSoupPot && !inCave && worldMap === 'island' && !phoneOpen ? 1 : 0,
+          pointerEvents:
+            nearSoupPot && !inCave && worldMap === 'island' && !phoneOpen
+              ? 'auto'
+              : 'none',
+        }}
+        className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+      >
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            setPetMenuOpen(false);
+            setBackpackOpen(false);
+            setSoupPotOpen(true);
+          }}
+          className="flex items-center gap-1.5 rounded-xl border-2 border-[#EA580C] bg-[#FFFDF7] px-2.5 py-1 shadow-md active:scale-95"
+        >
+          <UtensilsCrossed className="h-3.5 w-3.5 text-[#C2410C]" />
+          <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
+            Nồi súp ấm áp
+          </span>
+        </button>
+      </div>
+
       {/* Floating 3D-projected Nearest Shopkeeper NPC Label */}
       <div
         ref={townNpcLabelRef}
@@ -3214,11 +3949,13 @@ export default function App() {
             }}
             fishRecords={townState.fishRecords}
             bugRecords={townState.bugRecords}
+            mushroomRecords={townState.mushroomRecords}
             cropRecords={townState.cropRecords}
             fishBasketCounts={fishBasketCounts}
             bugBasketCounts={bugBasketCounts}
             fishCatchCounts={townState.fishCatchCounts}
             bugCatchCounts={townState.bugCatchCounts}
+            mushroomCounts={townState.mushroomCounts}
             unlockedTops={townState.unlockedTops}
             unlockedBottoms={townState.unlockedBottoms}
             unlockedHats={townState.unlockedHats}
@@ -3289,7 +4026,9 @@ export default function App() {
                   >
                     {equippedStack.currentDurability <= 0
                       ? 'Hỏng'
-                      : equippedStack.currentDurability}
+                      : Number.isInteger(equippedStack.currentDurability)
+                        ? equippedStack.currentDurability
+                        : equippedStack.currentDurability.toFixed(1)}
                   </span>
                 </div>
               </div>
@@ -3309,7 +4048,7 @@ export default function App() {
         )}
 
         {/* World Watering Can Active Pill ("Cất bình") */}
-        {!phoneOpen && worldMap === 'valley' && holdingWateringCan && (
+        {!phoneOpen && worldMap === 'valley' && !inHouse && holdingWateringCan && (
           <button
             type="button"
             onClick={handleToggleWellWateringCan}
@@ -3318,6 +4057,91 @@ export default function App() {
             <Droplets className="h-4 w-4 shrink-0" />
             <span className="whitespace-nowrap">Bình tưới · Cất bình</span>
           </button>
+        )}
+
+        {/* In-House Controls (only shown when inside 3D house!) */}
+        {!phoneOpen && worldMap === 'valley' && inHouse && (
+          <div className="flex flex-col items-end gap-1.5">
+            <div className="flex flex-wrap items-center justify-end gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.tap();
+                  setHouseToolsOpen((prev) => !prev);
+                }}
+                className={`flex items-center gap-1.5 rounded-2xl border-2 px-3 py-1.5 text-[11px] font-extrabold shadow-md active:scale-95 ${
+                  houseToolsOpen || editFurnitureMode
+                    ? 'border-[#C87442] bg-[#FFF1E6] text-[#9E4E24]'
+                    : 'border-[#D9C6A8] bg-[#FFFDF8] text-[#4B3F35]'
+                }`}
+              >
+                <Home className="h-3.5 w-3.5" />
+                <span>Nhà & Đèn</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExitHouse}
+                className="flex items-center gap-1.5 rounded-2xl border-2 border-[#C87442] bg-[#FFFDF8] px-3 py-1.5 text-[11px] font-extrabold text-[#B55426] shadow-md active:scale-95"
+              >
+                <DoorOpen className="h-3.5 w-3.5" />
+                <span>Rời nhà</span>
+              </button>
+            </div>
+
+            {houseToolsOpen && (
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFX.tap();
+                    setEditFurnitureMode(false);
+                    setSelectedFurnitureId(null);
+                    setActiveDisplayFurnitureId(null);
+                    setFurnitureModalOpen(true);
+                  }}
+                  className="flex items-center gap-1.5 rounded-2xl border-2 border-[#D9824C] bg-[#FFF7EF] px-3 py-1.5 text-[11px] font-extrabold text-[#8A4A24] shadow-md active:scale-95"
+                >
+                  <Armchair className="h-3.5 w-3.5" />
+                  <span>Tủ nội thất</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleHouseLights}
+                  className={`flex items-center gap-1.5 rounded-2xl border-2 px-3 py-1.5 text-[11px] font-extrabold shadow-md active:scale-95 ${
+                    townState.houseLightsOn
+                      ? 'border-[#E6B84C] bg-[#FFF8DB] text-[#8C6214]'
+                      : 'border-[#B8B0A4] bg-[#EFECE6] text-[#5C544B]'
+                  }`}
+                >
+                  {townState.houseLightsOn ? (
+                    <Lightbulb className="h-3.5 w-3.5" />
+                  ) : (
+                    <LightbulbOff className="h-3.5 w-3.5" />
+                  )}
+                  <span>{townState.houseLightsOn ? 'Tắt đèn' : 'Bật đèn'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleToggleEditFurniture}
+                  className={`flex items-center gap-1.5 rounded-2xl border-2 px-3 py-1.5 text-[11px] font-extrabold shadow-md active:scale-95 ${
+                    editFurnitureMode
+                      ? 'border-[#469B6C] bg-[#E8F7EE] text-[#236544]'
+                      : 'border-[#C89B6E] bg-[#FFFDF8] text-[#6B4A2E]'
+                  }`}
+                >
+                  {editFurnitureMode ? (
+                    <Check className="h-3.5 w-3.5" />
+                  ) : (
+                    <Move className="h-3.5 w-3.5" />
+                  )}
+                  <span>{editFurnitureMode ? 'Xong' : 'Di chuyển'}</span>
+                </button>
+              </div>
+            )}
+          </div>
         )}
       </div>
 
@@ -3461,15 +4285,22 @@ export default function App() {
         (() => {
           const isDish = heldShowcaseCritter.kind === 'dish';
           const isCrop = heldShowcaseCritter.kind === 'crop';
+          const isMushroom = heldShowcaseCritter.kind === 'mushroom';
+          const cocoMeal = isDish
+            ? getRestaurantMealById(heldShowcaseCritter.id)
+            : undefined;
           const heldName = isDish
-            ? getKitchenRecipe(heldShowcaseCritter.id)?.name ??
+            ? cocoMeal?.name ??
+              getKitchenRecipe(heldShowcaseCritter.id)?.name ??
               getItemDisplayName(heldShowcaseCritter.id)
             : isCrop
               ? getCropById(heldShowcaseCritter.id)?.harvestName ??
                 heldShowcaseCritter.id
-              : heldShowcaseCritter.kind === 'fish'
-                ? getFishDef(heldShowcaseCritter.id).name
-                : getBugDef(heldShowcaseCritter.id).name;
+              : isMushroom
+                ? getMushroomDef(heldShowcaseCritter.id).name
+                : heldShowcaseCritter.kind === 'fish'
+                  ? getFishDef(heldShowcaseCritter.id).name
+                  : getBugDef(heldShowcaseCritter.id).name;
           return (
             <div className="fixed bottom-24 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-2xl border-2 border-[#7CC79D] bg-[#FFFDF7]/95 px-3 py-1.5 shadow-lg sm:bottom-6">
               <span className="flex items-center gap-1.5 whitespace-nowrap text-xs font-extrabold text-[#2D2620]">
@@ -3477,6 +4308,8 @@ export default function App() {
                   <UtensilsCrossed className="h-3.5 w-3.5 text-[#C25E3A]" />
                 ) : isCrop ? (
                   <Sprout className="h-3.5 w-3.5 text-[#4E9653]" />
+                ) : isMushroom ? (
+                  <Sparkles className="h-3.5 w-3.5 text-[#D9534F]" />
                 ) : heldShowcaseCritter.kind === 'fish' ? (
                   <Fish className="h-3.5 w-3.5 text-[#2B82A6]" />
                 ) : (
@@ -3493,7 +4326,7 @@ export default function App() {
                   onClick={() => handleEatDish(heldShowcaseCritter.id)}
                   className="whitespace-nowrap rounded-lg bg-[#D97706] px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-[#B45309] active:scale-95"
                 >
-                  Ăn ngay
+                  {cocoMeal ? `Ăn ngay (+${cocoMeal.energyGain}%)` : 'Ăn ngay'}
                 </button>
               ) : (
                 <button
@@ -3514,11 +4347,11 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setHeldShowcaseCritter(null);
-                  showToast('Đã bỏ xuống.');
+                  showToast(cocoMeal ? 'Đã bỏ món ăn.' : 'Đã bỏ xuống.');
                 }}
                 className="whitespace-nowrap rounded-lg bg-[#F5EDE0] px-2 py-1 text-[11px] font-extrabold text-[#5A4E43] hover:bg-[#EAE0CE] active:scale-95"
               >
-                Bỏ xuống
+                {cocoMeal ? 'Bỏ đi' : 'Bỏ xuống'}
               </button>
             </div>
           );
@@ -3532,7 +4365,7 @@ export default function App() {
         />
       </div>
 
-      {/* 4 Floating Per-Cushion Picnic Seat Buttons (shown only when standing very close & not seated) */}
+      {/* Floating Seat Buttons (Hilltop cushions, Restaurant chairs, and Lower Island Garden Swing) */}
       <div
         style={{
           opacity:
@@ -3556,7 +4389,12 @@ export default function App() {
                 e.stopPropagation();
                 setSelectedPicnicSeat(seat.id);
                 setPicnicSeatSignal((n) => n + 1);
-                setHappiness((h) => Math.min(100, h + 1));
+                if (seat.id === SWING_SEAT_ID) {
+                  setHappiness((h) => Math.min(100, h + 4));
+                  showToast('Đu đưa xích đu thật sảng khoái! (+Vui vẻ)');
+                } else {
+                  setHappiness((h) => Math.min(100, h + 1));
+                }
               }}
               style={{
                 borderColor: seat.color,
@@ -3685,6 +4523,154 @@ export default function App() {
         </section>
       )}
 
+      {/* Cave Mining Guide Signpost Modal */}
+      {caveGuideOpen && nearCaveSign && inCave && !phoneOpen && (
+        <div
+          className="fixed inset-0 z-30 flex items-center justify-center bg-[#0F172A]/45 p-4"
+          onPointerDown={() => setCaveGuideOpen(false)}
+        >
+          <section
+            aria-label="Hướng dẫn đào quặng hang động"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="w-full max-w-[360px] overflow-hidden rounded-3xl border-[3px] border-[#38BDF8] bg-[#FFFDF7] shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#E5DAC7] bg-[#F0F9FF] px-4 py-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0284C7] text-white">
+                  <Pickaxe className="h-4.5 w-4.5" />
+                </span>
+                <div>
+                  <h2 className="font-display text-sm font-extrabold leading-tight text-[#1E293B]">
+                    Cẩm Nang Đào Quặng Hang Động
+                  </h2>
+                  <p className="text-[11px] font-semibold text-[#475569]">
+                    Khoáng sản, bọ sáng & hồ nước ngầm
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCaveGuideOpen(false)}
+                aria-label="Đóng hướng dẫn hang động"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-[#E2E8F0] text-[#334155] hover:bg-[#CBD5E1] active:scale-95"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 p-4 text-xs leading-relaxed text-[#334155]">
+              <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5">
+                <p className="font-extrabold text-[#0F172A]">
+                  1. Cuốc Thường & Cuốc Đá
+                </p>
+                <p className="mt-0.5 text-[11.5px]">
+                  Đào các tảng đá lởm chởm trong hang sẽ rớt{' '}
+                  <span className="font-bold text-[#475569]">Đá</span>, có tỉ lệ ra{' '}
+                  <span className="font-bold text-[#B45309]">Quặng Sắt</span> và{' '}
+                  <span className="font-bold text-[#7C3AED]">Vỏ Ốc Hóa Thạch</span>.
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-2.5">
+                <p className="font-extrabold text-[#92400E]">
+                  2. Cuốc Sắt & Cuốc Vàng (Rèn tại Bruno)
+                </p>
+                <p className="mt-0.5 text-[11.5px]">
+                  Dùng <span className="font-bold">Quặng Sắt + Gỗ</span> tại Xưởng Rèn Bruno để chế Cuốc/Rìu/Cuốc vườn Sắt bền hơn. Cầm{' '}
+                  <span className="font-bold text-[#B45309]">Cuốc Sắt</span> (hoặc{' '}
+                  <span className="font-bold text-[#D97706]">Cuốc Vàng</span>) mới đào được{' '}
+                  <span className="font-bold text-[#D97706]">Quặng Vàng</span> và{' '}
+                  <span className="font-bold text-[#0284C7]">Kim Cương</span>!
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-[#BAE6FD] bg-[#F0F9FF] p-2.5">
+                <p className="font-extrabold text-[#0369A1]">
+                  3. Sinh vật phát sáng trong hang
+                </p>
+                <p className="mt-0.5 text-[11.5px]">
+                  Hãy mang theo <span className="font-bold">Vợt bắt bọ</span> và{' '}
+                  <span className="font-bold">Cần câu</span> để bắt các loài bọ phát sáng quanh hang và câu cá dạ quang tại hồ nước ngầm nhé!
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* Campfire Soup Pot Modal */}
+      {soupPotOpen && nearSoupPot && !inCave && worldMap === 'island' && !phoneOpen && (
+        <div
+          className="fixed inset-0 z-30 flex items-center justify-center bg-[#2D1E14]/40 p-4"
+          onPointerDown={() => setSoupPotOpen(false)}
+        >
+          <section
+            aria-label="Nồi súp lửa trại Đảo Mây"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="w-full max-w-[340px] overflow-hidden rounded-3xl border-[3px] border-[#EA580C] bg-[#FFFDF7] shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-[#FED7AA] bg-[#FFF7ED] px-4 py-3">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#EA580C] text-white">
+                  <UtensilsCrossed className="h-4.5 w-4.5" />
+                </span>
+                <div>
+                  <h2 className="font-display text-sm font-extrabold leading-tight text-[#431407]">
+                    Nồi Súp Nấm Ấm Áp
+                  </h2>
+                  <p className="text-[11px] font-semibold text-[#9A3412]">
+                    Đang sôi ùng ục bên bếp lửa trại
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSoupPotOpen(false)}
+                aria-label="Đóng nồi súp"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FFEDD5] text-[#7C2D12] hover:bg-[#FED7AA] active:scale-95"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 p-4">
+              <p className="rounded-2xl bg-[#FFF7ED] px-3 py-2.5 text-xs font-medium leading-relaxed text-[#5C3A21]">
+                Hương súp nấm thảo mộc thơm lừng tỏa ra ấm cả góc đảo! Múc một chén súp nóng để hồi lại sức lực và tinh thần ngay nhé.
+              </p>
+
+              <div className="flex items-center justify-center gap-2 text-[11px] font-extrabold">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-[#047857]">
+                  <Zap className="h-3.5 w-3.5" />
+                  +22% Thể lực
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF2F2] px-2.5 py-1 text-[#BE123C]">
+                  <Smile className="h-3.5 w-3.5" />
+                  +8% Vui vẻ
+                </span>
+              </div>
+
+              <button
+                type="button"
+                disabled={soupCooldownRemaining > 0}
+                onClick={handleDrinkCampfireSoup}
+                className={`flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-extrabold shadow-md transition-transform ${
+                  soupCooldownRemaining > 0
+                    ? 'cursor-not-allowed bg-[#E7E0D5] text-[#78716C]'
+                    : 'bg-[#EA580C] text-white hover:bg-[#C2410C] active:scale-95'
+                }`}
+              >
+                <UtensilsCrossed className="h-4 w-4" />
+                <span>
+                  {soupCooldownRemaining > 0
+                    ? `Đang ninh súp mới (${soupCooldownRemaining}s)...`
+                    : 'Múc 1 chén súp nóng ăn ngay'}
+                </span>
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
       {/* 9-Shop Interactive NPC Modal */}
       {activeTownNpcId && !phoneOpen && (
         <ShopNpcModal
@@ -3694,11 +4680,85 @@ export default function App() {
           onUpdateTownState={(updater) => setTownState((prev) => updater(prev))}
           onChangeOutfit={handleChangeOutfit}
           onAdjustStats={handleAdjustStats}
+          onBuyRestaurantMeal={handleBuyRestaurantMeal}
           onWaveNpc={(id) =>
             setTownNpcWaveSignal((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }))
           }
           onClose={() => setActiveTownNpcId(null)}
         />
+      )}
+
+      {/* Valley Farmhouse Bedroom Sleep Modal */}
+      {homeSleepOpen && !phoneOpen && (
+        <div
+          className="fixed inset-0 z-30 flex items-center justify-center bg-[#1E2B38]/40 p-4"
+          onPointerDown={() => setHomeSleepOpen(false)}
+        >
+          <section
+            aria-label="Phòng ngủ nông trại"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="w-full max-w-[350px] overflow-hidden rounded-3xl border-[3px] border-[#4F6D9A] bg-[#FFFDF7] shadow-2xl"
+          >
+            <div className="flex items-center justify-between bg-[#4F6D9A] px-4 py-3 text-white">
+              <div className="flex items-center gap-2">
+                <Moon className="h-4.5 w-4.5" />
+                <div>
+                  <h2 className="font-display text-sm font-extrabold leading-tight">
+                    Phòng Ngủ Nông Trại
+                  </h2>
+                  <p className="text-[10.5px] font-semibold text-white/85">
+                    Chiếc giường êm ấm bên hiên nhà
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHomeSleepOpen(false)}
+                aria-label="Đóng phòng ngủ"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 p-4">
+              <div className="rounded-2xl border border-[#DCE5F2] bg-[#F2F6FC] p-3">
+                <div className="mb-1 flex items-center justify-between text-xs font-extrabold text-[#2D3D57]">
+                  <span>Năng lượng hiện tại</span>
+                  <span className="tabular-nums">{energy}%</span>
+                </div>
+                <div className="h-2.5 overflow-hidden rounded-full bg-[#D7E2F0]">
+                  <div
+                    className="h-full rounded-full bg-[#469B6C] transition-all"
+                    style={{ width: `${energy}%` }}
+                  />
+                </div>
+              </div>
+
+              <p className="text-center text-xs font-medium leading-relaxed text-[#5A4E43]">
+                Đánh một giấc ngủ ngon trên giường để hồi đầy <b>100% Năng lượng</b> trước khi tiếp tục làm nông và khám phá đảo nhé!
+              </p>
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleSleepInBed}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#4F6D9A] py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#3F5980] active:scale-95"
+                >
+                  <Moon className="h-4 w-4" />
+                  <span>Ngủ trên giường (100%)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHomeSleepOpen(false)}
+                  className="rounded-2xl border border-[#DFD2BD] bg-[#FAF4E8] px-4 py-2.5 text-xs font-bold text-[#5A4E43] active:scale-95"
+                >
+                  Để sau
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
       )}
 
       {/* Backpack & Equipment Modal */}
@@ -3775,6 +4835,157 @@ export default function App() {
         onStartPlaceBush={handleStartPlaceBush}
         onBuyNectarBush={handleBuyNectarBush}
       />
+
+      {/* In-House Furniture Inventory Bag (ONLY inside house) */}
+      {worldMap === 'valley' && inHouse && furnitureModalOpen && !phoneOpen && (
+        <FurnitureModal
+          inventory={townState.furnitureInventory}
+          placed={townState.placedFurniture}
+          tab={furnitureModalTab}
+          onTabChange={setFurnitureModalTab}
+          onPlaceItem={handlePlaceFurniture}
+          onClose={() => setFurnitureModalOpen(false)}
+        />
+      )}
+
+      {/* In-House Interactive Display Picker (Dolls, Aquariums, Terrariums) */}
+      {worldMap === 'valley' &&
+        inHouse &&
+        activeDisplayFurniture &&
+        !phoneOpen && (
+          <FurnitureDisplayModal
+            furniture={activeDisplayFurniture}
+            townState={townState}
+            onUpdateItems={(items) =>
+              handleUpdateFurnitureDisplayItems(activeDisplayFurniture.instanceId, items)
+            }
+            onClose={() => setActiveDisplayFurnitureId(null)}
+          />
+        )}
+
+      {/* In-House Bottom Action Bars (Furniture Edit Bar OR Proximity Pills) */}
+      {worldMap === 'valley' &&
+        inHouse &&
+        !phoneOpen &&
+        !backpackOpen &&
+        !furnitureModalOpen &&
+        !activeDisplayFurniture &&
+        !kitchenModalOpen && (
+          <>
+            {editFurnitureMode ? (
+              <div className="fixed bottom-24 left-1/2 z-20 flex -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-2xl border-2 border-[#D99B62] bg-[#FFFDF7]/95 px-3 py-2 shadow-xl sm:bottom-6">
+                {selectedPlacedFurniture ? (
+                  <>
+                    <span className="max-w-[130px] truncate px-1 text-[11px] font-extrabold text-[#5A4430]">
+                      {FURNITURE_BY_ID[selectedPlacedFurniture.catalogId]?.name ?? 'Nội thất'}
+                    </span>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        handleRotateFurniture(selectedPlacedFurniture.instanceId);
+                      }}
+                      className="flex items-center gap-1 rounded-xl border border-[#DFCBB2] bg-[#FAF3E6] px-2.5 py-1 text-[11px] font-extrabold text-[#4B3F35] active:scale-95"
+                    >
+                      <RotateCw className="h-3.5 w-3.5" />
+                      <span>Xoay</span>
+                    </button>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        handleStowFurniture(selectedPlacedFurniture.instanceId);
+                      }}
+                      className="flex items-center gap-1 rounded-xl border border-[#E5B8B8] bg-[#FFF1F1] px-2.5 py-1 text-[11px] font-extrabold text-[#B83232] active:scale-95"
+                    >
+                      <PackageMinus className="h-3.5 w-3.5" />
+                      <span>Cất</span>
+                    </button>
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        setSelectedFurnitureId(null);
+                      }}
+                      className="rounded-xl border border-[#DFCBB2] bg-[#FFF8EB] px-2.5 py-1 text-[11px] font-extrabold text-[#7B5B3E] active:scale-95"
+                    >
+                      Đổi món
+                    </button>
+                  </>
+                ) : (
+                  <span className="px-1 text-[11px] font-bold text-[#6B5A48]">
+                    Chạm món đồ để di chuyển hoặc xoay
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    handleToggleEditFurniture();
+                  }}
+                  className="flex items-center gap-1 rounded-xl bg-[#469B6C] px-3 py-1 text-[11px] font-extrabold text-white active:scale-95"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  <span>Xong</span>
+                </button>
+              </div>
+            ) : (
+              (housePose !== null || nearbyHouseDoor !== null || nearbyHouseLamp !== null) && (
+                <div className="fixed bottom-24 left-1/2 z-20 flex -translate-x-1/2 flex-wrap items-center justify-center gap-2 sm:bottom-6">
+                  {housePose !== null && (
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        soundFX.tap();
+                        setHouseStandSignal((n) => n + 1);
+                      }}
+                      className="flex items-center gap-1.5 rounded-2xl border-2 border-[#C87442] bg-[#FFFDF7]/95 px-3.5 py-1.5 text-xs font-extrabold text-[#9E4E24] shadow-lg active:scale-95"
+                    >
+                      <span>Đứng dậy</span>
+                    </button>
+                  )}
+
+                  {nearbyHouseDoor && (
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        setHouseDoorToggleSignal((n) => n + 1);
+                      }}
+                      className="flex items-center gap-1.5 rounded-2xl border-2 border-[#8D6E63] bg-[#FFFDF7]/95 px-3.5 py-1.5 text-xs font-extrabold text-[#4B3F35] shadow-lg active:scale-95"
+                    >
+                      <DoorOpen className="h-3.5 w-3.5 text-[#8D6E63]" />
+                      <span>
+                        {nearbyHouseDoor.isOpen ? 'Đóng' : 'Mở'} {nearbyHouseDoor.label}
+                      </span>
+                    </button>
+                  )}
+
+                  {nearbyHouseLamp && (
+                    <button
+                      type="button"
+                      onPointerDown={(e) => {
+                        e.stopPropagation();
+                        setHouseLampToggleSignal((n) => n + 1);
+                      }}
+                      className="flex items-center gap-1.5 rounded-2xl border-2 border-[#E6B84C] bg-[#FFFDF7]/95 px-3.5 py-1.5 text-xs font-extrabold text-[#7D5712] shadow-lg active:scale-95"
+                    >
+                      {nearbyHouseLamp.isOn ? (
+                        <LightbulbOff className="h-3.5 w-3.5 text-[#8C6214]" />
+                      ) : (
+                        <Lightbulb className="h-3.5 w-3.5 text-[#D97706]" />
+                      )}
+                      <span>
+                        {nearbyHouseLamp.isOn ? 'Tắt' : 'Bật'} {nearbyHouseLamp.label}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              )
+            )}
+          </>
+        )}
 
       {/* Hot Air Balloon Destination Modal (Đảo Mây <-> Thung Lũng Nông Trại) */}
       {valleyModalOpen && !phoneOpen && (
@@ -3895,6 +5106,7 @@ export default function App() {
 
       {/* Valley Targeted Farm Plot Status Pill */}
       {worldMap === 'valley' &&
+        !inHouse &&
         nearbyFarmPlot &&
         !farmTrayMode &&
         !phoneOpen &&
@@ -3938,6 +5150,7 @@ export default function App() {
 
       {/* Hay Day Drag-to-Plant Seed Bag Tray & Drag-to-Harvest Sickle Tray */}
       {worldMap === 'valley' &&
+        !inHouse &&
         farmTrayMode &&
         !phoneOpen &&
         !backpackOpen &&
@@ -4193,8 +5406,9 @@ export default function App() {
         <div className="fixed bottom-5 right-4 z-10 flex flex-col items-end gap-2.5 sm:right-6">
           {/* Valley Hoe Single Tile + Hoe ALL Tiles ("Cuốc mọi ô") */}
           {worldMap === 'valley' &&
-            (equippedDef?.id === 'tool_hoe_wood' ||
-              equippedDef?.id === 'tool_hoe_stone') &&
+            !inHouse &&
+            equippedDef &&
+            isHoeTool(equippedDef.id) &&
             !farmTrayMode &&
             !phoneOpen &&
             !backpackOpen &&
@@ -4243,6 +5457,7 @@ export default function App() {
 
           {/* Valley Watering Can Button */}
           {worldMap === 'valley' &&
+            !inHouse &&
             holdingWateringCan &&
             nearbyFarmPlot &&
             nearbyFarmPlot.stage !== 'grass' &&
@@ -4273,6 +5488,7 @@ export default function App() {
 
           {/* Valley Fertilize Plot Button */}
           {worldMap === 'valley' &&
+            !inHouse &&
             nearbyFarmPlot &&
             (nearbyFarmPlot.stage === 'tilled' || nearbyFarmPlot.stage === 'planted') &&
             !nearbyFarmPlot.fertilized &&
@@ -4302,6 +5518,7 @@ export default function App() {
             )}
 
           {(worldMap === 'island' || worldMap === 'valley') &&
+            !inHouse &&
             equippedDef?.id === 'tool_rod_wood' &&
             (canFish || fishingPhase !== 'idle') &&
             !phoneOpen &&
@@ -4339,6 +5556,7 @@ export default function App() {
             )}
 
           {(worldMap === 'island' || worldMap === 'valley') &&
+            !inHouse &&
             equippedDef?.id === 'tool_net_wood' &&
             !phoneOpen &&
             !backpackOpen &&
@@ -4384,22 +5602,37 @@ export default function App() {
                   setHarvestSignal((n) => n + 1);
                 }}
                 aria-label={
-                  nearbyHarvestNode.kind === 'tree' ? 'Chặt gỗ' : 'Cuốc đá'
+                  nearbyHarvestNode.kind === 'mushroom'
+                    ? 'Hái nấm'
+                    : nearbyHarvestNode.kind === 'tree'
+                      ? 'Chặt gỗ'
+                      : 'Cuốc đá'
                 }
-                className="flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 border-[#C98548] bg-[#FFF8EB] text-[#8F4D1C] shadow-md active:scale-95 active:bg-[#D97A38] active:text-white"
+                className={`flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 shadow-md active:scale-95 ${
+                  nearbyHarvestNode.kind === 'mushroom'
+                    ? 'border-[#DC2626] bg-[#FFF1F2] text-[#9F1239] active:bg-[#DC2626] active:text-white'
+                    : 'border-[#C98548] bg-[#FFF8EB] text-[#8F4D1C] active:bg-[#D97A38] active:text-white'
+                }`}
               >
-                {nearbyHarvestNode.kind === 'tree' ? (
+                {nearbyHarvestNode.kind === 'mushroom' ? (
+                  <Sparkles className="h-5 w-5" />
+                ) : nearbyHarvestNode.kind === 'tree' ? (
                   <Axe className="h-5 w-5" />
                 ) : (
                   <Pickaxe className="h-5 w-5" />
                 )}
                 <span className="mt-0.5 text-[9.5px] font-extrabold leading-none">
-                  {nearbyHarvestNode.kind === 'tree' ? 'Chặt gỗ' : 'Cuốc đá'}
+                  {nearbyHarvestNode.kind === 'mushroom'
+                    ? 'Hái nấm'
+                    : nearbyHarvestNode.kind === 'tree'
+                      ? 'Chặt gỗ'
+                      : 'Cuốc đá'}
                 </span>
               </button>
             )}
 
           {worldMap === 'island' &&
+            !inCave &&
             nearbyFruitTree &&
             !phoneOpen &&
             !backpackOpen &&
@@ -4453,6 +5686,19 @@ export default function App() {
             <ArrowUp className="h-5 w-5" />
             <span className="text-[10px] font-bold leading-none">Nhảy</span>
           </button>
+        </div>
+      )}
+
+      {/* Calm Sleep Fade Curtain when resting on Valley Bedroom Bed */}
+      {sleepingCurtain && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#152036]/90 p-6 text-center text-white transition-opacity">
+          <Moon className="mb-3 h-12 w-12 animate-pulse text-[#FDE68A]" />
+          <p className="font-display text-base font-extrabold">
+            Đang nghỉ ngơi trên giường êm ái...
+          </p>
+          <p className="mt-1 text-xs font-semibold text-white/80">
+            Hồi phục 100% Năng lượng
+          </p>
         </div>
       )}
 

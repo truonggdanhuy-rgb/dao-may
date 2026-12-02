@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createToonMaterial } from '../engine/materials';
+import { buildMushroom3DMesh } from '../features/mushrooms/mushroomAssets';
+import { RARE_MUSHROOM_IDS } from '../features/mushrooms/mushroomCatalog';
 
 export type TreeFruitKind = 'none' | 'apple' | 'berry';
 
@@ -14,16 +16,20 @@ export interface CircleCollider {
 
 export interface HarvestNodeInfo {
   id: string;
-  kind: 'tree' | 'rock';
+  kind: 'tree' | 'rock' | 'mushroom';
   x: number;
   y: number;
   z: number;
   radius: number;
-  plateau: 'lower' | 'upper';
+  plateau: 'lower' | 'upper' | 'cave';
+  mushroomId?: string;
+  available?: boolean;
 }
 
 export interface HarvestNodeHandle extends HarvestNodeInfo {
   applyShake: (wobbleX: number, wobbleZ: number) => void;
+  harvestMushroom?: (nowMs: number) => boolean;
+  updateRegrow?: (nowMs: number) => void;
 }
 
 export interface FruitTreeInfo {
@@ -676,8 +682,65 @@ export function populateCohesiveIslandFlora(
       group.add(inst);
     });
 
-    // 4. Cute Spotted Mushrooms Near Tree Roots
-    const mushroomCoords: [number, number, number][] = [];
+    // 4. Interactive Foraging Mushrooms Near Tree Roots
+    // Common red/yellow/pink map caps -> all harvest into Nấm Thường (red icon),
+    // plus sparser distinct rare mushrooms near select tree trunks.
+    const commonCapColors = ['#E85A48', '#ECA044', '#EC7E8B'];
+    const MUSHROOM_REGROW_MS = 24000;
+    let mushroomSeq = 0;
+
+    const addInteractiveMushroom = (
+      mx: number,
+      mz: number,
+      ms: number,
+      mushroomId: string,
+      capVariant?: string,
+    ) => {
+      const gy = getHeight(mx, mz);
+      const meshGroup = buildMushroom3DMesh(mushroomId, capVariant);
+      meshGroup.position.set(mx, gy - 0.01, mz);
+      meshGroup.rotation.set(
+        (rand() - 0.5) * 0.1,
+        rand() * Math.PI * 2,
+        (rand() - 0.5) * 0.1,
+      );
+      meshGroup.scale.setScalar(ms * 1.15);
+      group.add(meshGroup);
+
+      const nodeIdx = mushroomSeq++;
+      const handle: HarvestNodeHandle = {
+        id: `${idPrefix}_mushroom_${nodeIdx}`,
+        kind: 'mushroom',
+        mushroomId,
+        available: true,
+        x: mx,
+        y: gy,
+        z: mz,
+        radius: 0.34,
+        plateau,
+        applyShake: (wobbleX: number, wobbleZ: number) => {
+          meshGroup.rotation.x = wobbleX;
+          meshGroup.rotation.z = wobbleZ;
+        },
+        harvestMushroom: (nowMs: number) => {
+          if (!handle.available) return false;
+          handle.available = false;
+          regrowAt = nowMs + MUSHROOM_REGROW_MS;
+          meshGroup.visible = false;
+          return true;
+        },
+        updateRegrow: (nowMs: number) => {
+          if (!handle.available && regrowAt > 0 && nowMs >= regrowAt) {
+            handle.available = true;
+            regrowAt = 0;
+            meshGroup.visible = true;
+          }
+        },
+      };
+      let regrowAt = 0;
+      opts.harvestNodes?.push(handle);
+    };
+
     opts.trees.forEach(([tx, tz, ts], idx) => {
       const clusterCount = idx % 2 === 0 ? 3 : 2;
       for (let m = 0; m < clusterCount; m++) {
@@ -686,91 +749,28 @@ export function populateCohesiveIslandFlora(
         const mx = tx + Math.cos(ma) * dist;
         const mz = tz + Math.sin(ma) * dist;
         if (opts.skipMushroom?.(mx, mz)) continue;
-        mushroomCoords.push([mx, mz, 0.78 + rand() * 0.42]);
+        addInteractiveMushroom(
+          mx,
+          mz,
+          0.95 + rand() * 0.35,
+          'mushroom_common',
+          commonCapColors[(idx + m) % commonCapColors.length],
+        );
+      }
+
+      // Sparser distinct-shaped rare mushroom near every 3rd tree
+      if (idx % 3 === 1 && RARE_MUSHROOM_IDS.length > 0) {
+        const rma = idx * 2.35 + 2.45;
+        const rDist = 0.88 * ts + 0.32;
+        const rmx = tx + Math.cos(rma) * rDist;
+        const rmz = tz + Math.sin(rma) * rDist;
+        if (!opts.skipMushroom?.(rmx, rmz)) {
+          const rareId =
+            RARE_MUSHROOM_IDS[Math.floor(idx / 3) % RARE_MUSHROOM_IDS.length];
+          addInteractiveMushroom(rmx, rmz, 1.15 + rand() * 0.2, rareId);
+        }
       }
     });
-
-    if (mushroomCoords.length > 0) {
-      const stalkPts = [
-        new THREE.Vector2(0.001, 0),
-        new THREE.Vector2(0.068, 0),
-        new THREE.Vector2(0.058, 0.08),
-        new THREE.Vector2(0.044, 0.18),
-        new THREE.Vector2(0.062, 0.2),
-        new THREE.Vector2(0.046, 0.24),
-        new THREE.Vector2(0.001, 0.24),
-      ];
-      const mushroomStalkGeo = new THREE.LatheGeometry(stalkPts, 10);
-
-      const capPts = [
-        new THREE.Vector2(0.001, 0.34),
-        new THREE.Vector2(0.09, 0.325),
-        new THREE.Vector2(0.15, 0.275),
-        new THREE.Vector2(0.165, 0.215),
-        new THREE.Vector2(0.135, 0.205),
-        new THREE.Vector2(0.001, 0.22),
-      ];
-      const mushroomCapGeo = new THREE.LatheGeometry(capPts, 14);
-
-      const spotParts: THREE.BufferGeometry[] = [];
-      const spotOffsets: [number, number, number, number][] = [
-        [0.06, 0.315, 0.04, 0.025],
-        [-0.08, 0.29, 0.06, 0.022],
-        [0.02, 0.285, -0.09, 0.024],
-        [-0.05, 0.31, -0.05, 0.018],
-        [0.1, 0.26, -0.02, 0.02],
-      ];
-      for (const [sx, sy, sz, sr] of spotOffsets) {
-        const s = new THREE.SphereGeometry(sr, 6, 5);
-        s.scale(1, 0.6, 1);
-        s.translate(sx, sy, sz);
-        spotParts.push(s);
-      }
-      const mushroomSpotsGeo = mergeClean(spotParts);
-
-      const mushStalkInst = new THREE.InstancedMesh(
-        mushroomStalkGeo,
-        createToonMaterial('#FBF2E1'),
-        mushroomCoords.length,
-      );
-      const mushCapInst = new THREE.InstancedMesh(
-        mushroomCapGeo,
-        createToonMaterial('#FFFFFF'),
-        mushroomCoords.length,
-      );
-      const mushSpotInst = new THREE.InstancedMesh(
-        mushroomSpotsGeo,
-        createToonMaterial('#FFFDF8'),
-        mushroomCoords.length,
-      );
-      const mushColors = [
-        new THREE.Color('#E85A48'),
-        new THREE.Color('#ECA044'),
-        new THREE.Color('#EC7E8B'),
-      ];
-
-      mushroomCoords.forEach(([mx, mz, ms], idx) => {
-        const gy = getHeight(mx, mz);
-        dummy.position.set(mx, gy - 0.015, mz);
-        dummy.rotation.set(
-          (rand() - 0.5) * 0.14,
-          rand() * Math.PI * 2,
-          (rand() - 0.5) * 0.14,
-        );
-        dummy.scale.setScalar(ms);
-        dummy.updateMatrix();
-        mushStalkInst.setMatrixAt(idx, dummy.matrix);
-        mushCapInst.setMatrixAt(idx, dummy.matrix);
-        mushSpotInst.setMatrixAt(idx, dummy.matrix);
-        mushCapInst.setColorAt(idx, mushColors[idx % mushColors.length]);
-      });
-      [mushStalkInst, mushCapInst, mushSpotInst].forEach((inst) => {
-        inst.instanceMatrix.needsUpdate = true;
-        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
-        inst.computeBoundingSphere();
-        group.add(inst);
-      });
-    }
   }
 
   // 5. Neat Animal-Crossing Flowering Shrubs (Cohesive Dome + Surface-Flush 5-Petal Flowers)
@@ -1008,5 +1008,282 @@ export function populateCohesiveIslandFlora(
     if (tuftInst.instanceColor) tuftInst.instanceColor.needsUpdate = true;
     tuftInst.computeBoundingSphere();
     group.add(tuftInst);
+  }
+}
+
+export type VariedBushKind = 'berry' | 'lavender' | 'camellia';
+
+export interface VariedBushSpec {
+  x: number;
+  z: number;
+  scale: number;
+  kind: VariedBushKind;
+}
+
+/**
+ * Adds 3 distinct, instanced botanical bush species (Berry Shrub, Lavender Clump,
+ * and Camellia Rose Shrub) for richer bug habitats without heavy draw calls.
+ */
+export function populateVariedBushes(
+  group: THREE.Group,
+  getHeight: (x: number, z: number) => number,
+  colliders: CircleCollider[],
+  specs: VariedBushSpec[],
+) {
+  if (specs.length === 0) return;
+
+  const berries = specs.filter((s) => s.kind === 'berry');
+  const lavenders = specs.filter((s) => s.kind === 'lavender');
+  const camellias = specs.filter((s) => s.kind === 'camellia');
+  const dummy = new THREE.Object3D();
+
+  // 1) BERRY SHRUB ("Bụi Quả Mọng Rừng")
+  if (berries.length > 0) {
+    const foliageParts: THREE.BufferGeometry[] = [];
+    for (const [ox, oy, oz, r] of [
+      [0, 0.27, 0, 0.38],
+      [-0.22, 0.21, 0.14, 0.25],
+      [0.24, 0.22, -0.1, 0.24],
+      [-0.08, 0.24, -0.22, 0.23],
+      [0.14, 0.36, 0.16, 0.22],
+    ]) {
+      const lobe = new THREE.SphereGeometry(r, 9, 7);
+      lobe.scale(1.06, 0.84, 1.04);
+      lobe.translate(ox, oy, oz);
+      foliageParts.push(lobe);
+    }
+    const baseGeo = mergeClean(foliageParts);
+
+    const berryClusterParts: THREE.BufferGeometry[] = [];
+    for (const [bx, by, bz] of [
+      [-0.25, 0.32, 0.24],
+      [-0.17, 0.36, 0.28],
+      [-0.21, 0.26, 0.3],
+      [0.26, 0.34, 0.16],
+      [0.31, 0.28, 0.1],
+      [0.08, 0.44, -0.21],
+      [0.14, 0.4, -0.25],
+      [-0.04, 0.48, 0.14],
+    ]) {
+      const bSphere = new THREE.SphereGeometry(0.052, 6, 5);
+      bSphere.translate(bx, by, bz);
+      berryClusterParts.push(bSphere);
+    }
+    const berriesGeo = mergeClean(berryClusterParts);
+
+    const foliageInst = new THREE.InstancedMesh(
+      baseGeo,
+      createToonMaterial('#FFFFFF'),
+      berries.length,
+    );
+    const berryInst = new THREE.InstancedMesh(
+      berriesGeo,
+      createToonMaterial('#FFFFFF'),
+      berries.length,
+    );
+
+    const bushGreens = [
+      new THREE.Color('#3F8D59'),
+      new THREE.Color('#4BA164'),
+      new THREE.Color('#357C4F'),
+    ];
+    const berryPalette = [
+      new THREE.Color('#4338CA'), // Blueberry indigo
+      new THREE.Color('#E11D48'), // Wild raspberry crimson
+      new THREE.Color('#6D28D9'), // Elderberry purple
+    ];
+
+    berries.forEach((b, idx) => {
+      const gy = getHeight(b.x, b.z);
+      dummy.position.set(b.x, gy - 0.02, b.z);
+      dummy.rotation.set(0, idx * 1.35, 0);
+      dummy.scale.setScalar(b.scale);
+      dummy.updateMatrix();
+      foliageInst.setMatrixAt(idx, dummy.matrix);
+      berryInst.setMatrixAt(idx, dummy.matrix);
+      foliageInst.setColorAt(idx, bushGreens[idx % bushGreens.length]);
+      berryInst.setColorAt(idx, berryPalette[idx % berryPalette.length]);
+      colliders.push({
+        x: b.x,
+        z: b.z,
+        radius: 0.43 * b.scale,
+        jumpTopY: gy + 0.56 * b.scale,
+      });
+    });
+
+    [foliageInst, berryInst].forEach((inst) => {
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.computeBoundingSphere();
+      group.add(inst);
+    });
+  }
+
+  // 2) LAVENDER CLUMP ("Khóm Oải Hương")
+  if (lavenders.length > 0) {
+    const moundParts: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      const leaf = new THREE.SphereGeometry(0.16, 7, 5);
+      leaf.scale(1.4, 0.58, 0.72);
+      leaf.rotateZ(0.28);
+      leaf.rotateY(a);
+      leaf.translate(Math.cos(a) * 0.16, 0.14, Math.sin(a) * 0.16);
+      moundParts.push(leaf);
+    }
+    const centerCushion = new THREE.SphereGeometry(0.28, 8, 6);
+    centerCushion.scale(1.05, 0.56, 1.05);
+    centerCushion.translate(0, 0.15, 0);
+    moundParts.push(centerCushion);
+    const moundGeo = mergeClean(moundParts);
+
+    const spikeParts: THREE.BufferGeometry[] = [];
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + (i % 2) * 0.25;
+      const r = i === 0 ? 0.04 : 0.15 + (i % 3) * 0.055;
+      const h = 0.44 + (i % 3) * 0.08;
+      const spike = new THREE.CapsuleGeometry(0.036, 0.16, 4, 6);
+      spike.translate(0, h, 0);
+      spike.rotateZ((i % 2 === 0 ? 1 : -1) * 0.12);
+      spike.rotateY(a);
+      spike.translate(Math.cos(a) * r, 0, Math.sin(a) * r);
+      spikeParts.push(spike);
+    }
+    const spikeGeo = mergeClean(spikeParts);
+
+    const moundInst = new THREE.InstancedMesh(
+      moundGeo,
+      createToonMaterial('#6B9E78'),
+      lavenders.length,
+    );
+    const spikeInst = new THREE.InstancedMesh(
+      spikeGeo,
+      createToonMaterial('#FFFFFF'),
+      lavenders.length,
+    );
+    const lavPalette = [
+      new THREE.Color('#9F7AEA'),
+      new THREE.Color('#B794F4'),
+      new THREE.Color('#805AD5'),
+    ];
+
+    lavenders.forEach((b, idx) => {
+      const gy = getHeight(b.x, b.z);
+      dummy.position.set(b.x, gy - 0.01, b.z);
+      dummy.rotation.set(0, idx * 1.15, 0);
+      dummy.scale.setScalar(b.scale);
+      dummy.updateMatrix();
+      moundInst.setMatrixAt(idx, dummy.matrix);
+      spikeInst.setMatrixAt(idx, dummy.matrix);
+      spikeInst.setColorAt(idx, lavPalette[idx % lavPalette.length]);
+      colliders.push({
+        x: b.x,
+        z: b.z,
+        radius: 0.38 * b.scale,
+        jumpTopY: gy + 0.52 * b.scale,
+      });
+    });
+
+    [moundInst, spikeInst].forEach((inst) => {
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.computeBoundingSphere();
+      group.add(inst);
+    });
+  }
+
+  // 3) CAMELLIA ROSE SHRUB ("Bụi Trà Mi")
+  if (camellias.length > 0) {
+    const camParts: THREE.BufferGeometry[] = [];
+    for (const [ox, oy, oz, r] of [
+      [0, 0.3, 0, 0.42],
+      [-0.24, 0.25, 0.14, 0.27],
+      [0.25, 0.26, -0.1, 0.26],
+      [0.06, 0.45, 0.06, 0.25],
+    ]) {
+      const lobe = new THREE.DodecahedronGeometry(r, 1);
+      lobe.scale(1.04, 0.86, 1.04);
+      lobe.translate(ox, oy, oz);
+      camParts.push(lobe);
+    }
+    const camLeafGeo = mergeClean(camParts);
+
+    const bloomParts: THREE.BufferGeometry[] = [];
+    const coreParts: THREE.BufferGeometry[] = [];
+    const up = new THREE.Vector3(0, 1, 0);
+    const dir = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    for (const [dx, dy, dz, sr] of [
+      [-0.55, 0.65, 0.52, 0.45],
+      [0.58, 0.62, 0.48, 0.44],
+      [0.12, 0.58, -0.78, 0.43],
+      [-0.1, 0.96, 0.22, 0.43],
+      [0.42, 0.85, -0.25, 0.42],
+    ]) {
+      dir.set(dx, dy, dz).normalize();
+      quat.setFromUnitVectors(up, dir);
+      const px = dir.x * sr;
+      const py = 0.28 + dir.y * (sr * 0.8);
+      const pz = dir.z * sr;
+
+      const rose = new THREE.DodecahedronGeometry(0.088, 0);
+      rose.scale(1.15, 0.65, 1.15);
+      rose.applyQuaternion(quat);
+      rose.translate(px, py, pz);
+      bloomParts.push(rose);
+
+      const bud = new THREE.SphereGeometry(0.042, 6, 5);
+      bud.applyQuaternion(quat);
+      bud.translate(px + dir.x * 0.025, py + dir.y * 0.025, pz + dir.z * 0.025);
+      coreParts.push(bud);
+    }
+    const camBloomGeo = mergeClean(bloomParts);
+    const camCoreGeo = mergeClean(coreParts);
+
+    const camLeafInst = new THREE.InstancedMesh(
+      camLeafGeo,
+      createToonMaterial('#2F7A4D'),
+      camellias.length,
+    );
+    const camBloomInst = new THREE.InstancedMesh(
+      camBloomGeo,
+      createToonMaterial('#FFFFFF'),
+      camellias.length,
+    );
+    const camCoreInst = new THREE.InstancedMesh(
+      camCoreGeo,
+      createToonMaterial('#FDE047'),
+      camellias.length,
+    );
+    const camPalette = [
+      new THREE.Color('#FB7185'), // Coral rose
+      new THREE.Color('#F43F5E'), // Deep camellia crimson
+      new THREE.Color('#FBB6CE'), // Soft sakura rose
+    ];
+
+    camellias.forEach((b, idx) => {
+      const gy = getHeight(b.x, b.z);
+      dummy.position.set(b.x, gy - 0.02, b.z);
+      dummy.rotation.set(0, idx * 1.55, 0);
+      dummy.scale.setScalar(b.scale);
+      dummy.updateMatrix();
+      camLeafInst.setMatrixAt(idx, dummy.matrix);
+      camBloomInst.setMatrixAt(idx, dummy.matrix);
+      camCoreInst.setMatrixAt(idx, dummy.matrix);
+      camBloomInst.setColorAt(idx, camPalette[idx % camPalette.length]);
+      colliders.push({
+        x: b.x,
+        z: b.z,
+        radius: 0.45 * b.scale,
+        jumpTopY: gy + 0.58 * b.scale,
+      });
+    });
+
+    [camLeafInst, camBloomInst, camCoreInst].forEach((inst) => {
+      inst.instanceMatrix.needsUpdate = true;
+      if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      inst.computeBoundingSphere();
+      group.add(inst);
+    });
   }
 }

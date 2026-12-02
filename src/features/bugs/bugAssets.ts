@@ -74,9 +74,12 @@ export function buildBug3DMesh(bugId: string): BugRigMesh {
   let wingLeftPivot: THREE.Group | null = null;
   let wingRightPivot: THREE.Group | null = null;
 
-  const primaryMat = createToonMaterial(def.primaryColor);
-  const secondaryMat = createToonMaterial(def.secondaryColor);
-  const accentMat = createToonMaterial(def.accentColor);
+  const glowOpts = def.glowColor
+    ? { emissive: def.glowColor, emissiveIntensity: 0.62 }
+    : {};
+  const primaryMat = createToonMaterial(def.primaryColor, glowOpts);
+  const secondaryMat = createToonMaterial(def.secondaryColor, glowOpts);
+  const accentMat = createToonMaterial(def.accentColor, glowOpts);
   const darkInkMat = createToonMaterial('#1E1B18');
   const whiteMat = createToonMaterial('#FFFFFF');
 
@@ -646,6 +649,20 @@ export function buildBug3DMesh(bugId: string): BugRigMesh {
         bodyPivot.add(spire);
       }
     }
+  }
+
+  if (def.glowColor) {
+    const aura = new THREE.Mesh(
+      new THREE.SphereGeometry(0.115, 10, 8),
+      new THREE.MeshBasicMaterial({
+        color: def.glowColor,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+      }),
+    );
+    aura.position.set(0, 0.02, 0);
+    bodyPivot.add(aura);
   }
 
   group.scale.setScalar(def.scale);
