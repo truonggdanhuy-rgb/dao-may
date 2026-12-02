@@ -4682,12 +4682,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         // Zero-GC 3D-to-2D projection for Lower Island Cozy Campfire Soup Pot
         let isNearSoupPot = false;
-        if (soupPotAnchor && !inCaveRuntime && !isClimbing && playerY < 5.5) {
+        if (soupPotAnchor && !inCaveRuntime && !isClimbing && !activeSeatId && playerY < 5.5) {
           const spDist = Math.hypot(
             charPos.x - soupPotAnchor.x,
             charPos.z - soupPotAnchor.z,
           );
-          if (spDist < 3.5) {
+          if (spDist < 2.9) {
             _balloonProj
               .set(soupPotAnchor.x, soupPotAnchor.y + 0.45, soupPotAnchor.z)
               .project(camera);

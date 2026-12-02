@@ -16,7 +16,6 @@ import {
   Egg,
   Fish,
   Flower2,
-  Hand,
   Home,
   LayoutGrid,
   Lightbulb,
@@ -4500,36 +4499,6 @@ export default function App() {
             <p className="mb-2 shrink-0 rounded-xl bg-[#F7EFE2] px-2.5 py-1.5 text-[11.5px] font-medium leading-snug text-[#3B3128]">
               {jacobMessage}
             </p>
-
-            <div className="mb-2 grid shrink-0 grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setJacobWaveSignal((n) => n + 1);
-                  setHappiness((h) => Math.min(100, h + 2));
-                  setJacobMessage(
-                    'Haha, chào bạn nhé! Chúc bạn câu được nhiều cá và bắt nhiều bọ trên Đảo Mây!',
-                  );
-                }}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-[#469B6C] bg-[#469B6C] px-2.5 py-1.5 text-xs font-bold text-white active:scale-95"
-              >
-                <Hand className="h-3.5 w-3.5" />
-                <span>Chào hỏi</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setJacobMessage(
-                    'Hiện chú chưa có nhiệm vụ nào mới. Bạn có thể bán cá và côn trùng cho chú tại đây nhé!',
-                  );
-                }}
-                className="flex items-center justify-center gap-1.5 rounded-xl border border-[#D9CCB8] bg-[#FAF4E8] px-2.5 py-1.5 text-xs font-bold text-[#4B3F35] hover:bg-[#F2E7D4] active:scale-95"
-              >
-                <ScrollText className="h-3.5 w-3.5 text-[#D97A38]" />
-                <span>Nhiệm vụ</span>
-              </button>
-            </div>
 
             <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-t border-[#ECE1CE] pt-2">
               <div className="flex items-center gap-1">

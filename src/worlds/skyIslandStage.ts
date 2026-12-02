@@ -152,6 +152,8 @@ const WATER_Y = -0.34;
 const BRIDGE_CENTER_X = -3.3;
 const BRIDGE_HALF_LEN = 2.42; // Spans cleanly from -5.72 to -0.88 onto solid grass banks
 const BRIDGE_HALF_WIDTH = 0.84;
+const SOUP_POT_X = -12.0;
+const SOUP_POT_Z = 6.2;
 
 // Winding path segments aligned straight into both bridge ramps, portal & vine!
 const PATH_POLYLINES: [number, number][][] = [
@@ -1330,6 +1332,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     if (getPathDistance(px, pz) < pathClear) return true;
     if (Math.abs(px - BRIDGE_CENTER_X) < 3.0 && Math.abs(pz) < 1.6) return true;
     if (Math.hypot(px - 6.6, pz + 5.6) < 2.35) return true; // Keep Hot Air Balloon pad clear
+    if (Math.hypot(px - SOUP_POT_X, pz - SOUP_POT_Z) < 1.7) return true; // Keep Soup Pot clearing open
     return false;
   };
 
@@ -1836,8 +1839,6 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   };
 
   // CUTE ANIMATED CAMPFIRE SOUP POT ("Nồi Súp Ấm Áp Đảo Mây")
-  const SOUP_POT_X = 0.62;
-  const SOUP_POT_Z = 4.25;
   const soupGroundY = getTerrainHeight(SOUP_POT_X, SOUP_POT_Z);
   const soupPotGroup = new THREE.Group();
   soupPotGroup.position.set(SOUP_POT_X, soupGroundY, SOUP_POT_Z);
