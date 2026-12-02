@@ -11,10 +11,13 @@ import {
 import {
   CAVE_CENTER_X,
   CAVE_CENTER_Z,
+  CAVE_FLORA_SPOTS,
   CAVE_FLOOR_Y,
   CAVE_ORE_BOULDER_SPECS,
   CAVE_POND_CENTER_X,
   CAVE_POND_CENTER_Z,
+  CAVE_WALK_RX,
+  CAVE_WALK_RZ,
 } from '../../worlds/caveInterior';
 
 export interface CaughtBugRoll {
@@ -314,13 +317,18 @@ function buildHabitats(
   addFrogSpot('upper', -10.5, -35.8, -11.4, -37.2, 11.4);
   addFrogSpot('upper', 18.2, -29.0, 19.4, -30.2, 11.4);
 
-  // --- CAVE GLOWING BUG HABITATS ---
-  addFly('cave', CAVE_POND_CENTER_X + 0.6, CAVE_POND_CENTER_Z - 1.2, 1.3, 0.95, CAVE_FLOOR_Y);
-  addFly('cave', CAVE_CENTER_X + 0.4, CAVE_CENTER_Z - 1.8, 1.8, 1.1, CAVE_FLOOR_Y);
-  addFly('cave', CAVE_CENTER_X + 2.5, CAVE_CENTER_Z + 3.4, 1.4, -1.0, CAVE_FLOOR_Y);
-  addFly('cave', CAVE_CENTER_X - 3.0, CAVE_CENTER_Z - 4.2, 1.25, 0.9, CAVE_FLOOR_Y);
-  CAVE_ORE_BOULDER_SPECS.slice(0, 4).forEach(([bx, bz, bs], idx) => {
-    if (idx % 2 === 0 || idx === 1) {
+  // --- CAVE WONDERLAND BUG HABITATS (Anchored over strange cave flora & pond blooms) ---
+  addFly('cave', CAVE_POND_CENTER_X - 0.8, CAVE_POND_CENTER_Z - 1.4, 1.4, 0.9, CAVE_FLOOR_Y);
+  addFly('cave', CAVE_POND_CENTER_X + 1.6, CAVE_POND_CENTER_Z + 1.2, 1.3, -1.0, CAVE_FLOOR_Y);
+  CAVE_FLORA_SPOTS.forEach((flora, idx) => {
+    if (idx % 2 === 0) {
+      const dx = idx % 4 === 0 ? 1.35 : -1.25;
+      const dz = idx % 3 === 0 ? 1.1 : -0.95;
+      addFly('cave', flora.x, flora.z, dx, dz, CAVE_FLOOR_Y);
+    }
+  });
+  CAVE_ORE_BOULDER_SPECS.forEach(([bx, bz, bs], idx) => {
+    if (idx % 2 === 0 || idx === 3) {
       addRockPerch('cave', bx - 0.55 * bs, bz + 0.55 * bs, 1.24 * bs, idx * 0.9, CAVE_FLOOR_Y);
     }
   });
@@ -344,7 +352,7 @@ export class BugWorldManager {
   // Richer natural bug population across both islands + glowing cavern bugs
   private readonly maxLowerActive = 8;
   private readonly maxUpperActive = 15;
-  private readonly maxCaveActive = 6;
+  private readonly maxCaveActive = 10;
 
   constructor(
     getGroundHeight: (x: number, z: number, currentY?: number) => number,
@@ -553,12 +561,14 @@ export class BugWorldManager {
       let rawX = slot.x + Math.sin(a) * jumpDist;
       let rawZ = slot.z + Math.cos(a) * jumpDist;
       if (slot.plateau === 'cave') {
-        const cnx = (rawX - CAVE_CENTER_X) / 8.8;
-        const cnz = (rawZ - CAVE_CENTER_Z) / 7.8;
+        const scurryRx = CAVE_WALK_RX - 2.4;
+        const scurryRz = CAVE_WALK_RZ - 2.4;
+        const cnx = (rawX - CAVE_CENTER_X) / scurryRx;
+        const cnz = (rawZ - CAVE_CENTER_Z) / scurryRz;
         const cNorm = Math.hypot(cnx, cnz);
         if (cNorm > 1) {
-          rawX = CAVE_CENTER_X + (cnx / cNorm) * 8.8;
-          rawZ = CAVE_CENTER_Z + (cnz / cNorm) * 7.8;
+          rawX = CAVE_CENTER_X + (cnx / cNorm) * scurryRx;
+          rawZ = CAVE_CENTER_Z + (cnz / cNorm) * scurryRz;
         }
       }
       const resolved =

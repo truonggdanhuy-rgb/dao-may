@@ -4586,11 +4586,11 @@ export default function App() {
 
               <div className="rounded-2xl border border-[#BAE6FD] bg-[#F0F9FF] p-2.5">
                 <p className="font-extrabold text-[#0369A1]">
-                  3. Sinh vật phát sáng trong hang
+                  3. Sinh vật & thực vật lạ thần tiên
                 </p>
                 <p className="mt-0.5 text-[11.5px]">
                   Hãy mang theo <span className="font-bold">Vợt bắt bọ</span> và{' '}
-                  <span className="font-bold">Cần câu</span> để bắt các loài bọ phát sáng quanh hang và câu cá dạ quang tại hồ nước ngầm nhé!
+                  <span className="font-bold">Cần câu</span> để bắt các loài bọ phát sáng quanh những khóm thực vật lạ và câu cá dạ quang tại hồ nước ngầm nhé! (Đá trên đảo chỉ cho Đá khoáng; quặng hiếm chỉ có trong hang!)
                 </p>
               </div>
             </div>
@@ -5606,7 +5606,9 @@ export default function App() {
                     ? 'Hái nấm'
                     : nearbyHarvestNode.kind === 'tree'
                       ? 'Chặt gỗ'
-                      : 'Cuốc đá'
+                      : nearbyHarvestNode.plateau === 'cave'
+                        ? 'Đào quặng'
+                        : 'Cuốc đá'
                 }
                 className={`flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 shadow-md active:scale-95 ${
                   nearbyHarvestNode.kind === 'mushroom'
@@ -5626,7 +5628,9 @@ export default function App() {
                     ? 'Hái nấm'
                     : nearbyHarvestNode.kind === 'tree'
                       ? 'Chặt gỗ'
-                      : 'Cuốc đá'}
+                      : nearbyHarvestNode.plateau === 'cave'
+                        ? 'Đào quặng'
+                        : 'Cuốc đá'}
                 </span>
               </button>
             )}

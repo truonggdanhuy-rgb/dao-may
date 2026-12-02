@@ -1099,7 +1099,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         landZ: number;
       }
       const dropPool: GroundDropSlot[] = [];
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 16; i++) {
         const dg = new THREE.Group();
         const meshes: Record<string, THREE.Group> = {};
         for (const id of DROP_ITEM_IDS) {
@@ -1144,6 +1144,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onCollectDropItemRef.current?.(itemId);
           return;
         }
+        const safeLanding = !houseStage
+          ? activeResolveCollision(lx, lz, 0.18, refY, 0)
+          : { x: lx, z: lz };
         slot.active = true;
         slot.itemId = itemId;
         slot.phase = 'arc';
@@ -1151,9 +1154,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         slot.startX = sx;
         slot.startY = sy;
         slot.startZ = sz;
-        slot.landX = lx;
-        slot.landZ = lz;
-        slot.landY = activeGroundHeight(lx, lz, refY) + 0.06;
+        slot.landX = safeLanding.x;
+        slot.landZ = safeLanding.z;
+        slot.landY = activeGroundHeight(safeLanding.x, safeLanding.z, refY) + 0.06;
         for (const id of DROP_ITEM_IDS) {
           if (slot.meshes[id]) {
             slot.meshes[id].visible = id === itemId;
@@ -1643,6 +1646,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         timer: number;
         hitDirX: number;
         hitDirZ: number;
+        toolId: string;
       } | null = null;
       let lastSurface: SurfaceType = stage
         ? stage.getSurfaceType(spawn.x, spawn.z, playerY)
@@ -2218,7 +2222,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             rig.root.position.x - caveSignAnchor.x,
             rig.root.position.z - caveSignAnchor.z,
           );
-          if (csDist <= 4.2) {
+          if (csDist <= 2.1) {
             const hits = _raycaster.intersectObjects(caveSignRayTargets, false);
             if (hits.length > 0) {
               onClosePetMenuRef.current?.();
@@ -2528,6 +2532,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                 timer: isMush ? 0.21 : 0.23,
                 hitDirX,
                 hitDirZ,
+                toolId,
               };
             }
           }
@@ -3104,7 +3109,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             camera.position.y = Math.max(camera.position.y, rig.root.position.y + 2.6);
           }
         }
-        controls.maxDistance = houseStage ? 26 : inCaveRuntime ? 18 : 58;
+        controls.maxDistance = houseStage ? 26 : inCaveRuntime ? 34 : 58;
 
         const airHeight = isClimbing ? 0 : Math.max(0, playerY - groundY);
 
@@ -3406,7 +3411,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         if (pendingImpact && stage) {
           pendingImpact.timer -= delta;
           if (pendingImpact.timer <= 0) {
-            const { node, hitDirX, hitDirZ } = pendingImpact;
+            const { node, hitDirX, hitDirZ, toolId } = pendingImpact;
             pendingImpact = null;
             const len = Math.hypot(hitDirX, hitDirZ) || 1;
             const normX = hitDirX / len;
@@ -3488,16 +3493,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                     playerY,
                   );
 
-                  // Cave boulder bonus ore & fossil drops
+                  // Cave-only bonus ore & fossil drops (island rocks strictly yield only mat_stone!)
                   const bonusItems: string[] = [];
-                  if (node.kind === 'rock' && node.plateau === 'cave') {
+                  if (node.kind === 'rock' && inCaveRuntime && node.plateau === 'cave') {
                     if (Math.random() < 0.48) {
                       bonusItems.push('ore_iron');
                     }
                     if (Math.random() < 0.18) {
                       bonusItems.push('mat_fossil_shell');
                     }
-                    const toolId = equippedToolIdRef.current;
                     if (toolId === 'tool_pick_iron' || toolId === 'tool_pick_gold') {
                       if (Math.random() < 0.28) {
                         bonusItems.push('ore_gold');
@@ -4346,7 +4350,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             charPos.x - caveSignAnchor.x,
             charPos.z - caveSignAnchor.z,
           );
-          if (csDist < 3.6) {
+          if (csDist < 1.65) {
             _balloonProj
               .set(caveSignAnchor.x, caveSignAnchor.y + 0.55, caveSignAnchor.z)
               .project(camera);

@@ -2253,15 +2253,15 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     const onBridge = getValleyBridgeY(rx, rz) !== null;
     if (!onBridge) {
       const wd = getValleyWaterDist(rx, rz);
-      if (wd < 1.24) {
+      if (wd < 1.04) {
         const cx = valleyBrookCenterX(rz);
         const sign = rx >= cx ? 1 : -1;
-        rx = cx + sign * 1.24;
+        rx = cx + sign * 1.04;
       }
     }
 
-    rx = THREE.MathUtils.clamp(rx, -10.2, 11.8);
-    rz = THREE.MathUtils.clamp(rz, -7.8, 7.2);
+    rx = THREE.MathUtils.clamp(rx, -13.4, 15.2);
+    rz = THREE.MathUtils.clamp(rz, -10.8, 10.4);
     return { x: rx, z: rz };
   };
 

@@ -8,30 +8,92 @@ export const CAVE_FLOOR_Y = -6.0;
 export const CAVE_PORTAL_CLIFF_Z = getSouthCliffFaceZ(CAVE_PORTAL_X, 0);
 export const CAVE_STAIR_TOP_Z = CAVE_PORTAL_CLIFF_Z + 0.36;
 export const CAVE_STAIR_BOT_Z = CAVE_PORTAL_CLIFF_Z - 6.84;
-export const CAVE_CENTER_X = CAVE_PORTAL_X;
-export const CAVE_CENTER_Z = CAVE_STAIR_BOT_Z - 10.6;
-export const CAVE_WALK_RX = 11.4;
-export const CAVE_WALK_RZ = 10.4;
 
-// Underground glowing fishing pond coordinates inside cavern
-export const CAVE_POND_CENTER_X = CAVE_CENTER_X - 5.2;
-export const CAVE_POND_CENTER_Z = CAVE_CENTER_Z + 0.6;
-export const CAVE_POND_RX = 2.95;
-export const CAVE_POND_RZ = 2.25;
+// Expanded 2x+ Enchanted Cave Wonderland dimensions
+export const CAVE_WALK_RX = 23.0;
+export const CAVE_WALK_RZ = 21.0;
+export const CAVE_CENTER_X = CAVE_PORTAL_X;
+export const CAVE_CENTER_Z = CAVE_STAIR_BOT_Z - 19.8;
+
+// Underground glowing fairy fishing pond (West enchanted glade)
+export const CAVE_POND_CENTER_X = CAVE_CENTER_X - 9.8;
+export const CAVE_POND_CENTER_Z = CAVE_CENTER_Z + 1.4;
+export const CAVE_POND_RX = 4.55;
+export const CAVE_POND_RZ = 3.45;
 export const CAVE_POND_WATER_Y = CAVE_FLOOR_Y + 0.04;
 
-// Cave mining signpost coordinates near bottom of stairs
-export const CAVE_SIGN_X = CAVE_CENTER_X + 2.45;
-export const CAVE_SIGN_Z = CAVE_STAIR_BOT_Z - 1.35;
+// Cave mining signpost tucked right beside the root corner of the stairs
+export const CAVE_SIGN_X = CAVE_PORTAL_X + 1.56;
+export const CAVE_SIGN_Z = CAVE_STAIR_BOT_Z - 0.14;
 
-// Cave ore boulder coordinates (6 large crystal-craggy boulders on East/North rim)
+export type CaveStrangePlantSpecies =
+  | 'bellflower'
+  | 'crystal_fern'
+  | 'moon_lotus'
+  | 'spore_coral';
+
+export interface CaveStrangePlantSpec {
+  id: string;
+  species: CaveStrangePlantSpecies;
+  name: string;
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  radius: number;
+  harvestable: boolean;
+}
+
+// Strange glowing fairy-cave flora spots (structured cleanly for future harvesting + cave bug habitats)
+export const CAVE_FLORA_SPOTS: CaveStrangePlantSpec[] = [
+  // Fairy Pond West & Shore Ring
+  { id: 'cave_flora_0', species: 'moon_lotus', name: 'Sen Ánh Trăng', x: CAVE_POND_CENTER_X - 5.1, y: CAVE_FLOOR_Y, z: CAVE_POND_CENTER_Z - 1.4, scale: 1.08, radius: 0.55, harvestable: true },
+  { id: 'cave_flora_1', species: 'bellflower', name: 'Chuông Đèn Thần Tiên', x: CAVE_POND_CENTER_X - 4.8, y: CAVE_FLOOR_Y, z: CAVE_POND_CENTER_Z + 2.6, scale: 1.12, radius: 0.45, harvestable: true },
+  { id: 'cave_flora_2', species: 'crystal_fern', name: 'Dương Xỉ Pha Lê', x: CAVE_POND_CENTER_X + 0.6, y: CAVE_FLOOR_Y, z: CAVE_POND_CENTER_Z + 4.3, scale: 1.05, radius: 0.48, harvestable: true },
+  { id: 'cave_flora_3', species: 'moon_lotus', name: 'Sen Ánh Trăng', x: CAVE_POND_CENTER_X + 4.8, y: CAVE_FLOOR_Y, z: CAVE_POND_CENTER_Z - 2.2, scale: 1.0, radius: 0.52, harvestable: true },
+  { id: 'cave_flora_4', species: 'spore_coral', name: 'San Hô Bào Tử', x: CAVE_POND_CENTER_X - 1.6, y: CAVE_FLOOR_Y, z: CAVE_POND_CENTER_Z - 4.4, scale: 1.15, radius: 0.5, harvestable: true },
+
+  // South-West & South-East Enchanted Corners beside Staircase
+  { id: 'cave_flora_5', species: 'bellflower', name: 'Chuông Đèn Thần Tiên', x: CAVE_CENTER_X - 7.8, y: CAVE_FLOOR_Y, z: CAVE_STAIR_BOT_Z - 1.2, scale: 1.16, radius: 0.46, harvestable: true },
+  { id: 'cave_flora_6', species: 'crystal_fern', name: 'Dương Xỉ Pha Lê', x: CAVE_CENTER_X - 11.4, y: CAVE_FLOOR_Y, z: CAVE_STAIR_BOT_Z - 4.2, scale: 1.1, radius: 0.48, harvestable: true },
+  { id: 'cave_flora_7', species: 'spore_coral', name: 'San Hô Bào Tử', x: CAVE_CENTER_X + 7.2, y: CAVE_FLOOR_Y, z: CAVE_STAIR_BOT_Z - 1.4, scale: 1.08, radius: 0.5, harvestable: true },
+  { id: 'cave_flora_8', species: 'bellflower', name: 'Chuông Đèn Thần Tiên', x: CAVE_CENTER_X + 11.8, y: CAVE_FLOOR_Y, z: CAVE_STAIR_BOT_Z - 4.6, scale: 1.12, radius: 0.45, harvestable: true },
+
+  // Central Fairy Glade & Stepping Trail
+  { id: 'cave_flora_9', species: 'moon_lotus', name: 'Sen Ánh Trăng', x: CAVE_CENTER_X - 2.6, y: CAVE_FLOOR_Y, z: CAVE_CENTER_Z + 6.4, scale: 1.04, radius: 0.52, harvestable: true },
+  { id: 'cave_flora_10', species: 'crystal_fern', name: 'Dương Xỉ Pha Lê', x: CAVE_CENTER_X + 3.2, y: CAVE_FLOOR_Y, z: CAVE_CENTER_Z + 5.8, scale: 1.08, radius: 0.48, harvestable: true },
+  { id: 'cave_flora_11', species: 'bellflower', name: 'Chuông Đèn Thần Tiên', x: CAVE_CENTER_X - 1.8, y: CAVE_FLOOR_Y, z: CAVE_CENTER_Z - 2.8, scale: 1.18, radius: 0.46, harvestable: true },
+  { id: 'cave_flora_12', species: 'spore_coral', name: 'San Hô Bào Tử', x: CAVE_CENTER_X + 2.8, y: CAVE_FLOOR_Y, z: CAVE_CENTER_Z - 4.2, scale: 1.14, radius: 0.5, harvestable: true },
+
+  // Deep North Crystal Wonderland Alcoves
+  { id: 'cave_flora_13', species: 'bellflower', name: 'Chuông Đèn Thần Tiên', x: CAVE_CENTER_X - 13.8, y: CAVE_FLOOR_Y, z: CAVE_CENTER_Z - 8.6, scale: 1.2, radius: 0.48, harvestable: true },
+  { id: 'cave_flora_14', species: 'moon_lotus', name: 'Sen Ánh Trăng', x: CAVE_CENTER_X - 9.2, y: CAVE_FLOOR_Y, z: CAVE_CENTER_Z - 12.8, scale: 1.12, radius: 0.55, harvestable: true },
+  { id: 'cave_flora_15', species: 'crystal_fern', name: 'Dương Xỉ Pha Lê', x: CAVE_CENTER_X - 3.8, y: CAVE_FLOOR_Y, z: CAVE_CENTER_Z - 14.6, scale: 1.15, radius: 0.5, harvestable: true },
+  { id: 'cave_flora_16', species: 'spore_coral', name: 'San Hô Bào Tử', x: CAVE_CENTER_X + 1.6, y: CAVE_FLOOR_Y, z: CAVE_CENTER_Z - 15.8, scale: 1.22, radius: 0.52, harvestable: true },
+  { id: 'cave_flora_17', species: 'bellflower', name: 'Chuông Đèn Thần Tiên', x: CAVE_CENTER_X + 7.6, y: CAVE_FLOOR_Y, z: CAVE_CENTER_Z - 13.4, scale: 1.16, radius: 0.48, harvestable: true },
+  { id: 'cave_flora_18', species: 'crystal_fern', name: 'Dương Xỉ Pha Lê', x: CAVE_CENTER_X + 12.6, y: CAVE_FLOOR_Y, z: CAVE_CENTER_Z - 9.8, scale: 1.14, radius: 0.48, harvestable: true },
+
+  // East Luminous Mineral Meadow
+  { id: 'cave_flora_19', species: 'moon_lotus', name: 'Sen Ánh Trăng', x: CAVE_CENTER_X + 9.4, y: CAVE_FLOOR_Y, z: CAVE_CENTER_Z - 2.4, scale: 1.1, radius: 0.54, harvestable: true },
+  { id: 'cave_flora_20', species: 'spore_coral', name: 'San Hô Bào Tử', x: CAVE_CENTER_X + 14.2, y: CAVE_FLOOR_Y, z: CAVE_CENTER_Z + 1.8, scale: 1.18, radius: 0.52, harvestable: true },
+  { id: 'cave_flora_21', species: 'bellflower', name: 'Chuông Đèn Thần Tiên', x: CAVE_CENTER_X + 10.6, y: CAVE_FLOOR_Y, z: CAVE_CENTER_Z + 6.8, scale: 1.1, radius: 0.46, harvestable: true },
+  { id: 'cave_flora_22', species: 'crystal_fern', name: 'Dương Xỉ Pha Lê', x: CAVE_CENTER_X + 15.8, y: CAVE_FLOOR_Y, z: CAVE_CENTER_Z - 4.8, scale: 1.08, radius: 0.48, harvestable: true },
+  { id: 'cave_flora_23', species: 'spore_coral', name: 'San Hô Bào Tử', x: CAVE_CENTER_X - 16.4, y: CAVE_FLOOR_Y, z: CAVE_CENTER_Z - 3.6, scale: 1.12, radius: 0.5, harvestable: true },
+];
+
+// 11 Rich Craggy Cave Ore Boulders spaced widely across the 2x Wonderland cavern
 export const CAVE_ORE_BOULDER_SPECS: [number, number, number][] = [
-  [CAVE_CENTER_X - 6.2, CAVE_CENTER_Z - 6.0, 1.05],
-  [CAVE_CENTER_X - 1.2, CAVE_CENTER_Z - 7.8, 1.12],
-  [CAVE_CENTER_X + 4.4, CAVE_CENTER_Z - 7.0, 1.08],
-  [CAVE_CENTER_X + 7.6, CAVE_CENTER_Z - 2.6, 1.14],
-  [CAVE_CENTER_X + 7.8, CAVE_CENTER_Z + 2.4, 1.04],
-  [CAVE_CENTER_X + 5.2, CAVE_CENTER_Z + 6.4, 1.06],
+  [CAVE_CENTER_X - 15.6, CAVE_CENTER_Z - 6.8, 1.08],
+  [CAVE_CENTER_X - 11.4, CAVE_CENTER_Z - 14.2, 1.14],
+  [CAVE_CENTER_X - 4.6, CAVE_CENTER_Z - 16.4, 1.1],
+  [CAVE_CENTER_X + 2.8, CAVE_CENTER_Z - 16.6, 1.16],
+  [CAVE_CENTER_X + 10.4, CAVE_CENTER_Z - 13.8, 1.12],
+  [CAVE_CENTER_X + 15.8, CAVE_CENTER_Z - 8.2, 1.15],
+  [CAVE_CENTER_X + 16.8, CAVE_CENTER_Z - 1.2, 1.08],
+  [CAVE_CENTER_X + 14.8, CAVE_CENTER_Z + 6.4, 1.1],
+  [CAVE_CENTER_X + 8.8, CAVE_CENTER_Z + 11.4, 1.05],
+  [CAVE_CENTER_X + 6.2, CAVE_CENTER_Z - 4.8, 1.04],
+  [CAVE_CENTER_X - 5.2, CAVE_CENTER_Z - 7.8, 1.06],
 ];
 
 export interface CavePondInfo {
@@ -74,15 +136,32 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
   return t * t * (3 - 2 * t);
 }
 
+function seededRand(seed: number): () => number {
+  let s = seed | 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) | 0;
+    return (s >>> 0) / 4294967296;
+  };
+}
+
+// Module-scope reusable scratch objects for zero-GC runtime animation
+const _moteMat4 = new THREE.Matrix4();
+const _motePos = new THREE.Vector3();
+const _moteQuat = new THREE.Quaternion();
+const _moteScale = new THREE.Vector3();
+const _moteEuler = new THREE.Euler();
+
 /**
  * Builds:
  * 1) Exterior Natural Stacked-Boulder Cave Mouth with draping vines, moss,
  *    multi-petal flowers, animated songbird, and shaded rocky threshold.
- * 2) Hidden Standalone Organic Vaulted Cavern Chamber featuring:
- *    - Large craggy faceted cave ore boulders studded with decorative glowing gold & diamonds
- *    - Small clickable mining guide signpost
- *    - Glowing underground pond for catching luminous cave fish
- *    - Wild stone stairs + strictly 2 pooled PointLights for rock-solid FPS on weak hardware
+ * 2) Expanded 2x+ Enchanted Cave Wonderland ("Vùng Đất Thần Tiên Hang Động"):
+ *    - Clean wall-integrated staircase doorway (no oversized pedestal cylinder or 3 boulders)
+ *    - 4 sparse delicate ceiling-hung lanterns + strictly 2 pooled PointLights for mobile FPS
+ *    - Multi-lobe vaulted cavern dome with crystal groves, stalactites, & glowing moss glades
+ *    - Enlarged bioluminescent Fairy Pond with lotus pads
+ *    - 4 distinct instanced strange underground plant species + glowing cave grasses
+ *    - 11 craggy ore boulders with gold & diamond accents + stair-root mining signpost
  */
 export function createCaveSystem(
   portalCliffZ: number,
@@ -99,20 +178,20 @@ export function createCaveSystem(
 
   // Descending staircase geometry (18 wild stone steps)
   const stepCount = 18;
-  const stairTopZ = portalCliffZ + 0.36; // landing y = portalBaseY (~0.0)
-  const stairBotZ = portalCliffZ - 6.84; // 18 * 0.40m = 7.20m long, floor y = -6.0
+  const stairTopZ = portalCliffZ + 0.36;
+  const stairBotZ = portalCliffZ - 6.84;
   const stepRise = (portalBaseY - CAVE_FLOOR_Y) / stepCount;
   const stepDepth = (stairTopZ - stairBotZ) / stepCount;
-  const stairWalkHalfW = 1.15;
+  const stairWalkHalfW = 1.18;
 
-  // Organic Circular/Oval Cavern Dimensions (14m+ walk radius, 13.5m high vaulted ceiling)
-  const cavCenterX = CAVE_PORTAL_X; // -5.6
-  const cavCenterZ = stairBotZ - 10.6;
+  // Expanded 2x+ Enchanted Cavern Dimensions
+  const cavCenterX = CAVE_CENTER_X;
+  const cavCenterZ = CAVE_CENTER_Z;
   const cavWalkRx = CAVE_WALK_RX;
   const cavWalkRz = CAVE_WALK_RZ;
-  const cavCeilingY = 7.6; // 13.6m above floor -> completely open & free 360° camera rotation
+  const cavCeilingY = 12.2; // 18.2m ceiling above floor for completely open camera rotation
 
-  // Materials
+  // Materials (Toon & Lambert for optimal old Android & iPad GPU perf)
   const extBoulderMatA = createToonMaterial('#767C85');
   const extBoulderMatB = createToonMaterial('#636973');
   const extBoulderMatC = createToonMaterial('#82878F');
@@ -125,16 +204,24 @@ export function createCaveSystem(
   const stepStoneMatA = createLambertMaterial('#8A919E');
   const stepStoneMatB = createLambertMaterial('#767E8B');
   const stepStoneMatC = createLambertMaterial('#959CA7');
-  const cavFloorMat = createLambertMaterial('#565E70');
+  const cavFloorMat = createLambertMaterial('#485066');
   const cavWallMat = createLambertMaterial('#FFFFFF', {
     vertexColors: true,
   });
   const ironMat = createLambertMaterial('#2D3138');
-  const lanternGlowMat = new THREE.MeshBasicMaterial({ color: '#FFEAA8' });
+  const lanternGlowMat = new THREE.MeshBasicMaterial({ color: '#FFF0B8' });
   const lanternRimMat = createLambertMaterial('#96663B');
-  const crystalMat = createLambertMaterial('#7CE3F5', {
+  const crystalCyanMat = createLambertMaterial('#7CE3F5', {
     emissive: '#1D6B82',
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0.52,
+  });
+  const crystalAmethystMat = createLambertMaterial('#C084FC', {
+    emissive: '#6B21A8',
+    emissiveIntensity: 0.48,
+  });
+  const crystalMintMat = createLambertMaterial('#6EE7B7', {
+    emissive: '#047857',
+    emissiveIntensity: 0.46,
   });
 
   // ---------------------------------------------------------------------------
@@ -434,65 +521,51 @@ export function createCaveSystem(
   portalGroup.add(archRoot);
 
   // ---------------------------------------------------------------------------
-  // 2. LANTERN POSTS (GROUNDED ON STONE PLINTHS — ZERO FLOATING LAMPS!)
+  // 2. POOLED LIGHTING (STRICTLY 2 POINT LIGHTS FOR LEGACY MOBILE & IPAD FPS)
   // ---------------------------------------------------------------------------
-  const lanternFlames: THREE.Mesh[] = [];
-  const buildStonePostLantern = (x: number, baseY: number, z: number) => {
-    const pGrp = new THREE.Group();
-    pGrp.position.set(x, baseY, z);
-
-    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 0.46, 7), stepStoneMatB);
-    plinth.position.y = 0.23;
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.085, 2.05, 7), ironMat);
-    pole.position.y = 1.44;
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.14, 8), ironMat);
-    cap.position.y = 2.62;
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.11, 0.24, 8), lanternGlowMat);
-    glass.position.y = 2.48;
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 0.06, 8), lanternRimMat);
-    base.position.y = 2.34;
-
-    pGrp.add(plinth, pole, cap, glass, base);
-    cavernGroup.add(pGrp);
-    lanternFlames.push(glass);
-  };
-
-  // Strictly 2 pooled PointLights covering stairs + vaulted organic cavern (never add more for GPU perf)
-  const stairLight = new THREE.PointLight('#FFCC78', 0, 36, 0.5);
-  stairLight.position.set(CAVE_PORTAL_X, 1.4, portalCliffZ - 2.6);
-  const cavernLight = new THREE.PointLight('#FFC770', 0, 48, 0.46);
-  cavernLight.position.set(cavCenterX, 3.2, cavCenterZ);
+  const stairLight = new THREE.PointLight('#FFCD7A', 0, 56, 0.45);
+  stairLight.position.set(CAVE_PORTAL_X, 2.2, portalCliffZ - 3.6);
+  const cavernLight = new THREE.PointLight('#E6D9FF', 0, 96, 0.36);
+  cavernLight.position.set(cavCenterX, 5.4, cavCenterZ);
   cavernGroup.add(stairLight, cavernLight);
 
   // ---------------------------------------------------------------------------
-  // 3. ORGANIC SCULPTED CAVERN SHELL (NON-BOXY MULTI-FACETED STONE DOME!)
+  // 3. ORGANIC SCULPTED ENCHANTED CAVERN SHELL (2X EXPANDED FAIRYLAND DOME)
   // ---------------------------------------------------------------------------
-  const segs = 22;
-  const wallRings = 7;
-  const shellRx = cavWalkRx + 2.4;
-  const shellRz = cavWalkRz + 4.4;
-  const shellCenterZ = cavCenterZ + 1.4;
+  const segs = 28;
+  const wallRings = 8;
+  const shellRx = cavWalkRx + 2.8;
+  const shellRz = cavWalkRz + 5.2;
+  const shellCenterZ = cavCenterZ + 3.2; // wraps behind stair top cleanly without blocking cam
   const shellPositions: number[] = [];
   const shellColors: number[] = [];
   const shellIndices: number[] = [];
 
-  const cCavBase = new THREE.Color('#474E5E');
-  const cCavMid = new THREE.Color('#535A6B');
-  const cCavHigh = new THREE.Color('#3B4150');
-  const cCavPeak = new THREE.Color('#2E3342');
+  const cCavBase = new THREE.Color('#3C4663');
+  const cCavMid = new THREE.Color('#4B4E75');
+  const cCavHigh = new THREE.Color('#2E3754');
+  const cCavPeak = new THREE.Color('#1E243B');
   const tmpC = new THREE.Color();
 
   const getCaveWallScale = (angle: number, fracY: number) => {
     const waveA = Math.sin(angle * 3 + 0.7) * 0.085;
     const waveB = Math.cos(angle * 5 - 1.1) * 0.055;
-    const strata = Math.sin(fracY * Math.PI * 3.0 + angle * 2.0) * 0.045;
-    const domeCurve = Math.sqrt(Math.max(0.06, 1 - Math.pow(fracY, 1.65)));
-    return (0.98 + waveA + waveB + strata) * domeCurve;
+    const strata = Math.sin(fracY * Math.PI * 3.0 + angle * 2.0) * 0.04;
+    const domeCurve = Math.sqrt(Math.max(0.06, 1 - Math.pow(fracY, 1.72)));
+    return (0.99 + waveA + waveB + strata) * domeCurve;
+  };
+
+  const getCeilingYAt = (px: number, pz: number): number => {
+    const nx = (px - cavCenterX) / shellRx;
+    const nz = (pz - shellCenterZ) / shellRz;
+    const rFrac = Math.min(0.95, Math.hypot(nx, nz));
+    const domeHeightFactor = Math.sqrt(Math.max(0.08, 1 - Math.pow(rFrac, 2.0)));
+    return THREE.MathUtils.lerp(CAVE_FLOOR_Y + 3.5, cavCeilingY + 1.1, domeHeightFactor);
   };
 
   for (let r = 0; r < wallRings; r++) {
     const fracY = r / (wallRings - 1);
-    const ringY = THREE.MathUtils.lerp(CAVE_FLOOR_Y - 0.5, cavCeilingY, Math.pow(fracY, 0.78));
+    const ringY = THREE.MathUtils.lerp(CAVE_FLOOR_Y - 0.5, cavCeilingY, Math.pow(fracY, 0.76));
     for (let s = 0; s < segs; s++) {
       const angle = (s / segs) * Math.PI * 2;
       const scale = getCaveWallScale(angle, fracY * 0.92);
@@ -502,18 +575,18 @@ export function createCaveSystem(
 
       const tintNoise = 0.5 + 0.5 * Math.sin(angle * 7 + r * 1.4);
       tmpC.copy(cCavBase).lerp(cCavMid, tintNoise);
-      if (fracY > 0.45) {
-        tmpC.lerp(cCavHigh, smoothstep(0.45, 0.85, fracY));
+      if (fracY > 0.42) {
+        tmpC.lerp(cCavHigh, smoothstep(0.42, 0.82, fracY));
       }
-      if (fracY > 0.8) {
-        tmpC.lerp(cCavPeak, smoothstep(0.8, 1.0, fracY));
+      if (fracY > 0.78) {
+        tmpC.lerp(cCavPeak, smoothstep(0.78, 1.0, fracY));
       }
       shellColors.push(tmpC.r, tmpC.g, tmpC.b);
     }
   }
 
   const domeApexIdx = shellPositions.length / 3;
-  shellPositions.push(cavCenterX, cavCeilingY + 1.4, shellCenterZ);
+  shellPositions.push(cavCenterX, cavCeilingY + 1.8, shellCenterZ);
   shellColors.push(cCavPeak.r, cCavPeak.g, cCavPeak.b);
 
   for (let r = 0; r < wallRings - 1; r++) {
@@ -543,90 +616,207 @@ export function createCaveSystem(
   shellGeo.computeVertexNormals();
   cavernGroup.add(new THREE.Mesh(shellGeo, cavWallMat));
 
+  // Main cavern floor disc + enchanted moss/mineral glade carpets (staggered Y to avoid Z-fighting)
   const floorDisc = new THREE.Mesh(
-    new THREE.CylinderGeometry(shellRx * 1.05, shellRx * 1.08, 0.8, 22),
+    new THREE.CylinderGeometry(shellRx * 1.06, shellRx * 1.08, 0.8, 28),
     cavFloorMat,
   );
   floorDisc.scale.set(1, 1, shellRz / shellRx);
   floorDisc.position.set(cavCenterX, CAVE_FLOOR_Y - 0.4, shellCenterZ);
   cavernGroup.add(floorDisc);
 
-  // Perimeter wild rock cliff clusters, stalactites & glowing crystals
-  const rockMatA = createLambertMaterial('#4B5263');
-  const rockMatB = createLambertMaterial('#586073');
-  const stalactiteGeo = new THREE.ConeGeometry(0.42, 2.2, 5);
-  const crystalGeo = new THREE.ConeGeometry(0.24, 1.15, 5);
+  const gladeSpecs: { x: number; z: number; rx: number; rz: number; rot: number; yOff: number; color: string }[] = [
+    { x: CAVE_POND_CENTER_X + 0.5, z: CAVE_POND_CENTER_Z, rx: 8.6, rz: 6.8, rot: 0.2, yOff: 0.012, color: '#24585A' },
+    { x: cavCenterX - 3.2, z: cavCenterZ - 11.8, rx: 10.4, rz: 6.8, rot: -0.25, yOff: 0.016, color: '#285C53' },
+    { x: cavCenterX + 10.6, z: cavCenterZ - 2.4, rx: 8.2, rz: 9.2, rot: 0.42, yOff: 0.02, color: '#334E68' },
+    { x: cavCenterX - 9.2, z: CAVE_STAIR_BOT_Z - 3.6, rx: 5.4, rz: 4.2, rot: -0.35, yOff: 0.024, color: '#2A5B52' },
+    { x: cavCenterX + 9.2, z: CAVE_STAIR_BOT_Z - 3.8, rx: 5.8, rz: 4.4, rot: 0.3, yOff: 0.026, color: '#2F5266' },
+  ];
+  const gladeCircleGeo = new THREE.CircleGeometry(1, 20);
+  for (const g of gladeSpecs) {
+    const disc = new THREE.Mesh(gladeCircleGeo, createLambertMaterial(g.color));
+    disc.rotation.x = -Math.PI * 0.5;
+    disc.rotation.z = g.rot;
+    disc.scale.set(g.rx, g.rz, 1);
+    disc.position.set(g.x, CAVE_FLOOR_Y + g.yOff, g.z);
+    cavernGroup.add(disc);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 4. HANGING CEILING LANTERNS (4 SPARSE WARM LANTERNS, ZERO POST PILLARS!)
+  // ---------------------------------------------------------------------------
+  const lanternFlames: THREE.Mesh[] = [];
+  const buildHangingLantern = (x: number, z: number, targetY: number) => {
+    const ceilY = getCeilingYAt(x, z);
+    const hangLen = Math.max(1.2, ceilY - targetY);
+    const lGrp = new THREE.Group();
+    lGrp.position.set(x, ceilY, z);
+
+    const anchorCap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.35, 6), ironMat);
+    anchorCap.rotation.x = Math.PI;
+    anchorCap.position.y = -0.14;
+
+    const chainRod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.028, 0.028, hangLen, 5),
+      ironMat,
+    );
+    chainRod.position.y = -hangLen * 0.5;
+
+    const hood = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.16, 8), ironMat);
+    hood.position.y = -hangLen - 0.06;
+
+    const glass = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.12, 0.28, 8),
+      lanternGlowMat,
+    );
+    glass.position.y = -hangLen - 0.22;
+
+    const rim = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.15, 0.12, 0.07, 8),
+      lanternRimMat,
+    );
+    rim.position.y = -hangLen - 0.38;
+
+    lGrp.add(anchorCap, chainRod, hood, glass, rim);
+    cavernGroup.add(lGrp);
+    lanternFlames.push(glass);
+  };
+
+  buildHangingLantern(CAVE_PORTAL_X - 1.55, stairBotZ + 2.2, CAVE_FLOOR_Y + 4.4);
+  buildHangingLantern(CAVE_POND_CENTER_X + 3.6, CAVE_POND_CENTER_Z + 1.8, CAVE_FLOOR_Y + 4.3);
+  buildHangingLantern(cavCenterX + 3.2, cavCenterZ - 1.2, CAVE_FLOOR_Y + 4.6);
+  buildHangingLantern(cavCenterX - 2.4, cavCenterZ - 12.2, CAVE_FLOOR_Y + 4.5);
+
+  // ---------------------------------------------------------------------------
+  // 5. PERIMETER ROCK LEDGES, INSTANCED STALACTITES & MULTI-HUED CRYSTALS
+  // ---------------------------------------------------------------------------
+  const rockMatA = createLambertMaterial('#464E63');
+  const rockMatB = createLambertMaterial('#525B73');
   const boulderClusterGeo = new THREE.DodecahedronGeometry(1.0, 0);
 
-  for (let i = 0; i < 16; i++) {
-    const angle = (i / 16) * Math.PI * 2 + 0.14;
-    if (Math.sin(angle) > 0.72) continue;
+  for (let i = 0; i < 20; i++) {
+    const angle = (i / 20) * Math.PI * 2 + 0.14;
+    if (Math.sin(angle) > 0.78) continue;
 
-    const rimDist = 0.92 + (i % 3) * 0.05;
-    const rx = cavCenterX + Math.cos(angle) * shellRx * rimDist;
-    const rz = shellCenterZ + Math.sin(angle) * shellRz * rimDist;
-    const h = 2.6 + (i % 4) * 1.1;
+    const scaleAtAngle = getCaveWallScale(angle, 0);
+    const rx = cavCenterX + Math.cos(angle) * shellRx * scaleAtAngle * 0.96;
+    const rz = shellCenterZ + Math.sin(angle) * shellRz * scaleAtAngle * 0.96;
+    const h = 3.2 + (i % 4) * 1.25;
 
     const ledgeRock = new THREE.Mesh(boulderClusterGeo, i % 2 === 0 ? rockMatA : rockMatB);
-    ledgeRock.scale.set(1.6 + (i % 2) * 0.5, h * 0.55, 1.5 + ((i + 1) % 2) * 0.4);
-    ledgeRock.rotation.set((i % 3) * 0.18, angle + 0.5, ((i + 1) % 3) * 0.14);
+    ledgeRock.scale.set(2.1 + (i % 2) * 0.65, h * 0.58, 1.9 + ((i + 1) % 2) * 0.5);
+    ledgeRock.rotation.set((i % 3) * 0.16, angle + 0.5, ((i + 1) % 3) * 0.12);
     ledgeRock.position.set(rx, CAVE_FLOOR_Y + h * 0.42, rz);
     cavernGroup.add(ledgeRock);
-
-    if (i % 2 === 0) {
-      for (let c = 0; c < 3; c++) {
-        const cr = new THREE.Mesh(crystalGeo, crystalMat);
-        cr.scale.setScalar(0.65 + c * 0.22);
-        cr.position.set(
-          rx - Math.cos(angle) * 0.95 + (c - 1) * 0.28,
-          CAVE_FLOOR_Y + 0.45 + c * 0.1,
-          rz - Math.sin(angle) * 0.95,
-        );
-        cr.rotation.set(0.25 - c * 0.12, angle, (c - 1) * 0.28);
-        cavernGroup.add(cr);
-      }
-    }
   }
 
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 + 0.3;
-    const distFrac = 0.35 + (i % 3) * 0.18;
+  // Instanced Ceiling Stalactites (1 draw call for 20 stalactites)
+  const stalactiteGeo = new THREE.ConeGeometry(0.45, 2.5, 5);
+  const stalactiteInst = new THREE.InstancedMesh(stalactiteGeo, rockMatA, 20);
+  const randStal = seededRand(4041);
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2 + randStal() * 0.2;
+    const distFrac = 0.28 + (i % 4) * 0.16;
     const sx = cavCenterX + Math.cos(a) * shellRx * distFrac;
     const sz = shellCenterZ + Math.sin(a) * shellRz * distFrac;
-    const st = new THREE.Mesh(stalactiteGeo, i % 2 === 0 ? rockMatA : rockMatB);
-    st.rotation.x = Math.PI;
-    st.scale.set(0.8 + (i % 3) * 0.35, 0.7 + (i % 2) * 0.5, 0.8 + (i % 3) * 0.35);
-    st.position.set(sx, cavCeilingY - 0.55, sz);
-    cavernGroup.add(st);
+    const cy = getCeilingYAt(sx, sz);
+    const sc = 0.72 + randStal() * 0.65;
+    _motePos.set(sx, cy - 0.65 * sc, sz);
+    _moteEuler.set(Math.PI + (randStal() - 0.5) * 0.12, randStal() * Math.PI, (randStal() - 0.5) * 0.12);
+    _moteQuat.setFromEuler(_moteEuler);
+    _moteScale.set(sc * 0.95, sc * 1.15, sc * 0.95);
+    _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+    stalactiteInst.setMatrixAt(i, _moteMat4);
+  }
+  stalactiteInst.instanceMatrix.needsUpdate = true;
+  stalactiteInst.computeBoundingSphere();
+  cavernGroup.add(stalactiteInst);
+
+  // Instanced Luminous Crystal Groves around perimeter (3 draw calls total!)
+  const crystalGeo = new THREE.ConeGeometry(0.26, 1.32, 5);
+  const crystalClusters = [
+    { mat: crystalCyanMat, count: 36, seed: 101 },
+    { mat: crystalAmethystMat, count: 28, seed: 202 },
+    { mat: crystalMintMat, count: 24, seed: 303 },
+  ];
+  for (let b = 0; b < crystalClusters.length; b++) {
+    const cfg = crystalClusters[b];
+    const rng = seededRand(cfg.seed);
+    const inst = new THREE.InstancedMesh(crystalGeo, cfg.mat, cfg.count);
+    let idx = 0;
+    const groupCount = Math.floor(cfg.count / 3);
+    for (let g = 0; g < groupCount; g++) {
+      const ang = ((g + b * 0.33) / groupCount) * Math.PI * 2 + 0.2;
+      if (Math.sin(ang) > 0.75) {
+        // Redirect south stair gap crystals to scenic NE/NW/W corners
+        const altAng = ang + Math.PI;
+        const wScale = getCaveWallScale(altAng, 0);
+        const cx = cavCenterX + Math.cos(altAng) * shellRx * wScale * 0.87;
+        const cz = shellCenterZ + Math.sin(altAng) * shellRz * wScale * 0.87;
+        for (let k = 0; k < 3; k++) {
+          const sc = 0.72 + rng() * 0.75;
+          _motePos.set(cx + (k - 1) * 0.34, CAVE_FLOOR_Y + sc * 0.55, cz + (rng() - 0.5) * 0.35);
+          _moteEuler.set((rng() - 0.5) * 0.4, rng() * Math.PI, (k - 1) * 0.28);
+          _moteQuat.setFromEuler(_moteEuler);
+          _moteScale.set(sc * 0.85, sc * 1.15, sc * 0.85);
+          _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+          inst.setMatrixAt(idx++, _moteMat4);
+        }
+        continue;
+      }
+      const wScale = getCaveWallScale(ang, 0);
+      const cx = cavCenterX + Math.cos(ang) * shellRx * wScale * 0.88;
+      const cz = shellCenterZ + Math.sin(ang) * shellRz * wScale * 0.88;
+      for (let k = 0; k < 3; k++) {
+        const sc = 0.75 + rng() * 0.85;
+        _motePos.set(cx + (k - 1) * 0.36, CAVE_FLOOR_Y + sc * 0.55, cz + (rng() - 0.5) * 0.4);
+        _moteEuler.set((rng() - 0.5) * 0.42, rng() * Math.PI, (k - 1) * 0.3);
+        _moteQuat.setFromEuler(_moteEuler);
+        _moteScale.set(sc * 0.88, sc * 1.2, sc * 0.88);
+        _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+        inst.setMatrixAt(idx++, _moteMat4);
+      }
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
+    cavernGroup.add(inst);
   }
 
-  // Natural mossy rocky arch framing the South exit at the top of the stairs
+  // ---------------------------------------------------------------------------
+  // 6. CLEAN WALL-INTEGRATED EXIT DOORWAY & WILD STONE STAIRS (NO GIANT PEDESTAL/3 ROCKS!)
+  // ---------------------------------------------------------------------------
   const exitArchY = portalBaseY;
-  const exitArchZ = stairTopZ + 0.85;
-  addBoulder(cavernGroup, CAVE_PORTAL_X - 1.55, exitArchY + 0.9, exitArchZ, 1.3, 1.7, 1.1, 0.1, 0.4, 0, rockMatA);
-  addBoulder(cavernGroup, CAVE_PORTAL_X + 1.55, exitArchY + 0.9, exitArchZ, 1.3, 1.7, 1.1, -0.1, -0.4, 0, rockMatA);
-  addBoulder(cavernGroup, CAVE_PORTAL_X, exitArchY + 2.45, exitArchZ, 2.2, 0.95, 1.15, 0, 0.2, 0, rockMatB);
-  const exitGlowDoor = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.1, 2.3),
-    new THREE.MeshBasicMaterial({ color: '#BCE8FC', side: THREE.DoubleSide }),
+  const exitArchZ = stairTopZ + 0.56;
+
+  // Sleek recessed stone doorway piers flush against the stair top width (zero oversized cylinder or 3 rocks)
+  const portalStoneMat = createLambertMaterial('#363D4F');
+  const portalLintelMat = createLambertMaterial('#464E63');
+  const leftJamb = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.38, 0.76), portalStoneMat);
+  leftJamb.position.set(CAVE_PORTAL_X - 1.24, exitArchY + 1.18, exitArchZ - 0.12);
+  const rightJamb = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.38, 0.76), portalStoneMat);
+  rightJamb.position.set(CAVE_PORTAL_X + 1.24, exitArchY + 1.18, exitArchZ - 0.12);
+  const topLintel = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.34, 0.82), portalLintelMat);
+  topLintel.position.set(CAVE_PORTAL_X, exitArchY + 2.42, exitArchZ - 0.12);
+
+  // Subtle moss trim over the doorway lintel
+  const lintelMoss = new THREE.Mesh(
+    new THREE.SphereGeometry(0.8, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.48),
+    extMossMatB,
   );
-  exitGlowDoor.position.set(CAVE_PORTAL_X, exitArchY + 1.15, exitArchZ - 0.12);
+  lintelMoss.scale.set(1.5, 0.25, 0.55);
+  lintelMoss.position.set(CAVE_PORTAL_X, exitArchY + 2.58, exitArchZ - 0.08);
+  cavernGroup.add(leftJamb, rightJamb, topLintel, lintelMoss);
+
+  const exitGlowDoor = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.12, 2.28),
+    new THREE.MeshBasicMaterial({ color: '#C4ECFF', side: THREE.DoubleSide }),
+  );
+  exitGlowDoor.position.set(CAVE_PORTAL_X, exitArchY + 1.14, exitArchZ - 0.34);
   cavernGroup.add(exitGlowDoor);
 
-  const terraceH = portalBaseY - CAVE_FLOOR_Y + 0.08;
-  const landingBank = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.4, 2.9, terraceH, 8),
-    rockMatA,
-  );
-  landingBank.position.set(CAVE_PORTAL_X, CAVE_FLOOR_Y + terraceH * 0.5 - 0.04, stairTopZ + 0.9);
-  cavernGroup.add(landingBank);
-
-  // ---------------------------------------------------------------------------
-  // 4. WILD STONE STAIRCASE — ZERO Z-FIGHTING & EXACT SURFACE HEIGHT!
-  // ---------------------------------------------------------------------------
   const slabMats = [stepStoneMatA, stepStoneMatB, stepStoneMatC];
-  const curbRockGeo = new THREE.DodecahedronGeometry(0.32, 0);
-  const mossTuftGeo = new THREE.SphereGeometry(0.15, 6, 4, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  const curbRockGeo = new THREE.DodecahedronGeometry(0.28, 0);
+  const mossTuftGeo = new THREE.SphereGeometry(0.14, 6, 4, 0, Math.PI * 2, 0, Math.PI * 0.5);
 
   const stepTopAtIndex = (idx: number) => portalBaseY - (idx + 1) * stepRise;
 
@@ -636,7 +826,7 @@ export function createCaveSystem(
 
     const colH = Math.max(0.25, exactTopY - CAVE_FLOOR_Y - 0.12);
     const supportCol = new THREE.Mesh(
-      new THREE.BoxGeometry(2.65, colH, stepDepth - 0.02),
+      new THREE.BoxGeometry(2.58, colH, stepDepth - 0.02),
       cavFloorMat,
     );
     supportCol.position.set(CAVE_PORTAL_X, CAVE_FLOOR_Y + colH * 0.5 - 0.05, sz);
@@ -664,68 +854,46 @@ export function createCaveSystem(
 
     for (const side of [-1, 1]) {
       const curb = new THREE.Mesh(curbRockGeo, slabMats[(i + (side > 0 ? 1 : 0)) % 3]);
-      curb.scale.set(1.14, 0.75 + (i % 3) * 0.1, 0.94);
+      curb.scale.set(1.06, 0.72 + (i % 3) * 0.08, 0.92);
       curb.rotation.set(i * 0.4, side * 0.6, i * 0.3);
-      curb.position.set(CAVE_PORTAL_X + side * 1.46, exactTopY - 0.02, sz);
+      curb.position.set(CAVE_PORTAL_X + side * 1.42, exactTopY - 0.02, sz);
       cavernGroup.add(curb);
 
       if ((i + (side > 0 ? 1 : 0)) % 4 === 0) {
         const stepMoss = new THREE.Mesh(mossTuftGeo, extMossMatB);
-        stepMoss.scale.set(1.1, 0.5, 0.9);
-        stepMoss.position.set(CAVE_PORTAL_X + side * 1.4, exactTopY + 0.12, sz + 0.04);
+        stepMoss.scale.set(1.05, 0.46, 0.85);
+        stepMoss.position.set(CAVE_PORTAL_X + side * 1.38, exactTopY + 0.11, sz + 0.04);
         cavernGroup.add(stepMoss);
       }
     }
   }
 
-  const stairPlinthA = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.46, 0.58, Math.max(0.4, stepTopAtIndex(3) - CAVE_FLOOR_Y), 7),
-    rockMatA,
-  );
-  stairPlinthA.position.set(
-    CAVE_PORTAL_X - 1.72,
-    (stepTopAtIndex(3) + CAVE_FLOOR_Y) * 0.5,
-    stairTopZ - 3.5 * stepDepth,
-  );
-  cavernGroup.add(stairPlinthA);
-  buildStonePostLantern(CAVE_PORTAL_X - 1.72, stepTopAtIndex(3), stairTopZ - 3.5 * stepDepth);
-
-  const stairPlinthB = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.46, 0.58, Math.max(0.4, stepTopAtIndex(11) - CAVE_FLOOR_Y), 7),
-    rockMatA,
-  );
-  stairPlinthB.position.set(
-    CAVE_PORTAL_X + 1.72,
-    (stepTopAtIndex(11) + CAVE_FLOOR_Y) * 0.5,
-    stairTopZ - 11.5 * stepDepth,
-  );
-  cavernGroup.add(stairPlinthB);
-  buildStonePostLantern(CAVE_PORTAL_X + 1.72, stepTopAtIndex(11), stairTopZ - 11.5 * stepDepth);
-
-  const cavernLanternAngles = [2.25, 2.95, 3.7, 5.72, 0.15, 0.85];
-  for (const ang of cavernLanternAngles) {
-    const lx = cavCenterX + Math.cos(ang) * (cavWalkRx - 0.55);
-    const lz = cavCenterZ + Math.sin(ang) * (cavWalkRz - 0.55);
-    buildStonePostLantern(lx, CAVE_FLOOR_Y, lz);
-  }
-
-  // Subtle flat basalt flagstones across central cavern path
-  const tileGeo = new THREE.CylinderGeometry(1.05, 1.15, 0.05, 8);
-  const tileMat = createLambertMaterial('#626A7D');
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 1.4 - 0.8;
-    const d = 2.6 + (i % 2) * 1.9;
-    const tx = cavCenterX + 0.6 + Math.cos(a) * d;
-    const tz = cavCenterZ + Math.sin(a) * d;
+  // Flat scenic stepping flagstones leading out from the stair base across the enchanted cavern
+  const tileGeo = new THREE.CylinderGeometry(1.05, 1.15, 0.045, 8);
+  const tileMat = createLambertMaterial('#5D667D');
+  const pathTileCoords: [number, number, number][] = [
+    [CAVE_PORTAL_X, stairBotZ - 1.6, 0.95],
+    [CAVE_PORTAL_X - 0.8, stairBotZ - 4.2, 0.9],
+    [CAVE_PORTAL_X - 3.6, stairBotZ - 6.8, 0.88],
+    [CAVE_PORTAL_X - 6.4, stairBotZ - 9.8, 0.92],
+    [CAVE_PORTAL_X + 1.8, stairBotZ - 6.6, 0.9],
+    [CAVE_PORTAL_X + 4.8, stairBotZ - 10.6, 0.96],
+    [CAVE_PORTAL_X + 2.2, cavCenterZ - 4.8, 0.94],
+    [CAVE_PORTAL_X - 2.6, cavCenterZ - 9.4, 0.92],
+    [CAVE_PORTAL_X + 7.8, cavCenterZ - 2.2, 0.88],
+    [CAVE_PORTAL_X + 10.6, cavCenterZ - 6.4, 0.86],
+  ];
+  for (let i = 0; i < pathTileCoords.length; i++) {
+    const [tx, tz, sc] = pathTileCoords[i];
     const tile = new THREE.Mesh(tileGeo, tileMat);
-    tile.scale.set(0.85 + (i % 3) * 0.2, 1, 0.75 + (i % 2) * 0.2);
-    tile.position.set(tx, CAVE_FLOOR_Y + 0.028, tz);
-    tile.rotation.y = i * 0.9;
+    tile.scale.set(sc * (0.9 + (i % 3) * 0.12), 1, sc * (0.8 + (i % 2) * 0.14));
+    tile.position.set(tx, CAVE_FLOOR_Y + 0.024, tz);
+    tile.rotation.y = i * 0.85;
     cavernGroup.add(tile);
   }
 
   // ---------------------------------------------------------------------------
-  // 5. UNDERGROUND GLOWING FISHING POND (WEST SIDE OF CAVERN)
+  // 7. ENCHANTED FAIRY FISHING POND (WEST COVE OF WONDERLAND)
   // ---------------------------------------------------------------------------
   const pondX = CAVE_POND_CENTER_X;
   const pondZ = CAVE_POND_CENTER_Z;
@@ -735,66 +903,91 @@ export function createCaveSystem(
   pondGroup.position.set(pondX, CAVE_FLOOR_Y, pondZ);
   cavernGroup.add(pondGroup);
 
-  // Dark deep stone basin floor slightly below glowing surface
-  const pondBasinMat = new THREE.MeshBasicMaterial({ color: '#092B3E' });
-  const pondBasin = new THREE.Mesh(new THREE.CircleGeometry(1, 20), pondBasinMat);
+  const pondBasinMat = new THREE.MeshBasicMaterial({ color: '#08273A' });
+  const pondBasin = new THREE.Mesh(new THREE.CircleGeometry(1, 24), pondBasinMat);
   pondBasin.rotation.x = -Math.PI * 0.5;
   pondBasin.scale.set(pondRx, pondRz, 1);
   pondBasin.position.y = 0.015;
   pondGroup.add(pondBasin);
 
-  // Translucent luminous teal water surface
   const pondWaterMat = new THREE.MeshBasicMaterial({
-    color: '#2ED3E6',
+    color: '#2CE0F2',
     transparent: true,
     opacity: 0.78,
   });
-  const pondWater = new THREE.Mesh(new THREE.CircleGeometry(0.98, 22), pondWaterMat);
+  const pondWater = new THREE.Mesh(new THREE.CircleGeometry(0.98, 26), pondWaterMat);
   pondWater.rotation.x = -Math.PI * 0.5;
   pondWater.scale.set(pondRx, pondRz, 1);
   pondWater.position.y = 0.04;
   pondGroup.add(pondWater);
 
-  // Gentle expanding bioluminescent water ripple rings (animated in update)
+  // Expanding bioluminescent water ripples
   const pondRipples: THREE.Mesh[] = [];
-  const rippleGeo = new THREE.RingGeometry(0.32, 0.38, 18);
+  const rippleGeo = new THREE.RingGeometry(0.36, 0.44, 20);
   const rippleMat = new THREE.MeshBasicMaterial({
-    color: '#A5F3FC',
+    color: '#B8FAFF',
     transparent: true,
-    opacity: 0.45,
+    opacity: 0.48,
     side: THREE.DoubleSide,
   });
-  for (let r = 0; r < 2; r++) {
+  for (let r = 0; r < 3; r++) {
     const rp = new THREE.Mesh(rippleGeo, rippleMat);
     rp.rotation.x = -Math.PI * 0.5;
-    rp.position.set(r === 0 ? -0.45 : 0.65, 0.052, r === 0 ? 0.25 : -0.35);
+    rp.position.set((r - 1) * 1.15, 0.054, (r % 2 === 0 ? 0.55 : -0.65));
     pondGroup.add(rp);
     pondRipples.push(rp);
   }
 
-  // Rocky mossy stones & glowing pond crystals rimming the water bank
+  // Luminous lily pads & floating fairy pond blossoms
+  const padMat = createToonMaterial('#2DD4BF', { emissive: '#0D9488', emissiveIntensity: 0.35 });
+  const padFlowerMat = createToonMaterial('#F9A8D4', { emissive: '#DB2777', emissiveIntensity: 0.42 });
+  const lilyOffsets: [number, number, number][] = [
+    [-1.9, 1.0, 0.44],
+    [1.8, -1.1, 0.38],
+    [-0.9, -1.6, 0.42],
+    [2.3, 0.85, 0.35],
+    [0.2, 1.8, 0.4],
+  ];
+  const padGeo = new THREE.CylinderGeometry(1, 1, 0.03, 10);
+  const padBlossomGeo = new THREE.ConeGeometry(0.16, 0.14, 6);
+  for (let i = 0; i < lilyOffsets.length; i++) {
+    const [lx, lz, ls] = lilyOffsets[i];
+    const pad = new THREE.Mesh(padGeo, padMat);
+    pad.scale.set(ls, 1, ls * 0.88);
+    pad.position.set(lx, 0.056, lz);
+    pad.rotation.y = i * 1.1;
+    pondGroup.add(pad);
+    if (i % 2 === 0) {
+      const fl = new THREE.Mesh(padBlossomGeo, padFlowerMat);
+      fl.rotation.x = Math.PI;
+      fl.position.set(lx, 0.13, lz);
+      pondGroup.add(fl);
+    }
+  }
+
+  // Shoreline rocks & glowing water crystals around pond rim
   const pondRimMatA = createLambertMaterial('#5B657A');
   const pondRimMatB = createLambertMaterial('#495163');
   const pondCrystalGlow = createLambertMaterial('#67E8F9', {
     emissive: '#0891B2',
     emissiveIntensity: 0.65,
   });
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2;
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
     const rx = Math.cos(a) * (pondRx + 0.18);
     const rz = Math.sin(a) * (pondRz + 0.16);
     const rimRock = new THREE.Mesh(
       new THREE.DodecahedronGeometry(0.38, 0),
       i % 2 === 0 ? pondRimMatA : pondRimMatB,
     );
-    rimRock.scale.set(1.25 + (i % 3) * 0.2, 0.48 + (i % 2) * 0.16, 1.05);
+    rimRock.scale.set(1.25 + (i % 3) * 0.2, 0.46 + (i % 2) * 0.15, 1.05);
     rimRock.rotation.set(0.1 * i, a, 0.08 * i);
-    rimRock.position.set(rx, 0.14, rz);
+    rimRock.position.set(rx, 0.13, rz);
     pondGroup.add(rimRock);
 
-    if (i % 5 === 1) {
-      const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), pondCrystalGlow);
-      cr.scale.set(0.85, 1.85, 0.85);
+    if (i % 4 === 1) {
+      const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), pondCrystalGlow);
+      cr.scale.set(0.85, 1.9, 0.85);
       cr.position.set(rx * 0.98, 0.28, rz * 0.98);
       cr.rotation.z = Math.cos(a) * -0.25;
       pondGroup.add(cr);
@@ -802,7 +995,306 @@ export function createCaveSystem(
   }
 
   // ---------------------------------------------------------------------------
-  // 6. LARGE CRAGGY CAVERN ORE BOULDERS + DECORATIVE GOLD & DIAMONDS!
+  // 8. STRANGE GLOWING CAVE GRASSES & "THỰC VẬT LẠ" (4 INSTANCED WONDERLAND SPECIES!)
+  // ---------------------------------------------------------------------------
+  // 8A. Strange Bioluminescent Cave Grasses (2 InstancedMesh batches = 2 draw calls for 160 tufts!)
+  const grassBladeGeo = new THREE.ConeGeometry(0.085, 0.52, 4);
+  grassBladeGeo.translate(0, 0.26, 0);
+  const grassTealMat = createLambertMaterial('#34D399', {
+    emissive: '#059669',
+    emissiveIntensity: 0.42,
+  });
+  const grassVioletMat = createLambertMaterial('#818CF8', {
+    emissive: '#4338CA',
+    emissiveIntensity: 0.45,
+  });
+
+  const grassPerBatch = 90;
+  const grassInstTeal = new THREE.InstancedMesh(grassBladeGeo, grassTealMat, grassPerBatch);
+  const grassInstViolet = new THREE.InstancedMesh(grassBladeGeo, grassVioletMat, grassPerBatch);
+  const grassRng = seededRand(8811);
+
+  for (let batch = 0; batch < 2; batch++) {
+    const inst = batch === 0 ? grassInstTeal : grassInstViolet;
+    let placed = 0;
+    let guard = 0;
+    while (placed < grassPerBatch && guard < 900) {
+      guard++;
+      const a = grassRng() * Math.PI * 2;
+      const rr = 0.25 + Math.sqrt(grassRng()) * 0.72;
+      const gx = cavCenterX + Math.cos(a) * cavWalkRx * rr;
+      const gz = cavCenterZ + Math.sin(a) * cavWalkRz * rr;
+      // Avoid spawning inside pond or on stairs
+      const pNorm = Math.hypot((gx - pondX) / (pondRx + 0.5), (gz - pondZ) / (pondRz + 0.5));
+      if (pNorm < 1.04) continue;
+      if (gz > stairBotZ - 0.8 && Math.abs(gx - CAVE_PORTAL_X) < 2.2) continue;
+
+      const sc = 0.65 + grassRng() * 0.85;
+      _motePos.set(gx, CAVE_FLOOR_Y + 0.01, gz);
+      _moteEuler.set((grassRng() - 0.5) * 0.42, grassRng() * Math.PI * 2, (grassRng() - 0.5) * 0.42);
+      _moteQuat.setFromEuler(_moteEuler);
+      _moteScale.set(sc * 0.9, sc * (0.85 + grassRng() * 0.5), sc * 0.9);
+      _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+      inst.setMatrixAt(placed++, _moteMat4);
+    }
+    inst.count = placed;
+    inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
+    cavernGroup.add(inst);
+  }
+
+  // Glowing moss pillow cushions (1 draw call for 48 moss clusters)
+  const mossPillowGeo = new THREE.SphereGeometry(0.32, 7, 5, 0, Math.PI * 2, 0, Math.PI * 0.5);
+  const mossPillowMat = createLambertMaterial('#2DD4BF', {
+    emissive: '#0F766E',
+    emissiveIntensity: 0.36,
+  });
+  const mossPillowInst = new THREE.InstancedMesh(mossPillowGeo, mossPillowMat, 48);
+  const mossRng = seededRand(5150);
+  let mossPlaced = 0;
+  for (let i = 0; i < 48; i++) {
+    const spot = CAVE_FLORA_SPOTS[i % CAVE_FLORA_SPOTS.length];
+    const ang = mossRng() * Math.PI * 2;
+    const dist = 0.45 + mossRng() * 0.85;
+    const mx = spot.x + Math.cos(ang) * dist;
+    const mz = spot.z + Math.sin(ang) * dist;
+    const sc = 0.72 + mossRng() * 0.78;
+    _motePos.set(mx, CAVE_FLOOR_Y + 0.01, mz);
+    _moteEuler.set(0, mossRng() * Math.PI * 2, 0);
+    _moteQuat.setFromEuler(_moteEuler);
+    _moteScale.set(sc, sc * 0.48, sc * 0.88);
+    _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+    mossPillowInst.setMatrixAt(mossPlaced++, _moteMat4);
+  }
+  mossPillowInst.count = mossPlaced;
+  mossPillowInst.instanceMatrix.needsUpdate = true;
+  mossPillowInst.computeBoundingSphere();
+  cavernGroup.add(mossPillowInst);
+
+  // 8B. 4 Distinct Instanced "Thực Vật Lạ" Species (Structured cleanly & ultra-lightweight!)
+  const bellSpots = CAVE_FLORA_SPOTS.filter((f) => f.species === 'bellflower');
+  const fernSpots = CAVE_FLORA_SPOTS.filter((f) => f.species === 'crystal_fern');
+  const lotusSpots = CAVE_FLORA_SPOTS.filter((f) => f.species === 'moon_lotus');
+  const coralSpots = CAVE_FLORA_SPOTS.filter((f) => f.species === 'spore_coral');
+
+  const plantStemMat = createToonMaterial('#1F7A6E', { emissive: '#0F4C46', emissiveIntensity: 0.35 });
+  const bellGlowMat = createLambertMaterial('#7DD3FC', { emissive: '#0284C7', emissiveIntensity: 0.75 });
+  const fernFrondMat = createLambertMaterial('#5EEAD4', { emissive: '#0D9488', emissiveIntensity: 0.55 });
+  const lotusPadMat = createToonMaterial('#312E81', { emissive: '#1E1B4B', emissiveIntensity: 0.3 });
+  const lotusPetalMat = createLambertMaterial('#F0ABFC', { emissive: '#A21CAF', emissiveIntensity: 0.6 });
+  const coralStalkMat = createLambertMaterial('#A78BFA', { emissive: '#5B21B6', emissiveIntensity: 0.48 });
+  const coralCapMat = createLambertMaterial('#67E8F9', { emissive: '#0891B2', emissiveIntensity: 0.78 });
+
+  // 1) Chuông Đèn Thần Tiên (Bellflower)
+  if (bellSpots.length > 0) {
+    const stemGeo = new THREE.CylinderGeometry(0.04, 0.065, 1.05, 6);
+    stemGeo.translate(0, 0.52, 0);
+    const bellGeo = new THREE.ConeGeometry(0.22, 0.34, 7);
+    const leafPadGeo = new THREE.ConeGeometry(0.14, 0.42, 4);
+    leafPadGeo.translate(0, 0.21, 0);
+
+    const stems = new THREE.InstancedMesh(stemGeo, plantStemMat, bellSpots.length);
+    const bells = new THREE.InstancedMesh(bellGeo, bellGlowMat, bellSpots.length * 2);
+    const leaves = new THREE.InstancedMesh(leafPadGeo, fernFrondMat, bellSpots.length * 2);
+
+    bellSpots.forEach((sp, i) => {
+      _motePos.set(sp.x, sp.y, sp.z);
+      _moteEuler.set(0.14, i * 1.1, 0.08);
+      _moteQuat.setFromEuler(_moteEuler);
+      _moteScale.setScalar(sp.scale);
+      _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+      stems.setMatrixAt(i, _moteMat4);
+
+      for (let b = 0; b < 2; b++) {
+        const ang = i * 1.1 + b * 2.4;
+        _motePos.set(
+          sp.x + Math.sin(ang) * 0.24 * sp.scale,
+          sp.y + (0.86 - b * 0.16) * sp.scale,
+          sp.z + Math.cos(ang) * 0.24 * sp.scale,
+        );
+        _moteEuler.set(0.18, ang, 0.12);
+        _moteQuat.setFromEuler(_moteEuler);
+        _moteScale.setScalar(sp.scale * (1 - b * 0.18));
+        _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+        bells.setMatrixAt(i * 2 + b, _moteMat4);
+
+        _motePos.set(sp.x + Math.cos(ang) * 0.12 * sp.scale, sp.y + 0.04, sp.z + Math.sin(ang) * 0.12 * sp.scale);
+        _moteEuler.set(0.85, ang, 0);
+        _moteQuat.setFromEuler(_moteEuler);
+        _moteScale.set(sp.scale, sp.scale, sp.scale * 0.35);
+        _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+        leaves.setMatrixAt(i * 2 + b, _moteMat4);
+      }
+    });
+    [stems, bells, leaves].forEach((inst) => {
+      inst.instanceMatrix.needsUpdate = true;
+      inst.computeBoundingSphere();
+      cavernGroup.add(inst);
+    });
+  }
+
+  // 2) Dương Xỉ Pha Lê (Crystal Fern)
+  if (fernSpots.length > 0) {
+    const frondGeo = new THREE.ConeGeometry(0.15, 0.78, 4);
+    frondGeo.scale(1.0, 1.0, 0.28);
+    frondGeo.translate(0, 0.39, 0);
+    const heartGeo = new THREE.OctahedronGeometry(0.11, 0);
+
+    const fronds = new THREE.InstancedMesh(frondGeo, fernFrondMat, fernSpots.length * 5);
+    const hearts = new THREE.InstancedMesh(heartGeo, coralCapMat, fernSpots.length);
+
+    fernSpots.forEach((sp, i) => {
+      _motePos.set(sp.x, sp.y + 0.22 * sp.scale, sp.z);
+      _moteEuler.set(0, i * 0.7, 0);
+      _moteQuat.setFromEuler(_moteEuler);
+      _moteScale.setScalar(sp.scale);
+      _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+      hearts.setMatrixAt(i, _moteMat4);
+
+      for (let f = 0; f < 5; f++) {
+        const a = (f / 5) * Math.PI * 2 + i * 0.4;
+        _motePos.set(sp.x + Math.sin(a) * 0.08, sp.y + 0.04, sp.z + Math.cos(a) * 0.08);
+        _moteEuler.set(0.66, a, 0);
+        _moteQuat.setFromEuler(_moteEuler);
+        _moteScale.setScalar(sp.scale * (0.9 + (f % 2) * 0.16));
+        _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+        fronds.setMatrixAt(i * 5 + f, _moteMat4);
+      }
+    });
+    [fronds, hearts].forEach((inst) => {
+      inst.instanceMatrix.needsUpdate = true;
+      inst.computeBoundingSphere();
+      cavernGroup.add(inst);
+    });
+  }
+
+  // 3) Sen Ánh Trăng (Moon Lotus)
+  if (lotusSpots.length > 0) {
+    const baseLeafGeo = new THREE.CylinderGeometry(0.42, 0.44, 0.05, 8);
+    const petalGeo = new THREE.ConeGeometry(0.14, 0.34, 4);
+    petalGeo.scale(1.0, 1.0, 0.42);
+    petalGeo.translate(0, 0.17, 0);
+    const orbGeo = new THREE.SphereGeometry(0.095, 7, 6);
+
+    const bases = new THREE.InstancedMesh(baseLeafGeo, lotusPadMat, lotusSpots.length);
+    const petals = new THREE.InstancedMesh(petalGeo, lotusPetalMat, lotusSpots.length * 6);
+    const orbs = new THREE.InstancedMesh(orbGeo, bellGlowMat, lotusSpots.length);
+
+    lotusSpots.forEach((sp, i) => {
+      _motePos.set(sp.x, sp.y + 0.03, sp.z);
+      _moteEuler.set(0, i * 0.8, 0);
+      _moteQuat.setFromEuler(_moteEuler);
+      _moteScale.setScalar(sp.scale);
+      _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+      bases.setMatrixAt(i, _moteMat4);
+
+      _motePos.set(sp.x, sp.y + 0.16 * sp.scale, sp.z);
+      _moteScale.setScalar(sp.scale);
+      _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+      orbs.setMatrixAt(i, _moteMat4);
+
+      for (let p = 0; p < 6; p++) {
+        const a = (p / 6) * Math.PI * 2 + i * 0.5;
+        _motePos.set(
+          sp.x + Math.sin(a) * 0.12 * sp.scale,
+          sp.y + 0.06,
+          sp.z + Math.cos(a) * 0.12 * sp.scale,
+        );
+        _moteEuler.set(0.75, a, 0);
+        _moteQuat.setFromEuler(_moteEuler);
+        _moteScale.setScalar(sp.scale);
+        _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+        petals.setMatrixAt(i * 6 + p, _moteMat4);
+      }
+    });
+    [bases, petals, orbs].forEach((inst) => {
+      inst.instanceMatrix.needsUpdate = true;
+      inst.computeBoundingSphere();
+      cavernGroup.add(inst);
+    });
+  }
+
+  // 4) San Hô Bào Tử (Spore Coral)
+  if (coralSpots.length > 0) {
+    const stalkGeo = new THREE.CylinderGeometry(0.05, 0.095, 0.72, 6);
+    stalkGeo.translate(0, 0.36, 0);
+    const capGeo = new THREE.SphereGeometry(0.14, 7, 6);
+    capGeo.scale(1.15, 0.65, 1.15);
+
+    const stalks = new THREE.InstancedMesh(stalkGeo, coralStalkMat, coralSpots.length * 3);
+    const caps = new THREE.InstancedMesh(capGeo, coralCapMat, coralSpots.length * 3);
+
+    coralSpots.forEach((sp, i) => {
+      for (let c = 0; c < 3; c++) {
+        const a = (c / 3) * Math.PI * 2 + i * 0.9;
+        const dist = 0.14 * sp.scale;
+        const hScale = (0.72 + (c === 1 ? 0.38 : c * 0.12)) * sp.scale;
+        const sx = sp.x + Math.sin(a) * dist;
+        const sz = sp.z + Math.cos(a) * dist;
+        _motePos.set(sx, sp.y + 0.02, sz);
+        _moteEuler.set(Math.cos(a) * 0.22, a, -Math.sin(a) * 0.22);
+        _moteQuat.setFromEuler(_moteEuler);
+        _moteScale.set(sp.scale, hScale, sp.scale);
+        _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+        stalks.setMatrixAt(i * 3 + c, _moteMat4);
+
+        const tipX = sx + Math.sin(a) * 0.14 * hScale;
+        const tipZ = sz + Math.cos(a) * 0.14 * hScale;
+        _motePos.set(tipX, sp.y + 0.72 * hScale, tipZ);
+        _moteEuler.set(0, a, 0);
+        _moteQuat.setFromEuler(_moteEuler);
+        _moteScale.setScalar(sp.scale * (0.85 + (c === 1 ? 0.25 : 0)));
+        _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+        caps.setMatrixAt(i * 3 + c, _moteMat4);
+      }
+    });
+    [stalks, caps].forEach((inst) => {
+      inst.instanceMatrix.needsUpdate = true;
+      inst.computeBoundingSphere();
+      cavernGroup.add(inst);
+    });
+  }
+
+  // 8C. Floating Bioluminescent Fairy Motes / Spores (Single InstancedMesh draw call, zero GC!)
+  const MOTE_COUNT = 36;
+  const moteGeo = new THREE.OctahedronGeometry(0.055, 0);
+  const moteMat = new THREE.MeshBasicMaterial({ color: '#FFFFFF' });
+  const moteInst = new THREE.InstancedMesh(moteGeo, moteMat, MOTE_COUNT);
+  moteInst.frustumCulled = false;
+
+  interface FairyMoteData {
+    bx: number;
+    by: number;
+    bz: number;
+    phase: number;
+    speed: number;
+    amp: number;
+  }
+  const moteData: FairyMoteData[] = [];
+  const moteColors = [
+    new THREE.Color('#7DD3FC'),
+    new THREE.Color('#6EE7B7'),
+    new THREE.Color('#E879F9'),
+    new THREE.Color('#FDE68A'),
+  ];
+  const moteRng = seededRand(9090);
+  for (let i = 0; i < MOTE_COUNT; i++) {
+    const anchor = CAVE_FLORA_SPOTS[i % CAVE_FLORA_SPOTS.length];
+    moteData.push({
+      bx: anchor.x + (moteRng() - 0.5) * 2.4,
+      by: CAVE_FLOOR_Y + 0.75 + moteRng() * 2.3,
+      bz: anchor.z + (moteRng() - 0.5) * 2.4,
+      phase: moteRng() * Math.PI * 2,
+      speed: 0.75 + moteRng() * 0.85,
+      amp: 0.35 + moteRng() * 0.45,
+    });
+    moteInst.setColorAt(i, moteColors[i % moteColors.length]);
+  }
+  if (moteInst.instanceColor) moteInst.instanceColor.needsUpdate = true;
+  cavernGroup.add(moteInst);
+
+  // ---------------------------------------------------------------------------
+  // 9. LARGE CRAGGY CAVERN ORE BOULDERS + DECORATIVE GOLD & DIAMONDS!
   // ---------------------------------------------------------------------------
   const cavBoulderColliders: CircleCollider[] = [];
   const harvestNodes: HarvestNodeHandle[] = [];
@@ -830,7 +1322,6 @@ export function createCaveSystem(
     const visual = new THREE.Group();
     boulderGroup.add(visual);
 
-    // Distinct angular craggy cave silhouette (tall hexagonal/octagonal mineral monoliths + jagged base, totally unlike rounded outdoor stones!)
     const mainCore = new THREE.Mesh(
       new THREE.CylinderGeometry(0.62 * bScale, 1.05 * bScale, 1.55 * bScale, 6),
       caveRockBodyMat,
@@ -847,7 +1338,6 @@ export function createCaveSystem(
     peakSpire.rotation.set(0.16, idx * 0.7, -0.14);
     visual.add(peakSpire);
 
-    // Asymmetric jagged stone side buttresses
     for (let s = 0; s < 3; s++) {
       const a = (s / 3) * Math.PI * 2 + idx * 0.6;
       const flank = new THREE.Mesh(
@@ -863,7 +1353,6 @@ export function createCaveSystem(
       visual.add(flank);
     }
 
-    // Embedded decorative glowing gold nuggets & cyan diamond shards (strictly visual accents!)
     for (let gIdx = 0; gIdx < 3; gIdx++) {
       const ga = idx * 1.1 + gIdx * 2.1;
       const gold = new THREE.Mesh(sharedGoldNuggetGeo, goldAccentMat);
@@ -898,7 +1387,7 @@ export function createCaveSystem(
     cavBoulderColliders.push({
       x: bx,
       z: bz,
-      radius: 1.02 * bScale,
+      radius: 0.98 * bScale,
     });
 
     const visualRoot = visual;
@@ -918,11 +1407,11 @@ export function createCaveSystem(
   });
 
   // ---------------------------------------------------------------------------
-  // 7. SMALL CLICKABLE MINING GUIDE SIGNPOST NEAR STAIR LANDING
+  // 10. SMALL CLICKABLE MINING GUIDE SIGNPOST RIGHT AT STAIR ROOT CORNER
   // ---------------------------------------------------------------------------
   const signGroup = new THREE.Group();
   signGroup.position.set(CAVE_SIGN_X, CAVE_FLOOR_Y, CAVE_SIGN_Z);
-  signGroup.rotation.y = -0.38;
+  signGroup.rotation.y = -0.34;
 
   const signWoodMat = createToonMaterial('#8B5A33');
   const signDarkMat = createToonMaterial('#5C3A20');
@@ -945,7 +1434,6 @@ export function createCaveSystem(
   );
   signFace.position.set(0, 0.94, 0.005);
 
-  // Cute decorative mini pickaxe & gem lines on board face + top lantern gem
   const lineA = new THREE.Mesh(
     new THREE.BoxGeometry(0.42, 0.045, 0.02),
     signWoodMat,
@@ -962,9 +1450,8 @@ export function createCaveSystem(
   );
   signGem.position.set(0, 1.28, 0);
 
-  // Invisible slightly oversized hit proxy for effortless tapping
   const signHitProxy = new THREE.Mesh(
-    new THREE.BoxGeometry(0.95, 1.4, 0.65),
+    new THREE.BoxGeometry(0.9, 1.35, 0.6),
     new THREE.MeshBasicMaterial({ visible: false }),
   );
   signHitProxy.position.y = 0.72;
@@ -976,7 +1463,7 @@ export function createCaveSystem(
   const signRayTargets: THREE.Object3D[] = [signPlank, signFace, signGem, signHitProxy];
 
   // ---------------------------------------------------------------------------
-  // 8. GROUND HEIGHT, ORGANIC ELLIPTICAL COLLISION & FREE 360° CAMERA CONTAINMENT
+  // 11. GROUND HEIGHT & WIDE FREE MOVEMENT ACROSS EVERY CAVERN NOOK & ALCOVE
   // ---------------------------------------------------------------------------
   const getGroundHeight = (_x: number, z: number): number => {
     if (z >= stairTopZ) return portalBaseY;
@@ -999,38 +1486,54 @@ export function createCaveSystem(
     let rx = x;
     let rz = z;
 
-    if (rz > stairBotZ + 0.05) {
-      const minX = CAVE_PORTAL_X - (stairWalkHalfW - actorRadius * 0.2);
-      const maxX = CAVE_PORTAL_X + (stairWalkHalfW - actorRadius * 0.2);
-      rx = THREE.MathUtils.clamp(rx, minX, maxX);
+    const stairInnerHalfW = stairWalkHalfW - actorRadius * 0.2;
+    const onStairCorridor =
+      rz > stairBotZ + 0.05 && Math.abs(rx - CAVE_PORTAL_X) <= stairInnerHalfW + 0.35;
+
+    if (onStairCorridor) {
+      rx = THREE.MathUtils.clamp(
+        rx,
+        CAVE_PORTAL_X - stairInnerHalfW,
+        CAVE_PORTAL_X + stairInnerHalfW,
+      );
       rz = Math.min(rz, exitZ + 0.2);
       return { x: rx, z: rz };
     }
 
-    // Organic elliptical walkable perimeter matching sculpted cave rocks
-    const nx = (rx - cavCenterX) / (cavWalkRx - actorRadius);
-    const nz = (rz - cavCenterZ) / (cavWalkRz - actorRadius);
+    // Wide organic walkable boundary following sculpted cavern dome walls & coves
+    const walkRx = cavWalkRx + 0.45 - actorRadius;
+    const walkRz = cavWalkRz + 0.55 - actorRadius;
+    const nx = (rx - cavCenterX) / walkRx;
+    const nz = (rz - cavCenterZ) / walkRz;
     const normR = Math.hypot(nx, nz);
     if (normR > 1) {
-      rx = cavCenterX + (nx / normR) * (cavWalkRx - actorRadius);
-      rz = cavCenterZ + (nz / normR) * (cavWalkRz - actorRadius);
+      rx = cavCenterX + (nx / normR) * walkRx;
+      rz = cavCenterZ + (nz / normR) * walkRz;
     }
 
-    // Keep south stair flanks outside stair corridor solid
-    const inDoorwayX =
-      rx >= CAVE_PORTAL_X - (stairWalkHalfW - actorRadius * 0.2) &&
-      rx <= CAVE_PORTAL_X + (stairWalkHalfW - actorRadius * 0.2);
-    if (!inDoorwayX && rz > stairBotZ - actorRadius * 0.5) {
-      rz = stairBotZ - actorRadius * 0.5;
+    // Keep player out of the raised side-curb stone wall of the staircase while allowing full SW/SE nook access
+    const stairCurbHalfW = stairWalkHalfW + 0.42 + actorRadius;
+    if (
+      rz > stairBotZ - actorRadius * 0.4 &&
+      Math.abs(rx - CAVE_PORTAL_X) < stairCurbHalfW
+    ) {
+      if (rz < stairBotZ + 0.45) {
+        rz = stairBotZ - actorRadius * 0.4;
+      } else {
+        rx =
+          rx >= CAVE_PORTAL_X
+            ? CAVE_PORTAL_X + stairCurbHalfW
+            : CAVE_PORTAL_X - stairCurbHalfW;
+      }
     }
 
-    // Push player cleanly onto the bank of the underground pond
-    const pnx = (rx - pondX) / (pondRx + actorRadius * 0.85);
-    const pnz = (rz - pondZ) / (pondRz + actorRadius * 0.85);
+    // Keep player smoothly on the glowing pond shoreline (can walk right up to water edge)
+    const pnx = (rx - pondX) / (pondRx + actorRadius * 0.42);
+    const pnz = (rz - pondZ) / (pondRz + actorRadius * 0.42);
     const pNorm = Math.hypot(pnx, pnz);
     if (pNorm > 1e-5 && pNorm < 1) {
-      rx = pondX + (pnx / pNorm) * (pondRx + actorRadius * 0.85);
-      rz = pondZ + (pnz / pNorm) * (pondRz + actorRadius * 0.85);
+      rx = pondX + (pnx / pNorm) * (pondRx + actorRadius * 0.42);
+      rz = pondZ + (pnz / pNorm) * (pondRz + actorRadius * 0.42);
     }
 
     // Push around cave ore boulders
@@ -1050,7 +1553,7 @@ export function createCaveSystem(
     const sdx = rx - CAVE_SIGN_X;
     const sdz = rz - CAVE_SIGN_Z;
     const sDist = Math.hypot(sdx, sdz);
-    const sMin = 0.42 + actorRadius;
+    const sMin = 0.38 + actorRadius;
     if (sDist > 1e-5 && sDist < sMin) {
       rx = CAVE_SIGN_X + (sdx / sDist) * sMin;
       rz = CAVE_SIGN_Z + (sdz / sDist) * sMin;
@@ -1060,8 +1563,8 @@ export function createCaveSystem(
   };
 
   const clampCameraPosition = (camPos: THREE.Vector3) => {
-    const camRx = cavWalkRx + 0.8;
-    const camRz = cavWalkRz + 2.8;
+    const camRx = shellRx - 1.2;
+    const camRz = shellRz - 1.4;
     const nx = (camPos.x - cavCenterX) / camRx;
     const nz = (camPos.z - shellCenterZ) / camRz;
     const normR = Math.hypot(nx, nz);
@@ -1070,19 +1573,19 @@ export function createCaveSystem(
       camPos.z = shellCenterZ + (nz / normR) * camRz;
     }
     const floorUnderCam =
-      camPos.z >= stairBotZ && Math.abs(camPos.x - CAVE_PORTAL_X) <= 1.5
+      camPos.z >= stairBotZ && Math.abs(camPos.x - CAVE_PORTAL_X) <= 1.6
         ? getGroundHeight(camPos.x, camPos.z)
         : CAVE_FLOOR_Y;
     camPos.y = THREE.MathUtils.clamp(
       camPos.y,
       floorUnderCam + 0.65,
-      cavCeilingY - 1.2,
+      cavCeilingY - 1.1,
     );
   };
 
   const setLightsEnabled = (enabled: boolean) => {
-    stairLight.intensity = enabled ? 14.0 : 0;
-    cavernLight.intensity = enabled ? 22.0 : 0;
+    stairLight.intensity = enabled ? 16.0 : 0;
+    cavernLight.intensity = enabled ? 28.0 : 0;
     cavernGroup.visible = enabled;
     portalGroup.visible = !enabled;
   };
@@ -1118,8 +1621,8 @@ export function createCaveSystem(
         return;
       }
       const pulse = 1 + Math.sin(elapsed * 3.1) * 0.045;
-      stairLight.intensity = 14.0 * pulse;
-      cavernLight.intensity = 22.0 * (1 + Math.cos(elapsed * 2.4) * 0.04);
+      stairLight.intensity = 16.0 * pulse;
+      cavernLight.intensity = 28.0 * (1 + Math.cos(elapsed * 2.4) * 0.04);
       for (let i = 0; i < lanternFlames.length; i++) {
         const s = 0.96 + Math.sin(elapsed * 4.2 + i * 1.3) * 0.05;
         lanternFlames[i].scale.set(s, 1, s);
@@ -1127,8 +1630,8 @@ export function createCaveSystem(
 
       // Pond gentle shimmer ripples
       for (let r = 0; r < pondRipples.length; r++) {
-        const phase = ((elapsed * 0.55 + r * 0.5) % 1);
-        const rScale = 0.5 + phase * 1.55;
+        const phase = (elapsed * 0.52 + r * 0.33) % 1;
+        const rScale = 0.55 + phase * 1.65;
         pondRipples[r].scale.setScalar(rScale);
       }
 
@@ -1140,6 +1643,23 @@ export function createCaveSystem(
         const tw = 1 + Math.sin(elapsed * 2.8 + item.phase) * 0.045;
         item.mesh.scale.y = item.baseScale * tw;
       }
+
+      // Drifting bioluminescent fairy motes (zero GC)
+      _moteQuat.set(0, 0, 0, 1);
+      for (let i = 0; i < MOTE_COUNT; i++) {
+        const md = moteData[i];
+        const t = elapsed * md.speed + md.phase;
+        _motePos.set(
+          md.bx + Math.sin(t * 0.9) * md.amp,
+          md.by + Math.sin(t * 1.45) * 0.28,
+          md.bz + Math.cos(t * 0.78) * md.amp,
+        );
+        const pulseSc = 0.78 + Math.sin(t * 2.4) * 0.28;
+        _moteScale.setScalar(pulseSc);
+        _moteMat4.compose(_motePos, _moteQuat, _moteScale);
+        moteInst.setMatrixAt(i, _moteMat4);
+      }
+      moteInst.instanceMatrix.needsUpdate = true;
     },
     dispose: () => {
       [portalGroup, cavernGroup].forEach((grp) => {

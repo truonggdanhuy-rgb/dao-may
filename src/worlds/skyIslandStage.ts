@@ -2179,22 +2179,22 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
         }
       }
 
-      // Keep inside upper plateau outer cliff rims
-      rx = THREE.MathUtils.clamp(rx, -(UPPER_RX - 1.1), UPPER_RX - 1.1);
-      const maxZ = upperSouthEdgeZ(rx) - 0.72;
-      const minZ = upperNorthEdgeZ(rx) + 0.78;
+      // Keep inside upper plateau outer cliff rims with generous exploration space
+      rx = THREE.MathUtils.clamp(rx, -(UPPER_RX - 0.52), UPPER_RX - 0.52);
+      const maxZ = upperSouthEdgeZ(rx) - 0.38;
+      const minZ = upperNorthEdgeZ(rx) + 0.42;
       rz = THREE.MathUtils.clamp(rz, minZ, maxZ);
 
       // Keep out of upper stream except on cute arched wooden bridge
       const onUpperBridge =
         Math.abs(rx - UPPER_BRIDGE_X) <= UPPER_BRIDGE_HALF_LEN + 0.14 &&
         Math.abs(rz - UPPER_BRIDGE_Z) <= UPPER_BRIDGE_HALF_WIDTH + 0.04;
-      if (!onUpperBridge && !isInsideUpperPlateau(rx, rz, 0.6)) {
+      if (!onUpperBridge && !isInsideUpperPlateau(rx, rz, 0.34)) {
         rz = THREE.MathUtils.clamp(rz, minZ, maxZ);
       }
       if (!onUpperBridge) {
         const swd = getUpperStreamDistance(rx, rz);
-        const minStream = 1.25;
+        const minStream = 1.04;
         if (swd < minStream && rz < -11.5 && rz > -41.4) {
           const cx = upperStreamCenterX(rz);
           const sign = rx >= cx ? 1 : -1;
@@ -2239,7 +2239,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     const onBridge = getBridgeDeckY(rx, rz) !== null;
     if (!onBridge) {
       const wd = getWaterDistance(rx, rz);
-      const minWaterClearance = 1.48;
+      const minWaterClearance = 1.12;
       if (wd < minWaterClearance) {
         const cx = brookCenterX(rz);
         const dPond = Math.hypot((rx + 4.9) * 0.84, rz - 6.2) - 1.05;
@@ -2258,14 +2258,14 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     }
 
     // Stop player smoothly in front of towering North cliff wall EXCEPT inside Cave Archway!
-    const cliffLimitZ = getSouthCliffFaceZ(rx, 0) + 0.72;
-    const inCaveCorridor = Math.abs(rx - CAVE_PORTAL_X) <= 0.78;
+    const cliffLimitZ = getSouthCliffFaceZ(rx, 0) + 0.34;
+    const inCaveCorridor = Math.abs(rx - CAVE_PORTAL_X) <= 0.86;
     if (rz < cliffLimitZ && !inCaveCorridor) {
       rz = cliffLimitZ;
     }
 
     const angle = Math.atan2(rz, rx);
-    const maxR = getIslandRadius(angle) - 0.72;
+    const maxR = getIslandRadius(angle) - 0.3;
     const r = Math.hypot(rx, rz);
     if (r > maxR && !inCaveCorridor) {
       rx = (rx / r) * maxR;
