@@ -467,7 +467,7 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                             ? 'Rèn đồ Vàng'
                             : item.id === 'mat_diamond'
                               ? 'Kho báu hang động'
-                              : item.id === 'mat_fossil_shell'
+                              : item.id === 'mat_fossil_shell' || item.id === 'mat_fossil_clam'
                                 ? 'Cổ vật hang động'
                                 : item.id === 'mat_iron'
                                   ? 'Vật liệu xưởng'

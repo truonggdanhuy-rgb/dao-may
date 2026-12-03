@@ -6,7 +6,7 @@ import {
 } from '../types/character';
 import { createToonMaterial, getBlobShadowTexture } from '../engine/materials';
 import { ToolId } from '../types/townSystem';
-import { buildTool3DMesh } from '../utils/item3dPreview';
+import { buildFossilHold3DMesh, buildTool3DMesh } from '../utils/item3dPreview';
 import {
   buildBugNetMesh,
   buildDetailedFishingRodMesh,
@@ -89,7 +89,7 @@ export class CritterCharacterRig {
   private fishingPoseElapsed = 0;
   private rodBendTarget = 0;
   private rodBendCurrent = 0;
-  private caughtKind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom' | null = null;
+  private caughtKind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom' | 'fossil' | null = null;
   private caughtFishId: string | null = null;
   private caughtCarryMode: CatchCarryMode = 'hand';
   private caughtMutation: CropMutationVariant = 'normal';
@@ -120,6 +120,7 @@ export class CritterCharacterRig {
   private earBaseLeftX = 0;
   private earBaseLeftZ = 0.1;
   private earHatCleared = false;
+  private ridingSpringHorse = false;
 
   constructor(species: CharacterSpecies, outfit: OutfitConfig) {
     this.species = species;
@@ -1916,7 +1917,7 @@ export class CritterCharacterRig {
   }
 
   public setCaughtCritter(
-    kind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom' | null,
+    kind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom' | 'fossil' | null,
     critterId: string | null,
     carryMode: CatchCarryMode = 'hand',
     isShowcase = false,
@@ -1946,9 +1947,11 @@ export class CritterCharacterRig {
             ? buildBugStaticMesh(critterId)
             : kind === 'mushroom'
               ? buildMushroom3DMesh(critterId)
-              : kind === 'crop'
-                ? buildCropHold3DMesh(critterId, mutation)
-                : buildFish3DMesh(critterId);
+              : kind === 'fossil'
+                ? buildFossilHold3DMesh(critterId)
+                : kind === 'crop'
+                  ? buildCropHold3DMesh(critterId, mutation)
+                  : buildFish3DMesh(critterId);
 
       if (kind === 'dish') {
         mesh.rotation.set(0.14, 0.25, 0);
@@ -1961,6 +1964,10 @@ export class CritterCharacterRig {
       } else if (kind === 'mushroom') {
         mesh.rotation.set(0.14, 0.22, 0);
         mesh.scale.multiplyScalar(1.36);
+        this.caughtFishAnchor.position.set(0, 0.31, 0.44);
+      } else if (kind === 'fossil') {
+        mesh.rotation.set(0.22, 0.28, 0.08);
+        mesh.scale.multiplyScalar(1.38);
         this.caughtFishAnchor.position.set(0, 0.31, 0.44);
       } else if (kind === 'crop') {
         if (carryMode === 'hug') {
@@ -2034,6 +2041,10 @@ export class CritterCharacterRig {
 
   public isSkateActive(): boolean {
     return this.mountVisibleCurrent && this.outfit.mount === 'roller-skates';
+  }
+
+  public setRidingSpringHorse(active: boolean) {
+    this.ridingSpringHorse = active;
   }
 
   public getMountSpeedMultiplier(): number {
@@ -2359,18 +2370,34 @@ export class CritterCharacterRig {
       isSmiling = true;
     } else if (effectiveAction === 'sit') {
       const breath = Math.sin(elapsed * 2.0);
-      pelvisY = 0.21 + breath * 0.008;
-      pelvisPitch = -0.12;
-      torsoPitch = 0.08;
-      legRX = -1.25;
-      legLX = -1.25;
-      armCharRightX = -0.35;
-      armCharLeftX = -0.35;
-      armCharRightZ = -0.32;
-      armCharLeftZ = 0.32;
-      headPitch = 0.08 + breath * 0.04;
-      tailPitch = 0.25;
-      tailYaw = Math.sin(elapsed * 3.5) * 0.18;
+      if (this.ridingSpringHorse) {
+        pelvisY = 0.2;
+        pelvisPitch = 0.06;
+        torsoPitch = 0.12;
+        legRX = -0.78;
+        legLX = -0.78;
+        armCharRightX = -0.96;
+        armCharLeftX = -0.96;
+        armCharRightZ = -0.14;
+        armCharLeftZ = 0.14;
+        headPitch = 0.02 + breath * 0.03;
+        tailPitch = 0.22;
+        tailYaw = Math.sin(elapsed * 4.5) * 0.22;
+        isSmiling = true;
+      } else {
+        pelvisY = 0.21 + breath * 0.008;
+        pelvisPitch = -0.12;
+        torsoPitch = 0.08;
+        legRX = -1.25;
+        legLX = -1.25;
+        armCharRightX = -0.35;
+        armCharLeftX = -0.35;
+        armCharRightZ = -0.32;
+        armCharLeftZ = 0.32;
+        headPitch = 0.08 + breath * 0.04;
+        tailPitch = 0.25;
+        tailYaw = Math.sin(elapsed * 3.5) * 0.18;
+      }
     } else if (effectiveAction === 'cheer') {
       const bounce = Math.abs(Math.sin(elapsed * 7.2));
       const sway = Math.sin(elapsed * 7.2);
@@ -2798,6 +2825,16 @@ export class CritterCharacterRig {
       this.legCharLeftPivot.rotation.x,
       legLX,
     );
+    const targetLegStraddle = this.ridingSpringHorse && effectiveAction === 'sit' ? 0.24 : 0;
+    this.legCharRightPivot.rotation.z = damp(
+      this.legCharRightPivot.rotation.z,
+      -targetLegStraddle,
+    );
+    this.legCharLeftPivot.rotation.z = damp(
+      this.legCharLeftPivot.rotation.z,
+      targetLegStraddle,
+    );
+    this.shadowMesh.visible = !(this.ridingSpringHorse && effectiveAction === 'sit');
 
     this.armCharRightPivot.rotation.x = damp(
       this.armCharRightPivot.rotation.x,

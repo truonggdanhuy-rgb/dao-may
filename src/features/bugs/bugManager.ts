@@ -23,6 +23,11 @@ import {
   CAVE_WALK_RX,
   CAVE_WALK_RZ,
 } from '../../worlds/caveInterior';
+import {
+  WEST_PARK_DAISY_BUSHES,
+  WEST_PARK_GOLDEN_TREES,
+  WEST_PARK_ROCK_SPOTS,
+} from '../../worlds/upperWestPark';
 
 export interface CaughtBugRoll {
   def: BugDef;
@@ -187,9 +192,10 @@ function buildHabitats(
     scale: number,
     faceAngle: number,
     refY: number,
+    trunkRadiusBase = 0.30,
   ) => {
     const gy = plateau === 'cave' ? CAVE_FLOOR_Y : getGroundHeight(tx, tz, refY);
-    const trunkOffset = 0.30 * scale + 0.045;
+    const trunkOffset = trunkRadiusBase * scale + 0.045;
     const px = tx + Math.sin(faceAngle) * trunkOffset;
     const pz = tz + Math.cos(faceAngle) * trunkOffset;
     const py = gy + 0.92 * scale;
@@ -281,10 +287,15 @@ function buildHabitats(
   addFrogSpot('lower', -1.5, -4.8, -0.4, -5.6, 0);
   addFrogSpot('lower', -6.8, 2.2, -5.8, 3.0, 0);
 
-  // --- UPPER ISLAND HABITATS (Bushes, Flowers, Trees, Rocks, Stream Banks) ---
-  addFly('upper', -14.8, -16.5, 1.5, 0.9, 11.4);
-  addFly('upper', -19.5, -23.0, 1.4, 1.1, 11.4);
-  addFly('upper', -23.5, -34.0, 1.3, -1.2, 11.4);
+  // --- UPPER ISLAND HABITATS ---
+  // West Park White Daisy Bushes ("Bụi Hoa Cúc Trắng") — butterflies, dragonflies, ladybugs, fireflies
+  WEST_PARK_DAISY_BUSHES.forEach((bush, idx) => {
+    const dx = idx % 2 === 0 ? 0.78 : -0.72;
+    const dz = idx % 3 === 0 ? 0.68 : -0.68;
+    addFly('upper', bush.x, bush.z, dx, dz, 11.4);
+  });
+
+  // East & North Upper Plateau meadows, bushes & streamside wildflowers
   addFly('upper', -15.2, -56.5, 1.5, 0.8, 11.4);
   addFly('upper', 8.2, -51.5, 1.45, -1.0, 11.4);
   addFly('upper', 24.2, -43.0, -1.35, 1.1, 11.4);
@@ -292,8 +303,6 @@ function buildHabitats(
   addFly('upper', -8.2, -20.5, 1.35, 1.0, 11.4);
   addFly('upper', 16.5, -45.5, 1.4, -1.1, 11.4);
   addFly('upper', -2.2, -48.2, -1.25, 1.15, 11.4);
-  addFly('upper', -20.2, -30.5, 1.35, 0.9, 11.4);
-  addFly('upper', -13.8, -23.5, 1.3, 1.0, 11.4);
   addFly('upper', -16.5, -50.2, 1.4, 0.95, 11.4);
   addFly('upper', 14.2, -52.5, 1.35, -1.0, 11.4);
   addFly('upper', 22.5, -48.5, -1.3, 1.05, 11.4);
@@ -303,22 +312,30 @@ function buildHabitats(
   addFly('upper', -11.2, -45.2, 1.35, 0.95, 11.4);
   addFly('upper', 11.8, -50.2, 1.35, -1.05, 11.4);
 
-  addTreePerch('upper', -24.2, -19.5, 1.16, 0.85, 11.4);
-  addTreePerch('upper', -26.5, -29.5, 1.22, 1.1, 11.4);
-  addTreePerch('upper', -25.5, -40.5, 1.18, 0.75, 11.4);
+  // West Park Golden Tree trunks — beetles, cicadas & stags cling right onto the bark!
+  for (const [tx, tz, sc, faceAng] of WEST_PARK_GOLDEN_TREES) {
+    addTreePerch('upper', tx, tz, sc, faceAng, 11.4, 0.245);
+  }
+  // North & East Woods trees
+  addTreePerch('upper', -25.5, -43.5, 1.18, 0.75, 11.4);
   addTreePerch('upper', 10.8, -55.8, 1.22, 0.25, 11.4);
   addTreePerch('upper', 20.6, -49.2, 1.18, -0.7, 11.4);
   addTreePerch('upper', 29.8, -39.2, 1.16, -1.25, 11.4);
   addTreePerch('upper', 3.5, -45.8, 1.08, 0.4, 11.4);
 
+  // West Park Scenic Mossy Boulders + North/East Boulders
+  WEST_PARK_ROCK_SPOTS.forEach((rk, idx) => {
+    addRockPerch('upper', rk.x, rk.z, rk.topOffset, rk.rotY + idx * 0.4, 11.4);
+  });
   addRockPerch('upper', -18.8, -44.2, 1.06, 0.5, 11.4);
   addRockPerch('upper', -17.2, -54.2, 0.98, 1.4, 11.4);
   addRockPerch('upper', 24.5, -44.8, 0.84, -0.8, 11.4);
   addRockPerch('upper', 15.5, -48.2, 0.45, 0.9, 11.4);
 
+  // Upper Stream Frogs
   addFrogSpot('upper', -8.4, -25.6, -9.2, -27.2, 11.4);
   addFrogSpot('upper', -0.9, -18.2, 0.3, -19.4, 11.4);
-  addFrogSpot('upper', -10.5, -35.8, -11.4, -37.2, 11.4);
+  addFrogSpot('upper', -8.9, -35.2, -9.5, -36.8, 11.4);
   addFrogSpot('upper', 18.2, -29.0, 19.4, -30.2, 11.4);
 
   // --- CAVE WONDERLAND BUG HABITATS (Strictly over detailed flower bushes & flora — NEVER over pond!) ---
@@ -374,7 +391,7 @@ export class BugWorldManager {
 
   // Richer natural bug population across both islands + glowing cavern bugs
   private readonly maxLowerActive = 8;
-  private readonly maxUpperActive = 15;
+  private readonly maxUpperActive = 18;
   private readonly maxCaveActive = 10;
 
   constructor(

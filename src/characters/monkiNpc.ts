@@ -2,15 +2,15 @@ import * as THREE from 'three';
 import { createToonMaterial, getBlobShadowTexture } from '../engine/materials';
 
 export const MONKI_NPC_POS = {
-  x: -0.95,
-  z: -17.9,
-  rotY: 0.35,
+  x: -6.8,
+  z: -15.3,
+  rotY: 0.78,
 };
 
 export const MONKI_CART_POS = {
-  x: 0.25,
-  z: -17.65,
-  rotY: -0.22,
+  x: -7.95,
+  z: -16.05,
+  rotY: 0.55,
 };
 
 function createRoundedBox(

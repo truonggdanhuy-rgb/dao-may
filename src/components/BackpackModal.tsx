@@ -47,6 +47,8 @@ interface BackpackModalProps {
   onHoldDish?: (dishId: string) => void;
   onEatDish?: (dishId: string) => void;
   onEatFruit?: (itemId: string) => void;
+  onHoldFossil?: (fossilId: 'mat_fossil_shell' | 'mat_fossil_clam') => void;
+  heldFossilId?: string | null;
 }
 
 const GATHER_IDS = new Set([
@@ -59,6 +61,7 @@ const GATHER_IDS = new Set([
   'ore_gold',
   'mat_diamond',
   'mat_fossil_shell',
+  'mat_fossil_clam',
 ]);
 
 const WILD_FRUIT_IDS = new Set(['ing_apple', 'ing_berry']);
@@ -74,6 +77,8 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
   onHoldDish,
   onEatDish,
   onEatFruit,
+  onHoldFossil,
+  heldFossilId,
 }) => {
   const [bagFilter, setBagFilter] = useState<BagCategoryFilter>('gather');
   const [equipFilter, setEquipFilter] = useState<EquipCategoryFilter>('axe');
@@ -568,10 +573,17 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                   {gatherItems.map((item) => {
                     const isFullFruit =
                       item.edibleFruit && item.qty >= MAX_WILD_FRUIT_STACK;
+                    const isFossil =
+                      item.id === 'mat_fossil_shell' || item.id === 'mat_fossil_clam';
+                    const isHoldingThisFossil = isFossil && heldFossilId === item.id;
                     return (
                       <div
                         key={item.id}
-                        className="flex flex-col items-center justify-between rounded-2xl border border-[#E6DAC6] bg-[#FAF4E8] p-2 text-center shadow-xs"
+                        className={`flex flex-col items-center justify-between rounded-2xl border p-2 text-center shadow-xs ${
+                          isFossil
+                            ? 'border-[#DFC69B] bg-[#FBF4E4]'
+                            : 'border-[#E6DAC6] bg-[#FAF4E8]'
+                        }`}
                       >
                         <div className="flex flex-col items-center">
                           <div className="relative flex h-14 w-14 items-center justify-center rounded-xl bg-[#FFFDF7]">
@@ -594,6 +606,11 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                               Đầy x99 — ăn để chứa thêm
                             </span>
                           )}
+                          {isFossil && (
+                            <span className="mt-0.5 text-[8.5px] font-bold text-[#9A6B2F]">
+                              Đổi quà: Sắp ra mắt
+                            </span>
+                          )}
                         </div>
 
                         {item.edibleFruit && onEatFruit && (
@@ -604,6 +621,20 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                           >
                             <UtensilsCrossed className="h-2.5 w-2.5" />
                             <span>Ăn (+5% TL)</span>
+                          </button>
+                        )}
+                        {isFossil && onHoldFossil && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onHoldFossil(item.id as 'mat_fossil_shell' | 'mat_fossil_clam')
+                            }
+                            className={`mt-1.5 flex w-full items-center justify-center gap-0.5 rounded-lg py-1 text-[9.5px] font-extrabold text-white active:scale-95 ${
+                              isHoldingThisFossil ? 'bg-[#B45309]' : 'bg-[#469B6C]'
+                            }`}
+                          >
+                            <Hand className="h-2.5 w-2.5" />
+                            <span>{isHoldingThisFossil ? 'Cất xuống' : 'Cầm 3D'}</span>
                           </button>
                         )}
                       </div>

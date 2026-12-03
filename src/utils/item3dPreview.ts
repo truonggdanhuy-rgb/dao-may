@@ -380,6 +380,7 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
       const slabMat = createToonMaterial('#B5A48B');
       const shellMat = createToonMaterial('#EFE4CF');
       const ridgeMat = createToonMaterial('#C6B395');
+      const seamMat = createToonMaterial('#9C8262');
       const slab = new THREE.Mesh(
         new THREE.DodecahedronGeometry(0.17, 0),
         slabMat,
@@ -387,7 +388,7 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
       slab.scale.set(1.25, 0.42, 1.08);
       slab.position.y = 0.06;
       const spiral = new THREE.Mesh(
-        new THREE.TorusGeometry(0.095, 0.036, 7, 14),
+        new THREE.TorusGeometry(0.095, 0.036, 7, 16),
         shellMat,
       );
       spiral.rotation.x = Math.PI / 2;
@@ -398,7 +399,54 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
       );
       innerCoil.scale.set(1, 0.65, 1);
       innerCoil.position.set(-0.015, 0.145, 0);
-      g.add(slab, spiral, innerCoil);
+      const lip = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.042, 0.036, 0.07, 8),
+        seamMat,
+      );
+      lip.rotation.z = Math.PI / 2;
+      lip.position.set(0.095, 0.135, 0.04);
+      g.add(slab, spiral, innerCoil, lip);
+      break;
+    }
+
+    case 'mat_fossil_clam': {
+      const slabMat = createToonMaterial('#ADA08D');
+      const shellMat = createToonMaterial('#F4E8D3');
+      const ribMat = createToonMaterial('#D2BC99');
+      const umboMat = createToonMaterial('#AE906A');
+      const slab = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.175, 0),
+        slabMat,
+      );
+      slab.scale.set(1.25, 0.4, 1.12);
+      slab.position.y = 0.055;
+
+      const fan = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.06, 0.045, 12, 1, false, -Math.PI * 0.42, Math.PI * 0.84),
+        shellMat,
+      );
+      fan.position.set(0, 0.125, 0.02);
+      fan.rotation.y = Math.PI * 0.5;
+      g.add(slab, fan);
+
+      for (let i = -2; i <= 2; i++) {
+        const rib = new THREE.Mesh(
+          new THREE.CapsuleGeometry(0.014, 0.12, 4, 6),
+          i % 2 === 0 ? ribMat : shellMat,
+        );
+        const a = i * 0.24;
+        rib.rotation.x = Math.PI * 0.47;
+        rib.rotation.z = -a;
+        rib.position.set(Math.sin(a) * 0.075, 0.148, 0.015 - Math.cos(a) * 0.035);
+        g.add(rib);
+      }
+      const hinge = new THREE.Mesh(
+        new THREE.SphereGeometry(0.055, 8, 6),
+        umboMat,
+      );
+      hinge.scale.set(1.3, 0.72, 0.85);
+      hinge.position.set(0, 0.135, 0.085);
+      g.add(hinge);
       break;
     }
 
@@ -720,4 +768,96 @@ export function getItemThumbnailUrl(itemId: string): string | null {
   } catch {
     return null;
   }
+}
+
+export function buildFossilHold3DMesh(fossilId: string): THREE.Group {
+  const g = new THREE.Group();
+  const shellMainMat = createToonMaterial('#F5E9D3');
+  const shellRidgeMat = createToonMaterial('#D2BC99');
+  const shellDarkMat = createToonMaterial('#9C7E59');
+
+  if (fossilId === 'mat_fossil_clam') {
+    const fanBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.165, 0.065, 0.055, 14, 1, false, -Math.PI * 0.44, Math.PI * 0.88),
+      shellMainMat,
+    );
+    fanBody.rotation.x = Math.PI * 0.35;
+    fanBody.rotation.y = Math.PI * 0.5;
+    g.add(fanBody);
+
+    const upperValve = new THREE.Mesh(
+      new THREE.SphereGeometry(0.12, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      shellRidgeMat,
+    );
+    upperValve.scale.set(1.22, 0.42, 1.08);
+    upperValve.position.set(0, 0.02, -0.02);
+    g.add(upperValve);
+
+    for (let i = -3; i <= 3; i++) {
+      const a = i * 0.21;
+      const rib = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.014, 0.14, 4, 6),
+        i % 2 === 0 ? shellMainMat : shellRidgeMat,
+      );
+      rib.rotation.x = Math.PI * 0.44;
+      rib.rotation.z = -a;
+      rib.position.set(Math.sin(a) * 0.065, 0.04, -0.01 - Math.cos(a) * 0.04);
+      g.add(rib);
+    }
+
+    const umbo = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), shellDarkMat);
+    umbo.scale.set(1.35, 0.78, 0.85);
+    umbo.position.set(0, 0.015, 0.085);
+    const earL = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.022, 0.032), shellRidgeMat);
+    earL.position.set(-0.065, 0.005, 0.075);
+    const earR = earL.clone();
+    earR.position.x = 0.065;
+    g.add(umbo, earL, earR);
+    return g;
+  }
+
+  // Default: Vỏ Ốc Hóa Thạch (coiled spiral ammonite / snail fossil)
+  const outerRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.105, 0.044, 10, 20),
+    shellMainMat,
+  );
+  outerRing.rotation.x = Math.PI * 0.36;
+  g.add(outerRing);
+
+  const midRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.058, 0.03, 8, 16),
+    shellRidgeMat,
+  );
+  midRing.rotation.x = Math.PI * 0.36;
+  midRing.position.set(-0.01, 0.012, 0.01);
+  g.add(midRing);
+
+  const coreSpiral = new THREE.Mesh(
+    new THREE.SphereGeometry(0.042, 10, 8),
+    shellDarkMat,
+  );
+  coreSpiral.scale.set(1, 0.72, 1);
+  coreSpiral.position.set(-0.018, 0.02, 0.016);
+  g.add(coreSpiral);
+
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const ridge = new THREE.Mesh(
+      new THREE.TorusGeometry(0.045, 0.008, 5, 10),
+      shellDarkMat,
+    );
+    ridge.position.set(Math.cos(a) * 0.105, Math.sin(a) * 0.045, Math.sin(a) * 0.092);
+    ridge.rotation.y = a;
+    g.add(ridge);
+  }
+
+  const aperture = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.048, 0.04, 0.075, 10),
+    shellMainMat,
+  );
+  aperture.rotation.z = Math.PI * 0.5;
+  aperture.position.set(0.11, -0.02, 0.045);
+  g.add(aperture);
+
+  return g;
 }

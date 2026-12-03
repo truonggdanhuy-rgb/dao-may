@@ -542,6 +542,82 @@ export function playBalloonWhooshSound() {
     osc.stop(t + 0.3);
   });
 }
+
+/** Smooth observatory elevator cable hum + ascending/descending sky chimes */
+export function playElevatorMoveSound(
+  direction: 'up' | 'down',
+  durationSec = 3.6,
+) {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const dur = Math.max(1.2, durationSec);
+
+  // Soft electric winch/wind glide
+  const hum = ctx.createOscillator();
+  const humGain = ctx.createGain();
+  const filter = ctx.createBiquadFilter();
+  hum.type = 'triangle';
+  const startFreq = direction === 'up' ? 118 : 196;
+  const endFreq = direction === 'up' ? 210 : 112;
+  hum.frequency.setValueAtTime(startFreq, now);
+  hum.frequency.exponentialRampToValueAtTime(endFreq, now + dur * 0.9);
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(420, now);
+  humGain.gain.setValueAtTime(0.001, now);
+  humGain.gain.linearRampToValueAtTime(0.045, now + 0.25);
+  humGain.gain.setValueAtTime(0.04, now + dur * 0.72);
+  humGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+  hum.connect(filter);
+  filter.connect(humGain);
+  humGain.connect(ctx.destination);
+  hum.start(now);
+  hum.stop(now + dur + 0.05);
+
+  // Ascending or descending ethereal crystal steps
+  const notes =
+    direction === 'up'
+      ? [329.63, 392.0, 493.88, 587.33, 659.25]
+      : [659.25, 587.33, 493.88, 392.0, 329.63];
+  const stepGap = (dur * 0.78) / notes.length;
+  notes.forEach((freq, i) => {
+    const t = now + 0.14 + i * stepGap;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.055, t + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.44);
+  });
+}
+
+/** Crisp double-bell chime when observatory elevator arrives at deck or ground */
+export function playElevatorArriveSound(direction: 'up' | 'down') {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  const notes = direction === 'up' ? [659.25, 987.77] : [587.33, 440.0];
+  notes.forEach((freq, i) => {
+    const t = now + i * 0.11;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.095, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.38);
+  });
+}
+
 export const soundFX = {
   tap: playPickupSound,
   sparkle: playCraftSound,
@@ -550,4 +626,6 @@ export const soundFX = {
   nap: playLivestockCollectSound,
   openBag: playPickupSound,
   equip: playLivestockCollectSound,
+  elevatorMove: playElevatorMoveSound,
+  elevatorArrive: playElevatorArriveSound,
 };

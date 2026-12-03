@@ -31,6 +31,11 @@ import {
   TOWN_CENTER_X,
   TOWN_CENTER_Z,
 } from './upperTownBuildings';
+import {
+  buildUpperWestPark,
+  isInsideWestParkClearZone,
+  type UpperWestParkHandle,
+} from './upperWestPark';
 
 export type { QuestBoardAnchorInfo };
 
@@ -342,7 +347,7 @@ export function getPicnicSeats(): PicnicSeatInfo[] {
 }
 
 export interface UpperTownResult {
-  update: (elapsed: number, playerY?: number) => void;
+  update: (elapsed: number, delta: number, playerY?: number) => void;
   upperCircleColliders: CircleCollider[];
   upperBoxColliders: BoxCollider[];
   upperHarvestNodes: HarvestNodeHandle[];
@@ -351,6 +356,7 @@ export interface UpperTownResult {
   tableCenters: { id: number; x: number; z: number; seatIds: number[] }[];
   questBoardAnchor: QuestBoardAnchorInfo;
   questBoardRayTargets: THREE.Object3D[];
+  westPark: UpperWestParkHandle;
 }
 
 export function buildUpperTownAndLandmarks(
@@ -1528,6 +1534,16 @@ export function buildUpperTownAndLandmarks(
   );
 
   // ---------------------------------------------------------------------------
+  // 5C. WEST UPPER PLATEAU CULTURAL & AMUSEMENT PARK
+  // ---------------------------------------------------------------------------
+  const westPark = buildUpperWestPark(
+    parentGroup,
+    UPPER_PLATEAU_Y,
+    upperCircleColliders,
+    upperBoxColliders,
+  );
+
+  // ---------------------------------------------------------------------------
   // 6. COHESIVE SHARED FLORA (TREES, ROCKS, BUSHES, FLOWERS, MUSHROOMS, GRASS)
   // ---------------------------------------------------------------------------
   const isBlockedForProp = (px: number, pz: number, clearTrail = 1.7) => {
@@ -1539,15 +1555,14 @@ export function buildUpperTownAndLandmarks(
     }
     if (Math.hypot(px - sakuraX, pz - sakuraZ) < 3.6) return true;
     if (Math.hypot(px - PICNIC_X, pz - PICNIC_Z) < 2.75) return true;
-    if (Math.hypot(px - (-0.35), pz - (-17.8)) < 2.65) return true;
+    if (Math.hypot(px - (-7.35), pz - (-15.65)) < 2.7) return true;
     if (isInsideTownPlazaClearZone(px, pz)) return true;
+    if (isInsideWestParkClearZone(px, pz)) return true;
     return false;
   };
 
   const uTrees: [number, number, number, boolean, TreeFruitKind?][] = [
-    [-24.2, -19.5, 1.16, false, 'apple'],
-    [-26.5, -29.5, 1.22, true, 'none'],
-    [-25.5, -40.5, 1.18, false, 'berry'],
+    [-25.5, -43.5, 1.18, false, 'berry'],
     [-21.2, -50.8, 1.2, true, 'none'],
     [-1.2, -57.2, 1.15, false, 'apple'],
     [10.8, -55.8, 1.22, true, 'none'],
@@ -1555,9 +1570,7 @@ export function buildUpperTownAndLandmarks(
     [29.8, -39.2, 1.16, false, 'apple'],
     [30.4, -28.0, 1.18, true, 'none'],
     [29.2, -17.5, 1.1, false, 'berry'],
-    [-16.2, -15.2, 1.12, true, 'none'],
     [3.5, -45.8, 1.08, false, 'apple'],
-    [-16.8, -27.5, 1.14, false, 'berry'],
     [20.8, -42.8, 1.15, true, 'none'],
     [11.8, -45.5, 1.1, false, 'apple'],
   ];
@@ -1566,30 +1579,22 @@ export function buildUpperTownAndLandmarks(
     [-18.8, -44.2, 1.35, 0.6],
     [-17.2, -54.2, 1.28, 2.2],
     [-4.8, -56.2, 1.15, 1.1],
-    [-21.5, -17.5, 1.12, 0.3],
     [30.2, -34.5, 1.12, 1.9],
     [24.5, -44.8, 1.08, 2.7],
   ];
 
   const uMedRocks: [number, number, number][] = [
-    [-13.5, -40.2, 0.68],
+    [-12.5, -42.5, 0.68],
     [-16.0, -47.5, 0.72],
     [-8.5, -43.5, 0.62],
-    [-14.5, -24.5, 0.64],
-    [-12.2, -14.8, 0.6],
     [-4.8, -14.2, 0.56],
     [9.0, -44.5, 0.66],
     [15.5, -48.2, 0.7],
     [30.0, -23.0, 0.62],
     [4.5, -54.0, 0.65],
-    [-22.5, -35.5, 0.68],
-    [-23.8, -24.5, 0.6],
   ];
 
   const rawUpperBushes: [number, number, number][] = [
-    [-14.8, -16.5, 0.96],
-    [-19.5, -23.0, 1.0],
-    [-23.5, -34.0, 0.98],
     [-21.8, -45.0, 1.0],
     [-15.2, -56.5, 0.96],
     [-2.5, -53.2, 0.94],
@@ -1598,7 +1603,6 @@ export function buildUpperTownAndLandmarks(
     [24.2, -43.0, 0.96],
     [29.6, -21.0, 0.98],
     [27.4, -15.6, 0.94],
-    [-12.5, -31.8, 0.92],
     [-7.8, -54.8, 0.94],
     [6.4, -56.2, 0.96],
     [26.2, -46.8, 0.94],
@@ -1661,8 +1665,6 @@ export function buildUpperTownAndLandmarks(
 
   // Extra varied botanical bush species across Upper Big Island (for richer bug habitats)
   const rawVariedBushes: VariedBushSpec[] = [
-    { x: -20.2, z: -30.5, scale: 1.02, kind: 'berry' },
-    { x: -13.8, z: -23.5, scale: 0.96, kind: 'lavender' },
     { x: -16.5, z: -50.2, scale: 1.05, kind: 'camellia' },
     { x: 14.2, z: -52.5, scale: 0.98, kind: 'berry' },
     { x: 22.5, z: -48.5, scale: 1.0, kind: 'lavender' },
@@ -1671,7 +1673,6 @@ export function buildUpperTownAndLandmarks(
     { x: 24.5, z: -16.8, scale: 0.94, kind: 'berry' },
     { x: -11.2, z: -45.2, scale: 0.98, kind: 'camellia' },
     { x: 11.8, z: -50.2, scale: 0.96, kind: 'lavender' },
-    { x: -23.2, z: -15.5, scale: 0.94, kind: 'camellia' },
     { x: -24.5, z: -38.8, scale: 0.96, kind: 'lavender' },
     { x: -9.6, z: -57.2, scale: 0.98, kind: 'berry' },
     { x: 3.4, z: -57.0, scale: 0.95, kind: 'camellia' },
@@ -1735,15 +1736,13 @@ export function buildUpperTownAndLandmarks(
   }
   buildNatureSceneryProps(parentGroup, getUpperTerrainHeightRaw, upperCircleColliders, {
     fallenLogs: [
-      [-18.4, -20.8, 0.48, 0.98],
-      [-14.2, -37.2, -0.62, 1.02],
       [14.4, -49.2, 0.35, 1.0],
       [22.4, -52.2, 0.85, 0.95],
     ],
     cairns: [
       [-7.55, -27.2, 0.95],
       [-2.35, -16.8, 0.9],
-      [-10.2, -36.2, 1.0],
+      [-9.2, -37.5, 1.0],
     ],
     clovers: uClovers,
     dandelions: uDandelions,
@@ -1921,9 +1920,16 @@ export function buildUpperTownAndLandmarks(
       isSouth ? upperSouthEdgeZ(x) - inset : upperNorthEdgeZ(x) + inset,
     ]);
 
+  // Split South-West rim fence cleanly around the cliffside Ferris wheel overlook (-19.8 .. -12.6)
   buildWoodenFenceChain(
     parentGroup,
-    makeRimPoints([-25.0, -22.2, -19.4, -16.6, -13.8, -11.0, -8.2, -5.8, -3.7], true),
+    makeRimPoints([-25.2, -22.8, -20.5], true),
+    getUpperTerrainHeightRaw,
+    upperCircleColliders,
+  );
+  buildWoodenFenceChain(
+    parentGroup,
+    makeRimPoints([-11.9, -9.8, -7.8, -5.8, -3.7], true),
     getUpperTerrainHeightRaw,
     upperCircleColliders,
   );
@@ -1978,16 +1984,18 @@ export function buildUpperTownAndLandmarks(
     upperBoxColliders,
     upperHarvestNodes,
     upperFruitTrees,
-    diningSeats: townPlaza.diningSeats,
-    tableCenters: townPlaza.tableCenters,
+    diningSeats: [...townPlaza.diningSeats, ...westPark.teaSeats],
+    tableCenters: [...townPlaza.tableCenters, westPark.teaTable],
     questBoardAnchor: townPlaza.questBoardAnchor,
     questBoardRayTargets: townPlaza.questBoardRayTargets,
-    update: (elapsed: number, playerY = 0) => {
+    westPark,
+    update: (elapsed: number, delta: number, playerY = 0) => {
       const onTown = playerY >= 5.5;
       const nearHill = playerY >= 10.5;
       const nearWaterfall = playerY >= 2.0;
 
       townPlaza.update(elapsed, onTown && playerY < 16.5);
+      westPark.update(elapsed, delta, onTown && playerY < 65);
 
       if (nearWaterfall) {
         upperWaterwheel.update(elapsed);

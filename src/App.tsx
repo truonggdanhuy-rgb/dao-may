@@ -82,6 +82,7 @@ import type {
   PlacedFurniture,
 } from './types/furniture';
 import {
+  SPRING_HORSE_SEAT_IDS,
   SWING_SEAT_ID,
   type FruitTreeInfo,
   type HarvestNodeInfo,
@@ -286,6 +287,22 @@ export default function App() {
   const [caveGuideOpen, setCaveGuideOpen] = useState(false);
   const [nearSoupPot, setNearSoupPot] = useState(false);
   const [soupPotOpen, setSoupPotOpen] = useState(false);
+  const [westParkProx, setWestParkProx] = useState<{
+    nearFossilCenter: boolean;
+    nearCloudGallery: boolean;
+    nearFerrisWheel: boolean;
+    nearElevator: 'bottom' | 'top' | null;
+    ridingElevator: boolean;
+  }>({
+    nearFossilCenter: false,
+    nearCloudGallery: false,
+    nearFerrisWheel: false,
+    nearElevator: null,
+    ridingElevator: false,
+  });
+  const [fossilCenterModalOpen, setFossilCenterModalOpen] = useState(false);
+  const [cloudGalleryModalOpen, setCloudGalleryModalOpen] = useState(false);
+  const [elevatorRideSignal, setElevatorRideSignal] = useState(0);
   const [soupCooldownRemaining, setSoupCooldownRemaining] = useState(0);
   const soupCooldownUntilRef = useRef(0);
   const [nearPicnic, setNearPicnic] = useState(false);
@@ -328,7 +345,7 @@ export default function App() {
   const netCooldownUntilRef = useRef(0);
   const [repairPromptToolId, setRepairPromptToolId] = useState<ToolId | null>(null);
   const [heldShowcaseCritter, setHeldShowcaseCritter] = useState<{
-    kind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom';
+    kind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom' | 'fossil';
     id: string;
     carryMode: 'hand' | 'hug';
     mutation?: CropMutationVariant;
@@ -369,6 +386,10 @@ export default function App() {
   const questBoardLabelRef = useRef<HTMLDivElement | null>(null);
   const caveSignLabelRef = useRef<HTMLDivElement | null>(null);
   const soupPotLabelRef = useRef<HTMLDivElement | null>(null);
+  const fossilCenterLabelRef = useRef<HTMLDivElement | null>(null);
+  const cloudGalleryLabelRef = useRef<HTMLDivElement | null>(null);
+  const ferrisWheelLabelRef = useRef<HTMLDivElement | null>(null);
+  const elevatorLabelRef = useRef<HTMLDivElement | null>(null);
   const townNpcLabelRef = useRef<HTMLDivElement | null>(null);
   const valleyHomeLabelRef = useRef<HTMLDivElement | null>(null);
   const valleyKitchenLabelRef = useRef<HTMLDivElement | null>(null);
@@ -1434,6 +1455,25 @@ export default function App() {
               ),
             },
           };
+          nextPrev = applyDailyQuestProgress(nextPrev, 'forage_mushroom', 1);
+        } else if (yieldedItemId === 'mat_stone') {
+          nextPrev = applyDailyQuestProgress(nextPrev, 'mine_stone', 1);
+        } else if (
+          yieldedItemId === 'mat_fossil_shell' ||
+          yieldedItemId === 'mat_fossil_clam'
+        ) {
+          nextPrev = applyDailyQuestProgress(nextPrev, 'collect_fossil', 1);
+        } else if (yieldedItemId === 'mat_wood') {
+          nextPrev = applyDailyQuestProgress(nextPrev, 'chop_wood', 1);
+        }
+
+        if (bonusItems && bonusItems.length > 0) {
+          const fossilCount = bonusItems.filter(
+            (id) => id === 'mat_fossil_shell' || id === 'mat_fossil_clam',
+          ).length;
+          if (fossilCount > 0) {
+            nextPrev = applyDailyQuestProgress(nextPrev, 'collect_fossil', fossilCount);
+          }
         }
 
         const activeId = nextPrev.equippedToolId;
@@ -1494,9 +1534,15 @@ export default function App() {
           showToast('Tuyệt vời! Bạn vừa đào trúng Kim Cương lấp lánh!');
         } else if (bonusItems.includes('ore_gold')) {
           showToast('May mắn quá! Đào ra Quặng Vàng quý hiếm!');
-        } else if (bonusItems.includes('mat_fossil_shell')) {
-          showToast('Phát hiện Vỏ Ốc Hóa Thạch cổ xưa trong đá!');
+        } else if (yieldedItemId === 'mat_fossil_clam') {
+          showToast('Đào được Vỏ Sò Hóa Thạch cổ xưa trong hang!');
+        } else if (yieldedItemId === 'mat_fossil_shell' || bonusItems.includes('mat_fossil_shell')) {
+          showToast('Đào được Vỏ Ốc Hóa Thạch cổ xưa trong hang!');
         }
+      } else if (yieldedItemId === 'mat_fossil_clam') {
+        showToast('Đào được Vỏ Sò Hóa Thạch cổ xưa trong hang!');
+      } else if (yieldedItemId === 'mat_fossil_shell') {
+        showToast('Đào được Vỏ Ốc Hóa Thạch cổ xưa trong hang!');
       }
       consumeEnergyWork(node.kind === 'mushroom' ? 0.5 : 1.2);
     },
@@ -1570,6 +1616,8 @@ export default function App() {
       setCaveGuideOpen(false);
       setNearSoupPot(false);
       setSoupPotOpen(false);
+      setFossilCenterModalOpen(false);
+      setCloudGalleryModalOpen(false);
       setPetMenuOpen(false);
       setNearBalloon(false);
       setNearbyHarvestNode(null);
@@ -1825,7 +1873,7 @@ export default function App() {
           const cur = prev.farmPlots[plotId];
           const count = prev.inventory[chosenSeedId] ?? 0;
           if (!cur || cur.stage !== 'tilled' || count <= 0) return prev;
-          return {
+          const next: TownPlayerState = {
             ...prev,
             inventory: {
               ...prev.inventory,
@@ -1842,6 +1890,7 @@ export default function App() {
               },
             },
           };
+          return applyDailyQuestProgress(next, 'plant_crop', 1);
         });
         consumeEnergyWork(0.5);
         showToast(`Đã gieo ${def.seedName}!`);
@@ -2219,6 +2268,24 @@ export default function App() {
     [showToast],
   );
 
+  const handleHoldFossil = useCallback(
+    (fossilId: 'mat_fossil_shell' | 'mat_fossil_clam') => {
+      if (
+        heldShowcaseCritter?.kind === 'fossil' &&
+        heldShowcaseCritter.id === fossilId
+      ) {
+        setHeldShowcaseCritter(null);
+        showToast('Đã cất hóa thạch.');
+        return;
+      }
+      setBackpackOpen(false);
+      setPhoneOpen(false);
+      setHeldShowcaseCritter({ kind: 'fossil', id: fossilId, carryMode: 'hand' });
+      showToast(`Đang cầm ${getItemDisplayName(fossilId)} 3D trên tay!`);
+    },
+    [heldShowcaseCritter, showToast],
+  );
+
   const handleEatDish = useCallback(
     (dishId: string) => {
       const cocoMeal = getRestaurantMealById(dishId);
@@ -2587,21 +2654,24 @@ export default function App() {
       return;
     }
     const fellSick = Math.random() < ANIMAL_SICK_CHANCE;
-    setTownState((prev) => ({
-      ...prev,
-      inventory: {
-        ...prev.inventory,
-        ing_milk: (prev.inventory.ing_milk ?? 0) + 1,
-      },
-      cowMilkReadyAt: now + COW_MILK_COOLDOWN_MS,
-      animalCare: {
-        ...prev.animalCare,
-        cow: {
-          fed: false,
-          sick: fellSick,
+    setTownState((prev) => {
+      const next: TownPlayerState = {
+        ...prev,
+        inventory: {
+          ...prev.inventory,
+          ing_milk: (prev.inventory.ing_milk ?? 0) + 1,
         },
-      },
-    }));
+        cowMilkReadyAt: now + COW_MILK_COOLDOWN_MS,
+        animalCare: {
+          ...prev.animalCare,
+          cow: {
+            fed: false,
+            sick: fellSick,
+          },
+        },
+      };
+      return applyDailyQuestProgress(next, 'collect_livestock', 1);
+    });
     setValleyTimeNow(now);
     playLivestockCollectSound();
     showToast(
@@ -2625,11 +2695,12 @@ export default function App() {
     const fellSick = !care.sick && Math.random() < ANIMAL_SICK_CHANCE;
     setTownState((prev) => {
       if (prev.coopEggCount <= 0) return prev;
-      return {
+      const collected = prev.coopEggCount;
+      const next: TownPlayerState = {
         ...prev,
         inventory: {
           ...prev.inventory,
-          ing_egg: (prev.inventory.ing_egg ?? 0) + prev.coopEggCount,
+          ing_egg: (prev.inventory.ing_egg ?? 0) + collected,
         },
         coopEggCount: 0,
         coopEggReadyAt: now + COOP_EGG_COOLDOWN_MS,
@@ -2641,6 +2712,7 @@ export default function App() {
           },
         },
       };
+      return applyDailyQuestProgress(next, 'collect_livestock', collected);
     });
     setValleyTimeNow(now);
     playLivestockCollectSound();
@@ -2664,21 +2736,24 @@ export default function App() {
       return;
     }
     const fellSick = Math.random() < ANIMAL_SICK_CHANCE;
-    setTownState((prev) => ({
-      ...prev,
-      inventory: {
-        ...prev.inventory,
-        ing_wool: (prev.inventory.ing_wool ?? 0) + 1,
-      },
-      sheepWoolReadyAt: now + SHEEP_WOOL_COOLDOWN_MS,
-      animalCare: {
-        ...prev.animalCare,
-        sheep: {
-          fed: false,
-          sick: fellSick,
+    setTownState((prev) => {
+      const next: TownPlayerState = {
+        ...prev,
+        inventory: {
+          ...prev.inventory,
+          ing_wool: (prev.inventory.ing_wool ?? 0) + 1,
         },
-      },
-    }));
+        sheepWoolReadyAt: now + SHEEP_WOOL_COOLDOWN_MS,
+        animalCare: {
+          ...prev.animalCare,
+          sheep: {
+            fed: false,
+            sick: fellSick,
+          },
+        },
+      };
+      return applyDailyQuestProgress(next, 'collect_livestock', 1);
+    });
     setValleyTimeNow(now);
     playLivestockCollectSound();
     showToast(
@@ -2696,14 +2771,16 @@ export default function App() {
     }
     setTownState((prev) => {
       if (prev.hiveStoredHoney <= 0) return prev;
-      return {
+      const collected = prev.hiveStoredHoney;
+      const next: TownPlayerState = {
         ...prev,
         inventory: {
           ...prev.inventory,
-          ing_honey: (prev.inventory.ing_honey ?? 0) + prev.hiveStoredHoney,
+          ing_honey: (prev.inventory.ing_honey ?? 0) + collected,
         },
         hiveStoredHoney: 0,
       };
+      return applyDailyQuestProgress(next, 'collect_livestock', collected);
     });
     playLivestockCollectSound();
     showToast(`+${jars} Mật Ong Rừng Hoa!`);
@@ -3282,6 +3359,10 @@ export default function App() {
         questBoardLabelRef={questBoardLabelRef}
         caveSignLabelRef={caveSignLabelRef}
         soupPotLabelRef={soupPotLabelRef}
+        fossilCenterLabelRef={fossilCenterLabelRef}
+        cloudGalleryLabelRef={cloudGalleryLabelRef}
+        ferrisWheelLabelRef={ferrisWheelLabelRef}
+        elevatorLabelRef={elevatorLabelRef}
         townNpcLabelRef={townNpcLabelRef}
         seatButtonRefs={seatButtonRefs}
         selectedPicnicSeat={selectedPicnicSeat}
@@ -3292,6 +3373,7 @@ export default function App() {
         monkiWaveSignal={monkiWaveSignal}
         activeTownNpcId={activeTownNpcId}
         townNpcWaveSignal={townNpcWaveSignal}
+        elevatorRideSignal={elevatorRideSignal}
         onActionCancel={() => {
           clearCheerTimer();
           setAction('idle');
@@ -3302,6 +3384,8 @@ export default function App() {
           setCaveGuideOpen(false);
           setNearSoupPot(false);
           setSoupPotOpen(false);
+          setFossilCenterModalOpen(false);
+          setCloudGalleryModalOpen(false);
           if (entered) {
             setValleyModalOpen(false);
             setJacobOpen(false);
@@ -3363,6 +3447,28 @@ export default function App() {
           setPhoneOpen(false);
           setBackpackOpen(false);
           setSoupPotOpen(true);
+        }}
+        onWestParkProximityChange={(next) => {
+          setWestParkProx(next);
+          if (!next.nearFossilCenter) setFossilCenterModalOpen(false);
+          if (!next.nearCloudGallery) setCloudGalleryModalOpen(false);
+        }}
+        onInteractFossilCenter={() => {
+          setPetMenuOpen(false);
+          setPhoneOpen(false);
+          setBackpackOpen(false);
+          setFossilCenterModalOpen(true);
+        }}
+        onInteractCloudGallery={() => {
+          setPetMenuOpen(false);
+          setPhoneOpen(false);
+          setBackpackOpen(false);
+          setCloudGalleryModalOpen(true);
+        }}
+        onInteractFerrisWheel={() => {
+          setHappiness((h) => Math.min(100, h + 5));
+          playCraftSound();
+          showToast('Đu quay Đảo Mây lung linh tuyệt đẹp! (+5% Vui vẻ)');
         }}
         onNearestTownNpcChange={(spec) => {
           setNearestTownNpc(spec);
@@ -4227,6 +4333,163 @@ export default function App() {
         </button>
       </div>
 
+      {/* Floating 3D-projected West Upper Plateau Park Labels & Observatory Elevator */}
+      <div
+        ref={fossilCenterLabelRef}
+        style={{
+          opacity:
+            westParkProx.nearFossilCenter &&
+            !inCave &&
+            worldMap === 'island' &&
+            !phoneOpen
+              ? 1
+              : 0,
+          pointerEvents:
+            westParkProx.nearFossilCenter &&
+            !inCave &&
+            worldMap === 'island' &&
+            !phoneOpen
+              ? 'auto'
+              : 'none',
+        }}
+        className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+      >
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            setPetMenuOpen(false);
+            setBackpackOpen(false);
+            setFossilCenterModalOpen(true);
+          }}
+          className="flex items-center gap-1.5 rounded-xl border-2 border-[#8B5CF6] bg-[#FFFDF7] px-2.5 py-1 shadow-md active:scale-95"
+        >
+          <Sparkles className="h-3.5 w-3.5 text-[#7C3AED]" />
+          <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
+            Trung tâm Hóa thạch
+          </span>
+        </button>
+      </div>
+
+      <div
+        ref={cloudGalleryLabelRef}
+        style={{
+          opacity:
+            westParkProx.nearCloudGallery &&
+            !inCave &&
+            worldMap === 'island' &&
+            !phoneOpen
+              ? 1
+              : 0,
+          pointerEvents:
+            westParkProx.nearCloudGallery &&
+            !inCave &&
+            worldMap === 'island' &&
+            !phoneOpen
+              ? 'auto'
+              : 'none',
+        }}
+        className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+      >
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            setPetMenuOpen(false);
+            setBackpackOpen(false);
+            setCloudGalleryModalOpen(true);
+          }}
+          className="flex items-center gap-1.5 rounded-xl border-2 border-[#38BDF8] bg-[#FFFDF7] px-2.5 py-1 shadow-md active:scale-95"
+        >
+          <Cloud className="h-3.5 w-3.5 text-[#0284C7]" />
+          <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
+            Viện Trưng Bày Đảo Mây
+          </span>
+        </button>
+      </div>
+
+      <div
+        ref={ferrisWheelLabelRef}
+        style={{
+          opacity:
+            westParkProx.nearFerrisWheel &&
+            !inCave &&
+            worldMap === 'island' &&
+            !phoneOpen
+              ? 1
+              : 0,
+          pointerEvents:
+            westParkProx.nearFerrisWheel &&
+            !inCave &&
+            worldMap === 'island' &&
+            !phoneOpen
+              ? 'auto'
+              : 'none',
+        }}
+        className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+      >
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            setHappiness((h) => Math.min(100, h + 5));
+            playCraftSound();
+            showToast('Đu quay Đảo Mây lung linh tuyệt đẹp! (+5% Vui vẻ)');
+          }}
+          className="flex items-center gap-1.5 rounded-xl border-2 border-[#2563EB] bg-[#FFFDF7] px-2.5 py-1 shadow-md active:scale-95"
+        >
+          <Smile className="h-3.5 w-3.5 text-[#2563EB]" />
+          <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
+            Ngắm Đu Quay Mây
+          </span>
+        </button>
+      </div>
+
+      <div
+        ref={elevatorLabelRef}
+        style={{
+          opacity:
+            westParkProx.nearElevator &&
+            !westParkProx.ridingElevator &&
+            !inCave &&
+            worldMap === 'island' &&
+            !phoneOpen
+              ? 1
+              : 0,
+          pointerEvents:
+            westParkProx.nearElevator &&
+            !westParkProx.ridingElevator &&
+            !inCave &&
+            worldMap === 'island' &&
+            !phoneOpen
+              ? 'auto'
+              : 'none',
+        }}
+        className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+      >
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            setPetMenuOpen(false);
+            setBackpackOpen(false);
+            setElevatorRideSignal((n) => n + 1);
+          }}
+          className="flex items-center gap-1.5 rounded-xl border-2 border-[#2563EB] bg-[#FFFDF7] px-3 py-1 shadow-md active:scale-95"
+        >
+          <ArrowUp
+            className={`h-3.5 w-3.5 text-[#1D4ED8] ${
+              westParkProx.nearElevator === 'top' ? 'rotate-180' : ''
+            }`}
+          />
+          <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#1E3A8A]">
+            {westParkProx.nearElevator === 'top'
+              ? 'Thang máy xuống đất'
+              : 'Lên Tháp Quan Sát'}
+          </span>
+        </button>
+      </div>
+
       {/* Floating 3D-projected Nearest Shopkeeper NPC Label */}
       <div
         ref={townNpcLabelRef}
@@ -4360,7 +4623,9 @@ export default function App() {
             unlockedProps={townState.unlockedProps}
             unlockedMounts={townState.unlockedMounts}
             heldShowcaseCritter={
-              heldShowcaseCritter && heldShowcaseCritter.kind !== 'dish'
+              heldShowcaseCritter &&
+              heldShowcaseCritter.kind !== 'dish' &&
+              heldShowcaseCritter.kind !== 'fossil'
                 ? { kind: heldShowcaseCritter.kind, id: heldShowcaseCritter.id }
                 : null
             }
@@ -4680,6 +4945,7 @@ export default function App() {
           const isDish = heldShowcaseCritter.kind === 'dish';
           const isCrop = heldShowcaseCritter.kind === 'crop';
           const isMushroom = heldShowcaseCritter.kind === 'mushroom';
+          const isFossil = heldShowcaseCritter.kind === 'fossil';
           const cocoMeal = isDish
             ? getRestaurantMealById(heldShowcaseCritter.id)
             : undefined;
@@ -4687,19 +4953,23 @@ export default function App() {
             ? cocoMeal?.name ??
               getKitchenRecipe(heldShowcaseCritter.id)?.name ??
               getItemDisplayName(heldShowcaseCritter.id)
-            : isCrop
-              ? getCropById(heldShowcaseCritter.id)?.harvestName ??
-                heldShowcaseCritter.id
-              : isMushroom
-                ? getMushroomDef(heldShowcaseCritter.id).name
-                : heldShowcaseCritter.kind === 'fish'
-                  ? getFishDef(heldShowcaseCritter.id).name
-                  : getBugDef(heldShowcaseCritter.id).name;
+            : isFossil
+              ? getItemDisplayName(heldShowcaseCritter.id)
+              : isCrop
+                ? getCropById(heldShowcaseCritter.id)?.harvestName ??
+                  heldShowcaseCritter.id
+                : isMushroom
+                  ? getMushroomDef(heldShowcaseCritter.id).name
+                  : heldShowcaseCritter.kind === 'fish'
+                    ? getFishDef(heldShowcaseCritter.id).name
+                    : getBugDef(heldShowcaseCritter.id).name;
           return (
             <div className="fixed bottom-24 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-2xl border-2 border-[#7CC79D] bg-[#FFFDF7]/95 px-3 py-1.5 shadow-lg sm:bottom-6">
               <span className="flex items-center gap-1.5 whitespace-nowrap text-xs font-extrabold text-[#2D2620]">
                 {isDish ? (
                   <UtensilsCrossed className="h-3.5 w-3.5 text-[#C25E3A]" />
+                ) : isFossil ? (
+                  <Sparkles className="h-3.5 w-3.5 text-[#7C3AED]" />
                 ) : isCrop ? (
                   <Sprout className="h-3.5 w-3.5 text-[#4E9653]" />
                 ) : isMushroom ? (
@@ -4772,6 +5042,9 @@ export default function App() {
                 if (seat.id === SWING_SEAT_ID) {
                   setHappiness((h) => Math.min(100, h + 4));
                   showToast('Đu đưa xích đu thật sảng khoái! (+Vui vẻ)');
+                } else if ((SPRING_HORSE_SEAT_IDS as readonly number[]).includes(seat.id)) {
+                  setHappiness((h) => Math.min(100, h + 3));
+                  showToast(`Cưỡi ${seat.label} nhún nhảy thật vui! (+Vui vẻ)`);
                 } else {
                   setHappiness((h) => Math.min(100, h + 1));
                 }
@@ -5237,9 +5510,10 @@ export default function App() {
                 </p>
                 <p className="mt-0.5 text-[11.5px]">
                   Đào các tảng đá lởm chởm trong hang sẽ rớt{' '}
-                  <span className="font-bold text-[#475569]">Đá</span>, có tỉ lệ ra{' '}
-                  <span className="font-bold text-[#B45309]">Quặng Sắt</span> và{' '}
-                  <span className="font-bold text-[#7C3AED]">Vỏ Ốc Hóa Thạch</span>.
+                  <span className="font-bold text-[#475569]">Đá</span>,{' '}
+                  <span className="font-bold text-[#7C3AED]">Vỏ Ốc Hóa Thạch</span> và{' '}
+                  <span className="font-bold text-[#7C3AED]">Vỏ Sò Hóa Thạch</span> với tỉ lệ ngang nhau, kèm thêm{' '}
+                  <span className="font-bold text-[#B45309]">Quặng Sắt</span>.
                 </p>
               </div>
 
@@ -5342,6 +5616,152 @@ export default function App() {
           </section>
         </div>
       )}
+
+      {/* West Park: Fossil Appraisal Center Modal (Coming Soon Gift Exchange) */}
+      {fossilCenterModalOpen &&
+        westParkProx.nearFossilCenter &&
+        !inCave &&
+        worldMap === 'island' &&
+        !phoneOpen && (
+          <div
+            className="fixed inset-0 z-30 flex items-center justify-center bg-[#1E1B4B]/40 p-4"
+            onPointerDown={() => setFossilCenterModalOpen(false)}
+          >
+            <section
+              aria-label="Trung tâm Giám định Hóa thạch"
+              onPointerDown={(e) => e.stopPropagation()}
+              className="w-full max-w-[360px] overflow-hidden rounded-3xl border-[3px] border-[#8B5CF6] bg-[#FFFDF7] shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-[#EDE9FE] bg-[#F5F3FF] px-4 py-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#7C3AED] text-white">
+                    <Sparkles className="h-4.5 w-4.5" />
+                  </span>
+                  <div>
+                    <h2 className="font-display text-sm font-extrabold leading-tight text-[#2E1065]">
+                      Trung Tâm Giám Định Hóa Thạch
+                    </h2>
+                    <p className="text-[11px] font-semibold text-[#6D28D9]">
+                      Đổi quà từ kho báu hang động • Coming Soon
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFossilCenterModalOpen(false)}
+                  aria-label="Đóng trung tâm hóa thạch"
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-[#EDE9FE] text-[#4C1D95] hover:bg-[#DDD6FE] active:scale-95"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-3 p-4">
+                <p className="rounded-2xl bg-[#F5F3FF] px-3 py-2.5 text-xs font-medium leading-relaxed text-[#4C1D95]">
+                  Hãy mang theo Cuốc vào hang động để đào <b>Vỏ Ốc Hóa Thạch</b> & <b>Vỏ Sò Hóa Thạch</b>. Quầy giám định đổi quà đặc biệt sẽ mở cửa trong bản cập nhật tới!
+                </p>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {(['mat_fossil_shell', 'mat_fossil_clam'] as const).map((fid) => {
+                    const qty = townState.inventory[fid] ?? 0;
+                    const holding =
+                      heldShowcaseCritter?.kind === 'fossil' &&
+                      heldShowcaseCritter.id === fid;
+                    return (
+                      <div
+                        key={fid}
+                        className="flex flex-col items-center gap-1.5 rounded-2xl border border-[#DDD6FE] bg-[#FAF8FF] p-2.5 text-center"
+                      >
+                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white shadow-2xs">
+                          <Item3DIcon itemId={fid} className="h-10 w-10" />
+                        </div>
+                        <span className="text-[11px] font-extrabold text-[#2D2620]">
+                          {getItemDisplayName(fid)}
+                        </span>
+                        <span className="rounded-full bg-[#EDE9FE] px-2 py-0.5 text-[10px] font-extrabold tabular-nums text-[#5B21B6]">
+                          Đang giữ: x{qty}
+                        </span>
+                        {qty > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFossilCenterModalOpen(false);
+                              handleHoldFossil(fid);
+                            }}
+                            className={`w-full rounded-xl py-1 text-[10px] font-extrabold active:scale-95 ${
+                              holding
+                                ? 'bg-[#E5E7EB] text-[#374151]'
+                                : 'bg-[#7C3AED] text-white hover:bg-[#6D28D9]'
+                            }`}
+                          >
+                            {holding ? 'Cất xuống' : 'Cầm 3D'}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center justify-center gap-1.5 rounded-2xl border border-[#DDD6FE] bg-[#FAF5FF] py-2 text-[11px] font-extrabold text-[#6D28D9]">
+                  <Gift className="h-3.5 w-3.5" />
+                  <span>Tính năng Đổi Quà Hóa Thạch: Sắp ra mắt!</span>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+      {/* West Park: Cloud Island Exhibition Gallery Modal (Coming Soon) */}
+      {cloudGalleryModalOpen &&
+        westParkProx.nearCloudGallery &&
+        !inCave &&
+        worldMap === 'island' &&
+        !phoneOpen && (
+          <div
+            className="fixed inset-0 z-30 flex items-center justify-center bg-[#0F172A]/40 p-4"
+            onPointerDown={() => setCloudGalleryModalOpen(false)}
+          >
+            <section
+              aria-label="Viện Trưng Bày Đảo Mây"
+              onPointerDown={(e) => e.stopPropagation()}
+              className="w-full max-w-[350px] overflow-hidden rounded-3xl border-[3px] border-[#38BDF8] bg-[#FFFDF7] shadow-2xl"
+            >
+              <div className="flex items-center justify-between border-b border-[#BAE6FD] bg-[#F0F9FF] px-4 py-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0284C7] text-white">
+                    <Cloud className="h-4.5 w-4.5" />
+                  </span>
+                  <div>
+                    <h2 className="font-display text-sm font-extrabold leading-tight text-[#0C4A6E]">
+                      Viện Trưng Bày Đảo Mây
+                    </h2>
+                    <p className="text-[11px] font-semibold text-[#0369A1]">
+                      Kiến trúc Mái Đám Mây • Coming Soon
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCloudGalleryModalOpen(false)}
+                  aria-label="Đóng viện trưng bày"
+                  className="flex h-7 w-7 items-center justify-center rounded-full bg-[#E0F2FE] text-[#0369A1] hover:bg-[#BAE6FD] active:scale-95"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-3 p-4">
+                <p className="rounded-2xl bg-[#F0F9FF] px-3 py-2.5 text-xs font-medium leading-relaxed text-[#0C4A6E]">
+                  Phòng triển lãm mái đám mây bồng bềnh đang được trang hoàng để trưng bày các bộ sưu tập cá hiếm, bọ quý, thực vật đột biến và cổ vật của Đảo Mây!
+                </p>
+                <div className="flex items-center justify-center gap-1.5 rounded-2xl border border-[#BAE6FD] bg-[#E0F2FE]/60 py-2.5 text-xs font-extrabold text-[#0284C7]">
+                  <Sparkles className="h-4 w-4" />
+                  <span>Khai trương trong bản cập nhật sắp tới!</span>
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
 
       {/* 9-Shop Interactive NPC Modal */}
       {activeTownNpcId && !phoneOpen && (
@@ -5457,6 +5877,10 @@ export default function App() {
         onEquipTool={handleEquipTool}
         onRepairTool={handleRepairTool}
         onHoldDish={handleHoldDish}
+        onHoldFossil={handleHoldFossil}
+        heldFossilId={
+          heldShowcaseCritter?.kind === 'fossil' ? heldShowcaseCritter.id : null
+        }
         onEatDish={handleEatDish}
         onEatFruit={handleEatFruit}
       />

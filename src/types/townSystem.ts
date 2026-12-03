@@ -29,6 +29,7 @@ import {
   rollCropMutationVariant,
 } from '../features/farming/farmingCatalog';
 import {
+  DAILY_QUEST_COUNT,
   DailyQuestEntry,
   generateDailyQuests,
   getLocalDateKey,
@@ -642,7 +643,8 @@ export const BLACKSMITH_CATALOG: ForgeItemDef[] = [
   { id: 'ore_iron', name: 'Quặng Sắt', kind: 'material', priceXu: 42, desc: 'Quặng sắt đào từ đá hang động để rèn dụng cụ Sắt', color: '#94A3B8' },
   { id: 'ore_gold', name: 'Quặng Vàng', kind: 'material', priceXu: 95, desc: 'Quặng vàng lấp lánh đào bằng Cuốc Sắt trở lên', color: '#FACC15' },
   { id: 'mat_diamond', name: 'Kim Cương', kind: 'material', priceXu: 0, deferred: true, desc: 'Đá quý hiếm trong hang động (tạm gác — bản cập nhật sau)', color: '#38BDF8' },
-  { id: 'mat_fossil_shell', name: 'Vỏ Ốc Hóa Thạch', kind: 'material', priceXu: 0, deferred: true, desc: 'Cổ vật hóa thạch rơi ra khi đào đá hang (tạm gác — bản sau)', color: '#D6C3A5' },
+  { id: 'mat_fossil_shell', name: 'Vỏ Ốc Hóa Thạch', kind: 'material', priceXu: 0, deferred: true, desc: 'Cổ vật vỏ ốc hóa thạch đào trong hang động (đổi quà — sắp ra mắt)', color: '#D6C3A5' },
+  { id: 'mat_fossil_clam', name: 'Vỏ Sò Hóa Thạch', kind: 'material', priceXu: 0, deferred: true, desc: 'Cổ vật vỏ sò hóa thạch đào trong hang động (đổi quà — sắp ra mắt)', color: '#E8D5B7' },
   { id: 'mat_iron', name: 'Thỏi Sắt Rèn', kind: 'material', priceXu: 0, deferred: true, desc: 'Kim loại rèn tinh luyện cho bản vẽ Milo (bản sau)', color: '#94A3B8' },
   { id: 'mat_crystal', name: 'Pha Lê Mây', kind: 'material', priceXu: 0, deferred: true, desc: 'Đá phát sáng cho bản vẽ cao cấp (bản sau)', color: '#38BDF8' },
 ];
@@ -1448,7 +1450,7 @@ export function loadTownPlayerState(): TownPlayerState {
       dailyQuests:
         parsed.dailyQuestDate === getLocalDateKey() &&
         Array.isArray(parsed.dailyQuests) &&
-        parsed.dailyQuests.length === 5
+        parsed.dailyQuests.length === DAILY_QUEST_COUNT
           ? parsed.dailyQuests
           : generateDailyQuests(getLocalDateKey()),
       dailyQuestBonusClaimed:

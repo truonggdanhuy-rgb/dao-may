@@ -21,6 +21,7 @@ import {
   SurfaceType,
   SWING_SEAT_ID,
   SwingSeatHandle,
+  WestParkSpringHorseHandle,
 } from '../worlds/skyIslandStage';
 import {
   createValleyStage,
@@ -49,6 +50,8 @@ import {
   playBobberSplashSound,
   playCastWhooshSound,
   playCatchFanfareSound,
+  playElevatorArriveSound,
+  playElevatorMoveSound,
   playFishBiteSound,
   playFishNibbleSound,
   playHoeDigSound,
@@ -115,6 +118,10 @@ interface CharacterViewportProps {
   questBoardLabelRef: React.RefObject<HTMLDivElement | null>;
   caveSignLabelRef?: React.RefObject<HTMLDivElement | null>;
   soupPotLabelRef?: React.RefObject<HTMLDivElement | null>;
+  fossilCenterLabelRef?: React.RefObject<HTMLDivElement | null>;
+  cloudGalleryLabelRef?: React.RefObject<HTMLDivElement | null>;
+  ferrisWheelLabelRef?: React.RefObject<HTMLDivElement | null>;
+  elevatorLabelRef?: React.RefObject<HTMLDivElement | null>;
   townNpcLabelRef: React.RefObject<HTMLDivElement | null>;
   valleyHomeLabelRef?: React.RefObject<HTMLDivElement | null>;
   valleyKitchenLabelRef?: React.RefObject<HTMLDivElement | null>;
@@ -135,6 +142,7 @@ interface CharacterViewportProps {
   monkiWaveSignal?: number;
   activeTownNpcId?: TownBuildingId | null;
   townNpcWaveSignal?: { id: TownBuildingId; seq: number } | null;
+  elevatorRideSignal?: number;
   onActionCancel?: () => void;
   onSurfaceChange?: (surface: SurfaceType) => void;
   onInCaveChange?: (inCave: boolean) => void;
@@ -151,6 +159,16 @@ interface CharacterViewportProps {
   onInteractCaveSign?: () => void;
   onSoupPotProximityChange?: (near: boolean) => void;
   onInteractSoupPot?: () => void;
+  onWestParkProximityChange?: (state: {
+    nearFossilCenter: boolean;
+    nearCloudGallery: boolean;
+    nearFerrisWheel: boolean;
+    nearElevator: 'bottom' | 'top' | null;
+    ridingElevator: boolean;
+  }) => void;
+  onInteractFossilCenter?: () => void;
+  onInteractCloudGallery?: () => void;
+  onInteractFerrisWheel?: () => void;
   onNearestTownNpcChange?: (spec: TownNpcSpec | null) => void;
   onInteractTownNpc?: (id: TownBuildingId) => void;
   equippedToolId?: ToolId | null;
@@ -181,7 +199,7 @@ interface CharacterViewportProps {
   onBugCaught?: (caught: CaughtBugEntry) => void;
   onBugAlert?: (msg: string) => void;
   heldShowcaseCritter?: {
-    kind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom';
+    kind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom' | 'fossil';
     id: string;
     carryMode: 'hand' | 'hug';
     mutation?: CropMutationVariant;
@@ -313,6 +331,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   questBoardLabelRef,
   caveSignLabelRef,
   soupPotLabelRef,
+  fossilCenterLabelRef,
+  cloudGalleryLabelRef,
+  ferrisWheelLabelRef,
+  elevatorLabelRef,
   townNpcLabelRef,
   valleyHomeLabelRef,
   valleyKitchenLabelRef,
@@ -333,6 +355,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   monkiWaveSignal = 0,
   activeTownNpcId = null,
   townNpcWaveSignal = null,
+  elevatorRideSignal = 0,
   onActionCancel,
   onSurfaceChange,
   onInCaveChange,
@@ -349,6 +372,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onInteractCaveSign,
   onSoupPotProximityChange,
   onInteractSoupPot,
+  onWestParkProximityChange,
+  onInteractFossilCenter,
+  onInteractCloudGallery,
+  onInteractFerrisWheel,
   onNearestTownNpcChange,
   onInteractTownNpc,
   equippedToolId = null,
@@ -482,6 +509,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onSoupPotProximityRef.current = onSoupPotProximityChange;
   const onInteractSoupPotRef = useRef(onInteractSoupPot);
   onInteractSoupPotRef.current = onInteractSoupPot;
+  const onWestParkProximityRef = useRef(onWestParkProximityChange);
+  onWestParkProximityRef.current = onWestParkProximityChange;
+  const onInteractFossilCenterRef = useRef(onInteractFossilCenter);
+  onInteractFossilCenterRef.current = onInteractFossilCenter;
+  const onInteractCloudGalleryRef = useRef(onInteractCloudGallery);
+  onInteractCloudGalleryRef.current = onInteractCloudGallery;
+  const onInteractFerrisWheelRef = useRef(onInteractFerrisWheel);
+  onInteractFerrisWheelRef.current = onInteractFerrisWheel;
   const onNearestTownNpcRef = useRef(onNearestTownNpcChange);
   onNearestTownNpcRef.current = onNearestTownNpcChange;
   const onInteractTownNpcRef = useRef(onInteractTownNpc);
@@ -616,6 +651,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   const pendingJumpRef = useRef<boolean>(false);
   const pendingResetRef = useRef<boolean>(false);
   const pendingPicnicSeatRef = useRef<boolean>(false);
+  const pendingElevatorRideRef = useRef<boolean>(false);
   const pendingHarvestRef = useRef<boolean>(false);
   const pendingPickFruitRef = useRef<boolean>(false);
   const pendingPetJoyRef = useRef<boolean>(false);
@@ -677,6 +713,12 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       pendingPicnicSeatRef.current = true;
     }
   }, [picnicSeatSignal]);
+
+  useEffect(() => {
+    if (elevatorRideSignal > 0) {
+      pendingElevatorRideRef.current = true;
+    }
+  }, [elevatorRideSignal]);
 
   useEffect(() => {
     if (jacobWaveSignal > 0) {
@@ -836,7 +878,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       const width = container.clientWidth || window.innerWidth;
       const height = container.clientHeight || window.innerHeight;
 
-      const camera = new THREE.PerspectiveCamera(42, width / height, 0.3, 165);
+      const camera = new THREE.PerspectiveCamera(42, width / height, 0.3, 240);
 
       if (isValleyMap) {
         valleyStage = createValleyStage(scene);
@@ -881,12 +923,22 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       const picnicSeats = stage ? stage.getPicnicSeats() : [];
       const picnicCenter = stage ? stage.getPicnicCenter() : { x: 0, z: 0 };
       const swingSeat: SwingSeatHandle | null = stage ? stage.getSwingSeat() : null;
+      const springHorseSeats: WestParkSpringHorseHandle[] = stage
+        ? stage.getUpperSpringHorses()
+        : [];
+      const springHorsesCenter = stage
+        ? stage.getSpringHorsesCenter()
+        : { x: -23.2, z: -16.4 };
+      const clearSpringHorses = () => {
+        for (const h of springHorseSeats) h.setOccupied(false);
+      };
       const diningSeats = stage ? stage.getDiningSeats() : [];
       const diningTables = stage ? stage.getDiningTables() : [];
       const allSeats: PicnicSeatInfo[] = [
         ...picnicSeats,
         ...diningSeats,
         ...(swingSeat ? [swingSeat] : []),
+        ...springHorseSeats,
       ];
       const questBoardAnchor = stage ? stage.getQuestBoardAnchor() : null;
       const questBoardRayTargets = stage ? stage.getQuestBoardRayTargets() : [];
@@ -894,6 +946,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       const caveSignRayTargets = stage ? stage.getCaveSignRayTargets() : [];
       const soupPotAnchor = stage ? stage.getSoupPotAnchor() : null;
       const soupPotRayTargets = stage ? stage.getSoupPotRayTargets() : [];
+      const westPark = stage ? stage.getWestPark() : null;
+      const observatoryElevator = stage ? stage.getObservatoryElevator() : null;
 
       const valleyHomeAnchor: ValleyInteractAnchor | null = valleyStage
         ? valleyStage.getHomeAnchor()
@@ -976,6 +1030,13 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
       onInCaveChangeRef.current?.(false);
       onPicnicProximityRef.current?.(false, picnicSeats);
+      onWestParkProximityRef.current?.({
+        nearFossilCenter: false,
+        nearCloudGallery: false,
+        nearFerrisWheel: false,
+        nearElevator: null,
+        ridingElevator: false,
+      });
       onNearWellCanChangeRef.current?.(false);
       onValleyProximityRef.current?.({
         nearHome: false,
@@ -1104,6 +1165,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         'ore_gold',
         'mat_diamond',
         'mat_fossil_shell',
+        'mat_fossil_clam',
         'mushroom_common',
         'mushroom_glow_lantern',
         'mushroom_coral_shelf',
@@ -1460,6 +1522,21 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let lastNearQuestBoard = false;
       let lastNearCaveSign = false;
       let lastNearSoupPot = false;
+      let lastWestParkProx: {
+        nearFossilCenter: boolean;
+        nearCloudGallery: boolean;
+        nearFerrisWheel: boolean;
+        nearElevator: 'bottom' | 'top' | null;
+        ridingElevator: boolean;
+      } = {
+        nearFossilCenter: false,
+        nearCloudGallery: false,
+        nearFerrisWheel: false,
+        nearElevator: null,
+        ridingElevator: false,
+      };
+      let elevRideState: 'idle' | 'going-up' | 'going-down' = 'idle';
+      let elevRideProgress = 0;
       let lastNearestTownNpcId: TownBuildingId | null = null;
       let lastNearbyHarvestId: string | null = null;
       let activeNearestHarvest: HarvestNodeInfo | null = null;
@@ -1763,6 +1840,51 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       if (isValleyMap && inHouseRef.current) {
         syncHouseWorld();
       }
+
+      const triggerElevatorRide = () => {
+        if (!observatoryElevator || elevRideState !== 'idle' || isClimbing || inCaveRuntime) {
+          return;
+        }
+        if (playerY >= observatoryElevator.deckY - 3.5) {
+          const distTop = Math.hypot(
+            rig!.root.position.x - observatoryElevator.boardTopX,
+            rig!.root.position.z - observatoryElevator.boardTopZ,
+          );
+          if (distTop < 3.6) {
+            clearActiveAction();
+            activeSeatId = null;
+            swingSeat?.setOccupied(false);
+            clearSpringHorses();
+            isAirborne = false;
+            velY = 0;
+            elevRideState = 'going-down';
+            elevRideProgress = 1;
+            observatoryElevator.setProgress(1);
+            rig!.root.rotation.y = Math.PI / 2;
+            rig!.root.rotation.x = 0;
+            playElevatorMoveSound('down', 3.6);
+          }
+        } else if (playerY >= 10.0 && playerY < 16.0) {
+          const distBot = Math.hypot(
+            rig!.root.position.x - observatoryElevator.cabinX,
+            rig!.root.position.z - observatoryElevator.cabinZ,
+          );
+          if (distBot < 3.6) {
+            clearActiveAction();
+            activeSeatId = null;
+            swingSeat?.setOccupied(false);
+            clearSpringHorses();
+            isAirborne = false;
+            velY = 0;
+            elevRideState = 'going-up';
+            elevRideProgress = 0;
+            observatoryElevator.setProgress(0);
+            rig!.root.rotation.y = -Math.PI / 2;
+            rig!.root.rotation.x = 0;
+            playElevatorMoveSound('up', 3.6);
+          }
+        }
+      };
 
       const cancelBugShowcase = (resetCam = false) => {
         if (!activeCaughtBug) return;
@@ -2381,6 +2503,55 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                 return;
               }
             }
+
+            if (westPark && observatoryElevator) {
+              const elevDist = Math.hypot(
+                rig.root.position.x - observatoryElevator.cabinX,
+                rig.root.position.z - observatoryElevator.cabinZ,
+              );
+              if (elevDist <= 4.2 && _raycaster.intersectObjects(observatoryElevator.rayTargets, false).length > 0) {
+                onClosePetMenuRef.current?.();
+                triggerElevatorRide();
+                return;
+              }
+              const fcDist = Math.hypot(
+                rig.root.position.x - westPark.fossilCenterAnchor.groundX,
+                rig.root.position.z - westPark.fossilCenterAnchor.groundZ,
+              );
+              if (fcDist <= 4.6 && _raycaster.intersectObjects(westPark.fossilCenterRayTargets, false).length > 0) {
+                onClosePetMenuRef.current?.();
+                onInteractFossilCenterRef.current?.();
+                return;
+              }
+              const cgDist = Math.hypot(
+                rig.root.position.x - westPark.cloudGalleryAnchor.groundX,
+                rig.root.position.z - westPark.cloudGalleryAnchor.groundZ,
+              );
+              if (cgDist <= 4.8 && _raycaster.intersectObjects(westPark.cloudGalleryRayTargets, false).length > 0) {
+                onClosePetMenuRef.current?.();
+                onInteractCloudGalleryRef.current?.();
+                return;
+              }
+              const fwDist = Math.hypot(
+                rig.root.position.x - westPark.ferrisWheelAnchor.groundX,
+                rig.root.position.z - westPark.ferrisWheelAnchor.groundZ,
+              );
+              if (fwDist <= 4.8 && _raycaster.intersectObjects(westPark.ferrisWheelRayTargets, false).length > 0) {
+                onClosePetMenuRef.current?.();
+                onInteractFerrisWheelRef.current?.();
+                return;
+              }
+            }
+          } else if (observatoryElevator && playerY >= observatoryElevator.deckY - 3.5) {
+            const topElevDist = Math.hypot(
+              rig.root.position.x - observatoryElevator.boardTopX,
+              rig.root.position.z - observatoryElevator.boardTopZ,
+            );
+            if (topElevDist <= 4.4 && _raycaster.intersectObjects(observatoryElevator.rayTargets, false).length > 0) {
+              onClosePetMenuRef.current?.();
+              triggerElevatorRide();
+              return;
+            }
           }
         } else if (inCaveRuntime && caveSignAnchor) {
           const csDist = Math.hypot(
@@ -2559,9 +2730,13 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           velY = 0;
           isAirborne = false;
           isClimbing = false;
+          elevRideState = 'idle';
+          elevRideProgress = 0;
+          observatoryElevator?.setProgress(0);
           vineCooldown = 0.4;
           manualCamCooldown = 0;
           swingSeat?.setOccupied(false);
+          clearSpringHorses();
           if (activeSeatId !== null) {
             activeSeatId = null;
             onActivePicnicSeatRef.current?.(null);
@@ -2577,6 +2752,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           isTransitioningCamRef.current = true;
         }
 
+        if (pendingElevatorRideRef.current) {
+          pendingElevatorRideRef.current = false;
+          triggerElevatorRide();
+        }
+
         if (pendingPicnicSeatRef.current) {
           pendingPicnicSeatRef.current = false;
           const targetId = selectedPicnicSeatRef.current;
@@ -2584,16 +2764,18 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             if (activeSeatId !== null) {
               activeSeatId = null;
               swingSeat?.setOccupied(false);
+              clearSpringHorses();
               rig.root.rotation.x = 0;
               onActivePicnicSeatRef.current?.(null);
             }
-          } else if (!isClimbing && fishingPhase === 'idle') {
+          } else if (!isClimbing && fishingPhase === 'idle' && elevRideState === 'idle') {
             const seat = allSeats.find((s) => s.id === targetId);
             if (seat) {
               activeSeatId = seat.id;
               isAirborne = false;
               velY = 0;
               swingSeat?.setOccupied(seat.id === SWING_SEAT_ID);
+              for (const h of springHorseSeats) h.setOccupied(h.id === seat.id);
               rig.root.position.set(seat.x, seat.y, seat.z);
               rig.root.rotation.y = seat.yaw;
               rig.root.rotation.x = 0;
@@ -2896,8 +3078,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           } else if (activeSeatId !== null) {
             activeSeatId = null;
             swingSeat?.setOccupied(false);
+            clearSpringHorses();
             rig.root.rotation.x = 0;
             onActivePicnicSeatRef.current?.(null);
+          } else if (elevRideState !== 'idle') {
+            // Skip jump while riding observatory elevator
           } else if (isClimbing && vineZone && stage) {
             if (climbProgress > 0.72) {
               const exitY = stage.getGroundHeight(
@@ -2951,7 +3136,70 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         let groundY = playerY;
         let isSneaking = false;
 
-        if (isClimbing && vineZone && stage) {
+        if (elevRideState !== 'idle' && observatoryElevator) {
+          const rideRate = delta / 3.6;
+          if (elevRideState === 'going-up') {
+            elevRideProgress = Math.min(1, elevRideProgress + rideRate);
+          } else {
+            elevRideProgress = Math.max(0, elevRideProgress - rideRate);
+          }
+          const st =
+            elevRideProgress * elevRideProgress * (3 - 2 * elevRideProgress);
+          observatoryElevator.setProgress(st);
+          const cabY = observatoryElevator.getCabinY();
+          rig.root.position.set(
+            observatoryElevator.cabinX,
+            cabY,
+            observatoryElevator.cabinZ,
+          );
+          playerY = cabY;
+          prevGroundY = cabY;
+          groundY = cabY;
+          if (elevRideState === 'going-up' && elevRideProgress >= 1) {
+            elevRideState = 'idle';
+            playElevatorArriveSound('up');
+            rig.root.position.set(
+              observatoryElevator.boardTopX,
+              observatoryElevator.deckY,
+              observatoryElevator.boardTopZ,
+            );
+            playerY = observatoryElevator.deckY;
+            prevGroundY = observatoryElevator.deckY;
+            groundY = observatoryElevator.deckY;
+            pet?.resetNearPlayer(
+              observatoryElevator.boardTopX,
+              observatoryElevator.deckY,
+              observatoryElevator.boardTopZ,
+              rig.root.rotation.y,
+              activeGroundHeight,
+              activeResolveCollision,
+            );
+          } else if (elevRideState === 'going-down' && elevRideProgress <= 0) {
+            elevRideState = 'idle';
+            playElevatorArriveSound('down');
+            const baseLandingY = activeGroundHeight(
+              observatoryElevator.boardBottomX,
+              observatoryElevator.boardBottomZ,
+              observatoryElevator.baseY,
+            );
+            rig.root.position.set(
+              observatoryElevator.boardBottomX,
+              baseLandingY,
+              observatoryElevator.boardBottomZ,
+            );
+            playerY = baseLandingY;
+            prevGroundY = baseLandingY;
+            groundY = baseLandingY;
+            pet?.resetNearPlayer(
+              observatoryElevator.boardBottomX,
+              baseLandingY,
+              observatoryElevator.boardBottomZ,
+              rig.root.rotation.y,
+              activeGroundHeight,
+              activeResolveCollision,
+            );
+          }
+        } else if (isClimbing && vineZone && stage) {
           // Free climb control: up/down with W/S, ArrowUp/ArrowDown, or Joystick Y; pause when idle!
           let climbInput = 0;
           if (keysPressed['KeyW'] || keysPressed['ArrowUp']) climbInput += 1;
@@ -3076,6 +3324,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           if (activeSeatId !== null && inputLen > 0.14) {
             activeSeatId = null;
             swingSeat?.setOccupied(false);
+            clearSpringHorses();
             rig.root.rotation.x = 0;
             onActivePicnicSeatRef.current?.(null);
           }
@@ -3108,27 +3357,44 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           } else if (activeSeatId !== null) {
             if (activeSeatId === SWING_SEAT_ID && swingSeat) {
               swingSeat.setOccupied(true);
+              clearSpringHorses();
               const swingPitch = swingSeat.getWorldPose(_swingPos);
+              rig.root.rotation.order = 'YXZ';
               rig.root.position.copy(_swingPos);
               rig.root.rotation.y = swingSeat.yaw;
               rig.root.rotation.x = swingPitch * 0.45;
               playerY = _swingPos.y;
               groundY = _swingPos.y;
             } else {
-              swingSeat?.setOccupied(false);
-              rig.root.rotation.x = 0;
-              const seat = allSeats.find((s) => s.id === activeSeatId);
-              if (seat) {
-                rig.root.position.set(seat.x, seat.y, seat.z);
-                rig.root.rotation.y = seat.yaw;
-                playerY = seat.y;
-                groundY = seat.y;
+              const activeHorse = springHorseSeats.find((h) => h.id === activeSeatId);
+              if (activeHorse) {
+                swingSeat?.setOccupied(false);
+                for (const h of springHorseSeats) h.setOccupied(h.id === activeHorse.id);
+                const horsePitch = activeHorse.getWorldPose(_swingPos);
+                rig.root.rotation.order = 'YXZ';
+                rig.root.position.copy(_swingPos);
+                rig.root.rotation.y = activeHorse.yaw;
+                rig.root.rotation.x = horsePitch * 0.82;
+                playerY = _swingPos.y;
+                groundY = _swingPos.y;
+              } else {
+                swingSeat?.setOccupied(false);
+                clearSpringHorses();
+                rig.root.rotation.x = 0;
+                const seat = allSeats.find((s) => s.id === activeSeatId);
+                if (seat) {
+                  rig.root.position.set(seat.x, seat.y, seat.z);
+                  rig.root.rotation.y = seat.yaw;
+                  playerY = seat.y;
+                  groundY = seat.y;
+                }
               }
             }
             inputLen = 0;
           } else {
             rig.root.rotation.x = 0;
             swingSeat?.setOccupied(false);
+            clearSpringHorses();
             let moveDirZ = 0;
             if (inputLen <= moveDeadzone || isClimbing || swingLockTimer > 0) {
               portalInputLock = null;
@@ -3414,6 +3680,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           clearActiveAction();
         }
 
+        const ridingHorseNow =
+          activeSeatId !== null &&
+          springHorseSeats.some((h) => h.id === activeSeatId);
+        rig.setRidingSpringHorse(ridingHorseNow);
+
         rig.update(
           delta,
           elapsed,
@@ -3533,7 +3804,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           playerY,
           rig.root.position.z,
           rig.root.rotation.y,
-          isClimbing,
+          isClimbing || elevRideState !== 'idle',
           activeGroundHeight,
           activeResolveCollision,
           petMenuOpenRef.current,
@@ -3841,8 +4112,17 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                   }
                   nodeCharges.set(node.id, charge);
 
-                  const dropItem: 'mat_wood' | 'mat_stone' =
+                  let dropItem: 'mat_wood' | 'mat_stone' | 'mat_fossil_shell' | 'mat_fossil_clam' =
                     node.kind === 'tree' ? 'mat_wood' : 'mat_stone';
+                  if (node.kind === 'rock' && inCaveRuntime && node.plateau === 'cave') {
+                    const caveRoll = Math.random();
+                    dropItem =
+                      caveRoll < 1 / 3
+                        ? 'mat_stone'
+                        : caveRoll < 2 / 3
+                          ? 'mat_fossil_shell'
+                          : 'mat_fossil_clam';
+                  }
                   const sideSign = Math.random() > 0.5 ? 1 : -1;
                   const landDist = node.radius + 0.65;
                   const landX = node.x + (-normX * 0.55 - normZ * 0.65 * sideSign) * landDist;
@@ -3858,14 +4138,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                     playerY,
                   );
 
-                  // Cave-only bonus ore & fossil drops (island rocks strictly yield only mat_stone!)
+                  // Cave-only bonus ore & diamond drops (overworld rocks strictly yield only mat_stone!)
                   const bonusItems: string[] = [];
                   if (node.kind === 'rock' && inCaveRuntime && node.plateau === 'cave') {
                     if (Math.random() < 0.48) {
                       bonusItems.push('ore_iron');
-                    }
-                    if (Math.random() < 0.18) {
-                      bonusItems.push('mat_fossil_shell');
                     }
                     if (toolId === 'tool_pick_iron' || toolId === 'tool_pick_gold') {
                       if (Math.random() < 0.28) {
@@ -4806,6 +5083,120 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onSoupPotProximityRef.current?.(isNearSoupPot);
         }
 
+        // Zero-GC 3D-to-2D projections for West Upper Plateau Park & Observatory Elevator
+        let nearFossilCenter = false;
+        let nearCloudGallery = false;
+        let nearFerrisWheel = false;
+        let nearElevator: 'bottom' | 'top' | null = null;
+        if (westPark && observatoryElevator && !isClimbing && !inCaveRuntime && elevRideState === 'idle') {
+          const w = container.clientWidth || window.innerWidth;
+          const h = container.clientHeight || window.innerHeight;
+          if (playerY >= 10.2 && playerY < 15.8) {
+            const fcDist = Math.hypot(
+              charPos.x - westPark.fossilCenterAnchor.groundX,
+              charPos.z - westPark.fossilCenterAnchor.groundZ,
+            );
+            if (fcDist < 4.0) {
+              _balloonProj
+                .set(westPark.fossilCenterAnchor.x, westPark.fossilCenterAnchor.y, westPark.fossilCenterAnchor.z)
+                .project(camera);
+              if (_balloonProj.z <= 1) {
+                nearFossilCenter = true;
+                if (fossilCenterLabelRef?.current) {
+                  const sx = (_balloonProj.x * 0.5 + 0.5) * w;
+                  const sy = (-_balloonProj.y * 0.5 + 0.5) * h;
+                  fossilCenterLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+                }
+              }
+            }
+
+            const cgDist = Math.hypot(
+              charPos.x - westPark.cloudGalleryAnchor.groundX,
+              charPos.z - westPark.cloudGalleryAnchor.groundZ,
+            );
+            if (cgDist < 4.3) {
+              _balloonProj
+                .set(westPark.cloudGalleryAnchor.x, westPark.cloudGalleryAnchor.y, westPark.cloudGalleryAnchor.z)
+                .project(camera);
+              if (_balloonProj.z <= 1) {
+                nearCloudGallery = true;
+                if (cloudGalleryLabelRef?.current) {
+                  const sx = (_balloonProj.x * 0.5 + 0.5) * w;
+                  const sy = (-_balloonProj.y * 0.5 + 0.5) * h;
+                  cloudGalleryLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+                }
+              }
+            }
+
+            const fwDist = Math.hypot(
+              charPos.x - westPark.ferrisWheelAnchor.groundX,
+              charPos.z - westPark.ferrisWheelAnchor.groundZ,
+            );
+            if (fwDist < 4.3) {
+              _balloonProj
+                .set(westPark.ferrisWheelAnchor.x, westPark.ferrisWheelAnchor.y, westPark.ferrisWheelAnchor.z)
+                .project(camera);
+              if (_balloonProj.z <= 1) {
+                nearFerrisWheel = true;
+                if (ferrisWheelLabelRef?.current) {
+                  const sx = (_balloonProj.x * 0.5 + 0.5) * w;
+                  const sy = (-_balloonProj.y * 0.5 + 0.5) * h;
+                  ferrisWheelLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+                }
+              }
+            }
+
+            const elBotDist = Math.hypot(
+              charPos.x - observatoryElevator.cabinX,
+              charPos.z - observatoryElevator.cabinZ,
+            );
+            if (elBotDist < 3.4) {
+              _balloonProj.copy(observatoryElevator.labelPosBottom).project(camera);
+              if (_balloonProj.z <= 1) {
+                nearElevator = 'bottom';
+                if (elevatorLabelRef?.current) {
+                  const sx = (_balloonProj.x * 0.5 + 0.5) * w;
+                  const sy = (-_balloonProj.y * 0.5 + 0.5) * h;
+                  elevatorLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+                }
+              }
+            }
+          } else if (playerY >= observatoryElevator.deckY - 3.5) {
+            const elTopDist = Math.hypot(
+              charPos.x - observatoryElevator.boardTopX,
+              charPos.z - observatoryElevator.boardTopZ,
+            );
+            if (elTopDist < 3.1) {
+              _balloonProj.copy(observatoryElevator.labelPosTop).project(camera);
+              if (_balloonProj.z <= 1) {
+                nearElevator = 'top';
+                if (elevatorLabelRef?.current) {
+                  const sx = (_balloonProj.x * 0.5 + 0.5) * w;
+                  const sy = (-_balloonProj.y * 0.5 + 0.5) * h;
+                  elevatorLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+                }
+              }
+            }
+          }
+        }
+        const ridingElevator = elevRideState !== 'idle';
+        if (
+          nearFossilCenter !== lastWestParkProx.nearFossilCenter ||
+          nearCloudGallery !== lastWestParkProx.nearCloudGallery ||
+          nearFerrisWheel !== lastWestParkProx.nearFerrisWheel ||
+          nearElevator !== lastWestParkProx.nearElevator ||
+          ridingElevator !== lastWestParkProx.ridingElevator
+        ) {
+          lastWestParkProx = {
+            nearFossilCenter,
+            nearCloudGallery,
+            nearFerrisWheel,
+            nearElevator,
+            ridingElevator,
+          };
+          onWestParkProximityRef.current?.(lastWestParkProx);
+        }
+
         // Zero-GC 3D-to-2D projection for nearest Town Shopkeeper NPC
         let nearestTownNpc = null;
         if (townNpcs && !isClimbing && !inCaveRuntime && playerY >= 10.2 && playerY < 15.8) {
@@ -4968,24 +5359,31 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onCanFishChangeRef.current?.(canFishNow);
         }
 
-        // Hilltop picnic blanket (4 cushions) + Restaurant 2 tables (8 chairs) + Lower Island Swing proximity & projection
+        // Hilltop picnic blanket (4 cushions) + Restaurant & Park Tea tables + Lower Swing & Upper Spring Horses proximity & projection
         let nextZoneKey = '';
-        if (stage && !isClimbing && !inCaveRuntime && playerY >= 15.8) {
+        if (stage && !isClimbing && !inCaveRuntime && elevRideState === 'idle' && playerY >= 15.8 && playerY < 30.0) {
           if (Math.hypot(charPos.x - picnicCenter.x, charPos.z - picnicCenter.z) < 2.25) {
             nextZoneKey = 'picnic';
           }
-        } else if (stage && !isClimbing && !inCaveRuntime && playerY >= 10.2 && playerY < 15.8) {
-          let bestDist = 2.45;
-          let bestTableId: number | null = null;
-          for (const tbl of diningTables) {
-            const d = Math.hypot(charPos.x - tbl.x, charPos.z - tbl.z);
-            if (d < bestDist) {
-              bestDist = d;
-              bestTableId = tbl.id;
+        } else if (stage && !isClimbing && !inCaveRuntime && elevRideState === 'idle' && playerY >= 10.2 && playerY < 15.8) {
+          if (
+            springHorseSeats.length > 0 &&
+            Math.hypot(charPos.x - springHorsesCenter.x, charPos.z - springHorsesCenter.z) < 2.65
+          ) {
+            nextZoneKey = 'spring-horses';
+          } else {
+            let bestDist = 2.45;
+            let bestTableId: number | null = null;
+            for (const tbl of diningTables) {
+              const d = Math.hypot(charPos.x - tbl.x, charPos.z - tbl.z);
+              if (d < bestDist) {
+                bestDist = d;
+                bestTableId = tbl.id;
+              }
             }
-          }
-          if (bestTableId !== null) {
-            nextZoneKey = `table-${bestTableId}`;
+            if (bestTableId !== null) {
+              nextZoneKey = `table-${bestTableId}`;
+            }
           }
         } else if (stage && swingSeat && !isClimbing && !inCaveRuntime && playerY < 5.5) {
           if (
@@ -5008,6 +5406,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             activeZoneSeats = tbl
               ? diningSeats.filter((s) => tbl.seatIds.includes(s.id))
               : [];
+          } else if (nextZoneKey === 'spring-horses' && springHorseSeats.length > 0) {
+            activeZoneSeats = springHorseSeats;
           } else if (nextZoneKey === 'swing' && swingSeat) {
             activeZoneSeats = [swingSeat];
           } else {
@@ -5017,6 +5417,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           if (activeZoneSeats.length === 0 && activeSeatId !== null) {
             activeSeatId = null;
             swingSeat?.setOccupied(false);
+            clearSpringHorses();
             rig.root.rotation.x = 0;
             onActivePicnicSeatRef.current?.(null);
           }

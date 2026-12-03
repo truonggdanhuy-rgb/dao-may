@@ -54,16 +54,27 @@ import {
 } from './waterEffects';
 
 import { CAVE_PORTAL_X, CavePondInfo, createCaveSystem } from './caveInterior';
+import {
+  SPRING_HORSE_SEAT_IDS,
+  type ObservatoryElevatorInfo,
+  type UpperWestParkHandle,
+  type WestParkLandmarkAnchor,
+  type WestParkSpringHorseHandle,
+} from './upperWestPark';
 
 export type {
   BalloonAnchorInfo,
   CircleCollider,
   FruitTreeInfo,
   HarvestNodeInfo,
+  ObservatoryElevatorInfo,
   PicnicSeatInfo,
   QuestBoardAnchorInfo,
+  WestParkLandmarkAnchor,
+  WestParkSpringHorseHandle,
 };
 
+export { SPRING_HORSE_SEAT_IDS };
 export const SWING_SEAT_ID = 900;
 
 export type SurfaceType =
@@ -133,6 +144,10 @@ export interface SkyIslandStage {
   getDiningTables: () => { id: number; x: number; z: number; seatIds: number[] }[];
   getQuestBoardAnchor: () => QuestBoardAnchorInfo;
   getQuestBoardRayTargets: () => THREE.Object3D[];
+  getUpperSpringHorses: () => WestParkSpringHorseHandle[];
+  getSpringHorsesCenter: () => { x: number; z: number };
+  getWestPark: () => UpperWestParkHandle;
+  getObservatoryElevator: () => ObservatoryElevatorInfo;
   getHarvestNodes: () => HarvestNodeInfo[];
   getFruitTreeNodes: () => FruitTreeInfo[];
   harvestFruitTree: (nodeId: string) => boolean;
@@ -2108,6 +2123,8 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
       return caveSystem.getGroundHeight(x, z);
     }
     if (currentY >= 5.5) {
+      const summitY = upperTown.westPark.elevator.getGroundHeight(x, z, currentY);
+      if (summitY !== null) return summitY;
       return getUpperTerrainHeight(x, z);
     }
     const tY = getTerrainHeight(x, z);
@@ -2147,6 +2164,10 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
       col.jumpTopY !== undefined &&
       airHeight > 0.08 &&
       currentY + 0.56 >= col.jumpTopY;
+
+    if (currentY >= upperTown.westPark.elevator.deckY - 3.5) {
+      return upperTown.westPark.elevator.resolveSummitCollision(x, z, actorRadius);
+    }
 
     if (currentY >= 5.5) {
       // Upper Town Plateau collisions
@@ -2376,6 +2397,10 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     getDiningTables: () => upperTown.tableCenters,
     getQuestBoardAnchor: () => upperTown.questBoardAnchor,
     getQuestBoardRayTargets: () => upperTown.questBoardRayTargets,
+    getUpperSpringHorses: () => upperTown.westPark.springHorseSeats,
+    getSpringHorsesCenter: () => upperTown.westPark.springHorsesCenter,
+    getWestPark: () => upperTown.westPark,
+    getObservatoryElevator: () => upperTown.westPark.elevator,
     getHarvestNodes: () => harvestNodes,
     getFruitTreeNodes: () => fruitTreeHandles,
     harvestFruitTree: (nodeId: string) => {
@@ -2433,7 +2458,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
         caveSystem.update(elapsed, delta, false);
 
         waterTextures.update(elapsed, delta);
-        upperTown.update(elapsed, playerY);
+        upperTown.update(elapsed, delta, playerY);
 
         // Smooth garden swing sway (gentler when empty, lively when seated)
         const targetAmp = swingOccupied ? 0.34 : 0.045;
