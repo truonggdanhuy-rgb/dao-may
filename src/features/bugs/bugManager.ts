@@ -162,15 +162,20 @@ function buildHabitats(
     dx: number,
     dz: number,
     refY: number,
+    hoverExtraY = 0,
   ) => {
     const ax = cx - dx;
     const az = cz - dz;
     const bx = cx + dx;
     const bz = cz + dz;
     const ay =
-      (plateau === 'cave' ? CAVE_FLOOR_Y : getGroundHeight(ax, az, refY)) + 0.72;
+      (plateau === 'cave' ? CAVE_FLOOR_Y : getGroundHeight(ax, az, refY)) +
+      0.72 +
+      hoverExtraY;
     const by =
-      (plateau === 'cave' ? CAVE_FLOOR_Y : getGroundHeight(bx, bz, refY)) + 0.78;
+      (plateau === 'cave' ? CAVE_FLOOR_Y : getGroundHeight(bx, bz, refY)) +
+      0.78 +
+      hoverExtraY;
     habitats.push({
       plateau,
       behavior: 'fly',
@@ -290,9 +295,9 @@ function buildHabitats(
   // --- UPPER ISLAND HABITATS ---
   // West Park White Daisy Bushes ("Bụi Hoa Cúc Trắng") — butterflies, dragonflies, ladybugs, fireflies
   WEST_PARK_DAISY_BUSHES.forEach((bush, idx) => {
-    const dx = idx % 2 === 0 ? 0.78 : -0.72;
-    const dz = idx % 3 === 0 ? 0.68 : -0.68;
-    addFly('upper', bush.x, bush.z, dx, dz, 11.4);
+    const dx = idx % 2 === 0 ? 0.85 : -0.78;
+    const dz = idx % 3 === 0 ? 0.74 : -0.74;
+    addFly('upper', bush.x, bush.z, dx, dz, 11.4, 0.32 * bush.scale);
   });
 
   // East & North Upper Plateau meadows, bushes & streamside wildflowers

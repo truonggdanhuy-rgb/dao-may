@@ -82,6 +82,7 @@ import type {
   PlacedFurniture,
 } from './types/furniture';
 import {
+  FERRIS_SEAT_ID,
   SPRING_HORSE_SEAT_IDS,
   SWING_SEAT_ID,
   type FruitTreeInfo,
@@ -1203,7 +1204,9 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (activePicnicSeat !== SWING_SEAT_ID) return;
+    if (activePicnicSeat !== SWING_SEAT_ID && activePicnicSeat !== FERRIS_SEAT_ID) {
+      return;
+    }
     const timer = window.setInterval(() => {
       setHappiness((h) => Math.min(100, h + 1));
     }, 3800);
@@ -1211,7 +1214,13 @@ export default function App() {
   }, [activePicnicSeat]);
 
   useEffect(() => {
-    if (sleepingCurtain || activePicnicSeat === SWING_SEAT_ID) return;
+    if (
+      sleepingCurtain ||
+      activePicnicSeat === SWING_SEAT_ID ||
+      activePicnicSeat === FERRIS_SEAT_ID
+    ) {
+      return;
+    }
     const timer = window.setInterval(() => {
       setHappiness((h) => Math.max(0, h - 1));
     }, 25000);
@@ -4410,40 +4419,9 @@ export default function App() {
 
       <div
         ref={ferrisWheelLabelRef}
-        style={{
-          opacity:
-            westParkProx.nearFerrisWheel &&
-            !inCave &&
-            worldMap === 'island' &&
-            !phoneOpen
-              ? 1
-              : 0,
-          pointerEvents:
-            westParkProx.nearFerrisWheel &&
-            !inCave &&
-            worldMap === 'island' &&
-            !phoneOpen
-              ? 'auto'
-              : 'none',
-        }}
-        className="fixed left-0 top-0 z-10 transition-opacity duration-150"
-      >
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            setHappiness((h) => Math.min(100, h + 5));
-            playCraftSound();
-            showToast('Đu quay Đảo Mây lung linh tuyệt đẹp! (+5% Vui vẻ)');
-          }}
-          className="flex items-center gap-1.5 rounded-xl border-2 border-[#2563EB] bg-[#FFFDF7] px-2.5 py-1 shadow-md active:scale-95"
-        >
-          <Smile className="h-3.5 w-3.5 text-[#2563EB]" />
-          <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
-            Ngắm Đu Quay Mây
-          </span>
-        </button>
-      </div>
+        style={{ opacity: 0, pointerEvents: 'none' }}
+        className="fixed left-0 top-0 z-10"
+      />
 
       <div
         ref={elevatorLabelRef}
@@ -5042,6 +5020,10 @@ export default function App() {
                 if (seat.id === SWING_SEAT_ID) {
                   setHappiness((h) => Math.min(100, h + 4));
                   showToast('Đu đưa xích đu thật sảng khoái! (+Vui vẻ)');
+                } else if (seat.id === FERRIS_SEAT_ID) {
+                  setHappiness((h) => Math.min(100, h + 5));
+                  playCraftSound();
+                  showToast('Ngắm toàn cảnh Đảo Mây trên Đu Quay Mây! (+5% Vui vẻ)');
                 } else if ((SPRING_HORSE_SEAT_IDS as readonly number[]).includes(seat.id)) {
                   setHappiness((h) => Math.min(100, h + 3));
                   showToast(`Cưỡi ${seat.label} nhún nhảy thật vui! (+Vui vẻ)`);

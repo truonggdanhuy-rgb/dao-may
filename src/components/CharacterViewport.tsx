@@ -15,12 +15,14 @@ import { PetCompanion } from '../characters/petCompanion';
 import { TownNpcManager } from '../characters/townNpcs';
 import {
   createSkyIslandStage,
+  FERRIS_SEAT_ID,
   FruitTreeInfo,
   HarvestNodeInfo,
   PicnicSeatInfo,
   SurfaceType,
   SWING_SEAT_ID,
   SwingSeatHandle,
+  WestParkFerrisSeatHandle,
   WestParkSpringHorseHandle,
 } from '../worlds/skyIslandStage';
 import {
@@ -929,6 +931,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       const springHorsesCenter = stage
         ? stage.getSpringHorsesCenter()
         : { x: -23.2, z: -16.4 };
+      const ferrisSeat: WestParkFerrisSeatHandle | null = stage
+        ? stage.getUpperFerrisSeat()
+        : null;
       const clearSpringHorses = () => {
         for (const h of springHorseSeats) h.setOccupied(false);
       };
@@ -939,6 +944,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         ...diningSeats,
         ...(swingSeat ? [swingSeat] : []),
         ...springHorseSeats,
+        ...(ferrisSeat ? [ferrisSeat] : []),
       ];
       const questBoardAnchor = stage ? stage.getQuestBoardAnchor() : null;
       const questBoardRayTargets = stage ? stage.getQuestBoardRayTargets() : [];
@@ -1855,6 +1861,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             activeSeatId = null;
             swingSeat?.setOccupied(false);
             clearSpringHorses();
+            ferrisSeat?.setOccupied(false);
             isAirborne = false;
             velY = 0;
             elevRideState = 'going-down';
@@ -1874,6 +1881,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             activeSeatId = null;
             swingSeat?.setOccupied(false);
             clearSpringHorses();
+            ferrisSeat?.setOccupied(false);
             isAirborne = false;
             velY = 0;
             elevRideState = 'going-up';
@@ -2737,6 +2745,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           manualCamCooldown = 0;
           swingSeat?.setOccupied(false);
           clearSpringHorses();
+          ferrisSeat?.setOccupied(false);
           if (activeSeatId !== null) {
             activeSeatId = null;
             onActivePicnicSeatRef.current?.(null);
@@ -2762,10 +2771,20 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           const targetId = selectedPicnicSeatRef.current;
           if (targetId === null || targetId === activeSeatId) {
             if (activeSeatId !== null) {
+              const wasFerris = activeSeatId === FERRIS_SEAT_ID;
               activeSeatId = null;
               swingSeat?.setOccupied(false);
               clearSpringHorses();
+              ferrisSeat?.setOccupied(false);
               rig.root.rotation.x = 0;
+              if (wasFerris && ferrisSeat) {
+                const dp = ferrisSeat.getDismountPos();
+                rig.root.position.set(dp.x, dp.y, dp.z);
+                playerY = dp.y;
+                prevGroundY = dp.y;
+                velY = 0;
+                isAirborne = false;
+              }
               onActivePicnicSeatRef.current?.(null);
             }
           } else if (!isClimbing && fishingPhase === 'idle' && elevRideState === 'idle') {
@@ -2776,10 +2795,21 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               velY = 0;
               swingSeat?.setOccupied(seat.id === SWING_SEAT_ID);
               for (const h of springHorseSeats) h.setOccupied(h.id === seat.id);
-              rig.root.position.set(seat.x, seat.y, seat.z);
-              rig.root.rotation.y = seat.yaw;
-              rig.root.rotation.x = 0;
-              playerY = seat.y;
+              if (seat.id === FERRIS_SEAT_ID && ferrisSeat) {
+                ferrisSeat.setOccupied(true);
+                const yaw = ferrisSeat.getWorldPose(_swingPos);
+                rig.root.position.copy(_swingPos);
+                rig.root.rotation.y = yaw;
+                rig.root.rotation.x = 0;
+                playerY = _swingPos.y;
+                prevGroundY = _swingPos.y;
+              } else {
+                ferrisSeat?.setOccupied(false);
+                rig.root.position.set(seat.x, seat.y, seat.z);
+                rig.root.rotation.y = seat.yaw;
+                rig.root.rotation.x = 0;
+                playerY = seat.y;
+              }
               onActivePicnicSeatRef.current?.(seat.id);
             }
           }
@@ -3076,10 +3106,20 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             houseStage?.setActiveBathtub(null);
             onHousePoseChangeRef.current?.(null);
           } else if (activeSeatId !== null) {
+            const wasFerris = activeSeatId === FERRIS_SEAT_ID;
             activeSeatId = null;
             swingSeat?.setOccupied(false);
             clearSpringHorses();
+            ferrisSeat?.setOccupied(false);
             rig.root.rotation.x = 0;
+            if (wasFerris && ferrisSeat) {
+              const dp = ferrisSeat.getDismountPos();
+              rig.root.position.set(dp.x, dp.y, dp.z);
+              playerY = dp.y;
+              prevGroundY = dp.y;
+              velY = 0;
+              isAirborne = false;
+            }
             onActivePicnicSeatRef.current?.(null);
           } else if (elevRideState !== 'idle') {
             // Skip jump while riding observatory elevator
@@ -3322,10 +3362,20 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
 
           if (activeSeatId !== null && inputLen > 0.14) {
+            const wasFerris = activeSeatId === FERRIS_SEAT_ID;
             activeSeatId = null;
             swingSeat?.setOccupied(false);
             clearSpringHorses();
+            ferrisSeat?.setOccupied(false);
             rig.root.rotation.x = 0;
+            if (wasFerris && ferrisSeat) {
+              const dp = ferrisSeat.getDismountPos();
+              rig.root.position.set(dp.x, dp.y, dp.z);
+              playerY = dp.y;
+              prevGroundY = dp.y;
+              velY = 0;
+              isAirborne = false;
+            }
             onActivePicnicSeatRef.current?.(null);
           }
 
@@ -3355,9 +3405,22 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             groundY = housePoseState.y;
             inputLen = 0;
           } else if (activeSeatId !== null) {
-            if (activeSeatId === SWING_SEAT_ID && swingSeat) {
+            if (activeSeatId === FERRIS_SEAT_ID && ferrisSeat) {
+              swingSeat?.setOccupied(false);
+              clearSpringHorses();
+              ferrisSeat.setOccupied(true);
+              const ferrisYaw = ferrisSeat.getWorldPose(_swingPos);
+              rig.root.rotation.order = 'YXZ';
+              rig.root.position.copy(_swingPos);
+              rig.root.rotation.y = ferrisYaw;
+              rig.root.rotation.x = 0;
+              playerY = _swingPos.y;
+              groundY = _swingPos.y;
+              prevGroundY = _swingPos.y;
+            } else if (activeSeatId === SWING_SEAT_ID && swingSeat) {
               swingSeat.setOccupied(true);
               clearSpringHorses();
+              ferrisSeat?.setOccupied(false);
               const swingPitch = swingSeat.getWorldPose(_swingPos);
               rig.root.rotation.order = 'YXZ';
               rig.root.position.copy(_swingPos);
@@ -3369,6 +3432,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               const activeHorse = springHorseSeats.find((h) => h.id === activeSeatId);
               if (activeHorse) {
                 swingSeat?.setOccupied(false);
+                ferrisSeat?.setOccupied(false);
                 for (const h of springHorseSeats) h.setOccupied(h.id === activeHorse.id);
                 const horsePitch = activeHorse.getWorldPose(_swingPos);
                 rig.root.rotation.order = 'YXZ';
@@ -3380,6 +3444,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               } else {
                 swingSeat?.setOccupied(false);
                 clearSpringHorses();
+                ferrisSeat?.setOccupied(false);
                 rig.root.rotation.x = 0;
                 const seat = allSeats.find((s) => s.id === activeSeatId);
                 if (seat) {
@@ -3395,6 +3460,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             rig.root.rotation.x = 0;
             swingSeat?.setOccupied(false);
             clearSpringHorses();
+            ferrisSeat?.setOccupied(false);
             let moveDirZ = 0;
             if (inputLen <= moveDeadzone || isClimbing || swingLockTimer > 0) {
               portalInputLock = null;
@@ -3684,6 +3750,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           activeSeatId !== null &&
           springHorseSeats.some((h) => h.id === activeSeatId);
         rig.setRidingSpringHorse(ridingHorseNow);
+        rig.setHideSeatShadow(activeSeatId === FERRIS_SEAT_ID);
 
         rig.update(
           delta,
@@ -5128,23 +5195,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               }
             }
 
-            const fwDist = Math.hypot(
-              charPos.x - westPark.ferrisWheelAnchor.groundX,
-              charPos.z - westPark.ferrisWheelAnchor.groundZ,
-            );
-            if (fwDist < 4.3) {
-              _balloonProj
-                .set(westPark.ferrisWheelAnchor.x, westPark.ferrisWheelAnchor.y, westPark.ferrisWheelAnchor.z)
-                .project(camera);
-              if (_balloonProj.z <= 1) {
-                nearFerrisWheel = true;
-                if (ferrisWheelLabelRef?.current) {
-                  const sx = (_balloonProj.x * 0.5 + 0.5) * w;
-                  const sy = (-_balloonProj.y * 0.5 + 0.5) * h;
-                  ferrisWheelLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
-                }
-              }
-            }
+            // Ferris Wheel uses its own rideable seat button ("Ngồi Đu Quay Mây") so keep static anchor hidden
+            nearFerrisWheel = false;
 
             const elBotDist = Math.hypot(
               charPos.x - observatoryElevator.cabinX,
@@ -5359,14 +5411,21 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onCanFishChangeRef.current?.(canFishNow);
         }
 
-        // Hilltop picnic blanket (4 cushions) + Restaurant & Park Tea tables + Lower Swing & Upper Spring Horses proximity & projection
+        // Hilltop picnic blanket (4 cushions) + Restaurant & Park Tea tables + Lower Swing, Upper Spring Horses & Cloud Ferris Wheel
         let nextZoneKey = '';
-        if (stage && !isClimbing && !inCaveRuntime && elevRideState === 'idle' && playerY >= 15.8 && playerY < 30.0) {
+        if (stage && activeSeatId === FERRIS_SEAT_ID && ferrisSeat) {
+          nextZoneKey = 'ferris-wheel';
+        } else if (stage && !isClimbing && !inCaveRuntime && elevRideState === 'idle' && playerY >= 15.8 && playerY < 30.0) {
           if (Math.hypot(charPos.x - picnicCenter.x, charPos.z - picnicCenter.z) < 2.25) {
             nextZoneKey = 'picnic';
           }
         } else if (stage && !isClimbing && !inCaveRuntime && elevRideState === 'idle' && playerY >= 10.2 && playerY < 15.8) {
           if (
+            ferrisSeat &&
+            Math.hypot(charPos.x - ferrisSeat.x, charPos.z - ferrisSeat.z) < 2.85
+          ) {
+            nextZoneKey = 'ferris-wheel';
+          } else if (
             springHorseSeats.length > 0 &&
             Math.hypot(charPos.x - springHorsesCenter.x, charPos.z - springHorsesCenter.z) < 2.65
           ) {
@@ -5406,6 +5465,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             activeZoneSeats = tbl
               ? diningSeats.filter((s) => tbl.seatIds.includes(s.id))
               : [];
+          } else if (nextZoneKey === 'ferris-wheel' && ferrisSeat) {
+            activeZoneSeats = [ferrisSeat];
           } else if (nextZoneKey === 'spring-horses' && springHorseSeats.length > 0) {
             activeZoneSeats = springHorseSeats;
           } else if (nextZoneKey === 'swing' && swingSeat) {
@@ -5415,10 +5476,20 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
           onPicnicProximityRef.current?.(activeZoneSeats.length > 0, activeZoneSeats);
           if (activeZoneSeats.length === 0 && activeSeatId !== null) {
+            const wasFerris = activeSeatId === FERRIS_SEAT_ID;
             activeSeatId = null;
             swingSeat?.setOccupied(false);
             clearSpringHorses();
+            ferrisSeat?.setOccupied(false);
             rig.root.rotation.x = 0;
+            if (wasFerris && ferrisSeat) {
+              const dp = ferrisSeat.getDismountPos();
+              rig.root.position.set(dp.x, dp.y, dp.z);
+              playerY = dp.y;
+              prevGroundY = dp.y;
+              velY = 0;
+              isAirborne = false;
+            }
             onActivePicnicSeatRef.current?.(null);
           }
         }

@@ -4,6 +4,7 @@ import type { CircleCollider } from './islandFloraProps';
 import type { BoxCollider, PicnicSeatInfo } from './upperTownPlateau';
 
 export const SPRING_HORSE_SEAT_IDS = [901, 902, 903] as const;
+export const FERRIS_SEAT_ID = 905;
 
 export const WEST_PARK_GOLDEN_TREES: readonly [number, number, number, number][] = [
   [-28.2, -29.2, 1.15, 0.85],
@@ -11,8 +12,8 @@ export const WEST_PARK_GOLDEN_TREES: readonly [number, number, number, number][]
   [-27.6, -38.0, 1.16, 0.55],
   [-16.2, -38.6, 1.12, 0.25],
   [-10.4, -34.2, 1.08, -0.9],
-  [-10.4, -15.2, 1.06, -1.1],
-  [-20.6, -14.0, 1.06, 0.4],
+  [-7.6, -17.2, 1.04, -1.1],
+  [-24.4, -27.8, 1.06, 0.4],
 ];
 
 export const WEST_PARK_ROCK_SPOTS: readonly {
@@ -24,7 +25,7 @@ export const WEST_PARK_ROCK_SPOTS: readonly {
 }[] = [
   { x: -26.8, z: -32.2, scale: 0.92, rotY: 0.6, topOffset: 0.72 },
   { x: -11.4, z: -25.2, scale: 0.86, rotY: 2.1, topOffset: 0.68 },
-  { x: -26.2, z: -13.6, scale: 0.88, rotY: 1.4, topOffset: 0.7 },
+  { x: -26.5, z: -17.4, scale: 0.88, rotY: 1.4, topOffset: 0.7 },
   { x: -15.4, z: -36.2, scale: 0.82, rotY: -0.7, topOffset: 0.65 },
 ];
 
@@ -34,23 +35,29 @@ export const WEST_PARK_DAISY_BUSHES: readonly {
   scale: number;
   rotY: number;
 }[] = [
-  { x: -26.8, z: -26.8, scale: 1.05, rotY: 0.3 },
-  { x: -25.4, z: -19.8, scale: 1.0, rotY: 1.4 },
-  { x: -20.0, z: -27.2, scale: 0.96, rotY: 2.2 },
-  { x: -16.8, z: -28.6, scale: 1.02, rotY: 0.9 },
-  { x: -10.6, z: -29.2, scale: 0.98, rotY: 1.8 },
-  { x: -11.0, z: -21.4, scale: 1.0, rotY: 2.7 },
-  { x: -15.2, z: -19.6, scale: 0.95, rotY: 0.5 },
-  { x: -20.2, z: -16.8, scale: 1.02, rotY: 1.2 },
-  { x: -27.8, z: -34.2, scale: 1.04, rotY: 2.0 },
-  { x: -16.8, z: -34.6, scale: 1.0, rotY: 0.8 },
-  { x: -11.8, z: -33.2, scale: 0.96, rotY: 1.6 },
-  { x: -25.6, z: -14.8, scale: 0.95, rotY: 2.5 },
+  { x: -26.8, z: -26.8, scale: 1.08, rotY: 0.3 },
+  { x: -25.4, z: -19.8, scale: 1.02, rotY: 1.4 },
+  { x: -20.0, z: -27.2, scale: 0.98, rotY: 2.2 },
+  { x: -16.8, z: -28.6, scale: 1.04, rotY: 0.9 },
+  { x: -10.6, z: -29.2, scale: 1.0, rotY: 1.8 },
+  { x: -11.0, z: -21.4, scale: 1.02, rotY: 2.7 },
+  { x: -15.2, z: -19.6, scale: 0.98, rotY: 0.5 },
+  { x: -20.2, z: -16.8, scale: 1.04, rotY: 1.2 },
+  { x: -27.8, z: -34.2, scale: 1.06, rotY: 2.0 },
+  { x: -16.8, z: -34.6, scale: 1.02, rotY: 0.8 },
+  { x: -11.8, z: -33.2, scale: 0.98, rotY: 1.6 },
+  { x: -24.8, z: -18.8, scale: 1.04, rotY: 2.5 },
 ];
 
 export interface WestParkSpringHorseHandle extends PicnicSeatInfo {
   setOccupied: (occupied: boolean) => void;
   getWorldPose: (outPos: THREE.Vector3) => number;
+}
+
+export interface WestParkFerrisSeatHandle extends PicnicSeatInfo {
+  setOccupied: (occupied: boolean) => void;
+  getWorldPose: (outPos: THREE.Vector3) => number;
+  getDismountPos: () => { x: number; y: number; z: number };
 }
 
 export interface WestParkLandmarkAnchor {
@@ -92,6 +99,7 @@ export interface UpperWestParkHandle {
   teaTable: { id: number; x: number; z: number; seatIds: number[] };
   springHorseSeats: WestParkSpringHorseHandle[];
   springHorsesCenter: { x: number; z: number };
+  ferrisSeat: WestParkFerrisSeatHandle;
   fossilCenterAnchor: WestParkLandmarkAnchor;
   fossilCenterRayTargets: THREE.Object3D[];
   cloudGalleryAnchor: WestParkLandmarkAnchor;
@@ -161,36 +169,83 @@ export function buildUpperWestPark(
   const leafDarkMat = createToonMaterial('#3B8246');
 
   // ---------------------------------------------------------------------------
-  // 1. WIDE BREATHABLE PROMENADES & OPEN CENTRAL LAWN (3.0m WIDE PATHS)
+  // 1. NATURAL LARGE SPACED STEPPING STONES (Zero Overlap, Zero Z-Fighting!)
   // ---------------------------------------------------------------------------
-  const addWalkwayStrip = (
-    cx: number,
-    cz: number,
-    width: number,
-    length: number,
+  const steppingStoneMats = [
+    createLambertMaterial('#DED5C3'),
+    createLambertMaterial('#CFC4AF'),
+    createLambertMaterial('#C4B9A5'),
+  ];
+  const steppingStoneGeo = new THREE.CylinderGeometry(0.64, 0.7, 0.085, 7);
+  const placedStones: { x: number; z: number; r: number }[] = [];
+
+  const addSteppingStone = (
+    x: number,
+    z: number,
+    scaleX: number,
+    scaleZ: number,
+    rotY: number,
+    toneIdx: number,
   ) => {
-    const slab = new THREE.Mesh(
-      new THREE.BoxGeometry(width, 0.055, length),
-      stonePathMat,
+    const boundR = 0.7 * Math.max(scaleX, scaleZ);
+    for (let i = 0; i < placedStones.length; i++) {
+      const ps = placedStones[i];
+      if (Math.hypot(x - ps.x, z - ps.z) < ps.r + boundR + 0.24) {
+        return; // Guarantees clear grass gap between all stones (zero overlap / Z-fighting!)
+      }
+    }
+    const idx = placedStones.length;
+    placedStones.push({ x, z, r: boundR });
+    const stone = new THREE.Mesh(
+      steppingStoneGeo,
+      steppingStoneMats[toneIdx % steppingStoneMats.length],
     );
-    slab.position.set(cx, plateauY + 0.015, cz);
-    const border = new THREE.Mesh(
-      new THREE.BoxGeometry(width + 0.22, 0.036, length + 0.22),
-      stoneCurbMat,
-    );
-    border.position.set(cx, plateauY + 0.005, cz);
-    parkGroup.add(border, slab);
+    stone.position.set(x, plateauY - 0.012 + (idx % 7) * 0.0018, z);
+    stone.scale.set(scaleX, 1, scaleZ);
+    stone.rotation.y = rotY;
+    parkGroup.add(stone);
   };
 
-  // Main East-West Avenue from West Bridge (-7.6) straight across open central park to Observatory (-21.8)
-  addWalkwayStrip(-14.6, -23.0, 14.2, 3.0);
-  // Wide North-South Grand Avenue from South Cliff Ferris Wheel (-15.0) to North Gallery Forecourt (-32.4)
-  addWalkwayStrip(-18.2, -23.8, 3.0, 17.6);
-  // Spacious Spur Promenades to Gallery (-22.4, -31.8), Fossil Center (-13.6, -25.8), Spring Horses (-22.6, -18.8), Ferris (-16.2, -16.8)
-  addWalkwayStrip(-20.4, -31.2, 7.6, 2.8);
-  addWalkwayStrip(-13.6, -25.8, 3.0, 3.4);
-  addWalkwayStrip(-21.2, -19.2, 4.6, 2.4);
-  addWalkwayStrip(-16.2, -17.0, 3.4, 2.4);
+  const addSteppingStonePath = (
+    x0: number,
+    z0: number,
+    x1: number,
+    z1: number,
+    stepSpacing: number,
+    seedOffset: number,
+  ) => {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const dist = Math.hypot(dx, dz);
+    const count = Math.max(2, Math.floor(dist / stepSpacing));
+    const nx = -dz / (dist || 1);
+    const nz = dx / (dist || 1);
+    for (let i = 0; i <= count; i++) {
+      const t = i / count;
+      const sideJitter = ((i + seedOffset) % 2 === 0 ? 1 : -1) * 0.14;
+      const sx = x0 + dx * t + nx * sideJitter;
+      const sz = z0 + dz * t + nz * sideJitter;
+      const scX = 0.84 + (((i * 7 + seedOffset) % 4) * 0.05);
+      const scZ = 0.72 + (((i * 3 + seedOffset) % 4) * 0.05);
+      const rot = ((i * 1.17 + seedOffset * 0.7) % (Math.PI * 2));
+      addSteppingStone(sx, sz, scX, scZ, rot, i + seedOffset);
+    }
+  };
+
+  // West Bridge (-7.9, -23.0) -> Observatory Elevator (-19.8, -23.0)
+  addSteppingStonePath(-7.9, -23.0, -19.8, -23.0, 1.48, 1);
+  // Central North-South Promenade (-18.2, -18.2) -> (-18.2, -29.8)
+  addSteppingStonePath(-18.2, -18.2, -18.2, -29.8, 1.48, 3);
+  // North-West Spur to Cloud Gallery Forecourt (-19.5, -30.8) -> (-22.2, -31.7)
+  addSteppingStonePath(-19.5, -30.8, -22.2, -31.7, 1.45, 5);
+  // North-East Spur to Fossil Center Steps (-13.6, -24.5) -> (-13.6, -26.0)
+  addSteppingStonePath(-13.6, -24.5, -13.6, -26.0, 1.4, 2);
+  // South Spur to Cloud Ferris Wheel Deck (-17.2, -21.2) -> (-16.2, -17.4)
+  addSteppingStonePath(-17.2, -21.2, -16.2, -17.4, 1.48, 4);
+  // South-West Spur to Spring Horses (-19.7, -20.5) -> (-22.6, -18.5)
+  addSteppingStonePath(-19.7, -20.5, -22.6, -18.5, 1.45, 6);
+  // South-East Link to Garden Tea Patio (-15.8, -21.5) -> (-14.7, -20.2)
+  addSteppingStonePath(-15.8, -21.5, -14.7, -20.2, 1.4, 7);
 
   // Only 3 well-spaced perimeter Park Lamp Posts (strictly outside walkways!)
   const lampPostSpecs: [number, number][] = [
@@ -243,32 +298,32 @@ export function buildUpperWestPark(
     emissiveIntensity: 0.15,
   });
 
-  // Wide marble forecourt apron & 2-step grand podium (8.8m x 5.6m)
+  // Wide marble forecourt apron & 2-step grand podium (8.8m x 5.6m), buried slightly below terrain to prevent Z-fighting
   const gForecourt = new THREE.Mesh(
-    new THREE.BoxGeometry(9.6, 0.06, 2.4),
+    new THREE.BoxGeometry(9.6, 0.1, 2.4),
     stonePathMat,
   );
-  gForecourt.position.set(0, 0.03, 3.6);
+  gForecourt.position.set(0, 0.0, 3.6);
   const gStep1 = new THREE.Mesh(
-    new THREE.BoxGeometry(8.8, 0.22, 5.2),
+    new THREE.BoxGeometry(8.8, 0.28, 5.2),
     stoneCurbMat,
   );
-  gStep1.position.y = 0.11;
+  gStep1.position.y = 0.08;
   const gStep2 = new THREE.Mesh(
-    new THREE.BoxGeometry(8.3, 0.2, 4.7),
+    new THREE.BoxGeometry(8.3, 0.24, 4.7),
     marbleLightMat,
   );
-  gStep2.position.y = 0.32;
+  gStep2.position.y = 0.3;
   const gStairWide = new THREE.Mesh(
-    new THREE.BoxGeometry(3.4, 0.16, 0.9),
+    new THREE.BoxGeometry(3.4, 0.18, 0.9),
     marbleLightMat,
   );
-  gStairWide.position.set(0, 0.18, 2.75);
+  gStairWide.position.set(0, 0.16, 2.75);
   const gStairLow = new THREE.Mesh(
-    new THREE.BoxGeometry(3.7, 0.12, 1.25),
+    new THREE.BoxGeometry(3.7, 0.16, 1.25),
     stonePathMat,
   );
-  gStairLow.position.set(0, 0.06, 2.95);
+  gStairLow.position.set(0, 0.03, 3.05);
   galleryGroup.add(gForecourt, gStep1, gStep2, gStairWide, gStairLow);
 
   // Side stair cheek walls with golden finials
@@ -286,85 +341,85 @@ export function buildUpperWestPark(
     galleryGroup.add(cheek, orb);
   }
 
-  // Symmetrical Grand Museum Massing: Tall Central Atrium + Left/Right Glass Exhibition Wings
+  // Symmetrical Grand Museum Massing: Tall Central Atrium + Left/Right Glass Exhibition Wings (strictly non-coplanar!)
   const gCentralHall = new THREE.Mesh(
-    new THREE.BoxGeometry(3.8, 4.1, 4.0),
+    new THREE.BoxGeometry(3.8, 4.18, 4.08),
     marbleLightMat,
   );
-  gCentralHall.position.set(0, 2.45, 0);
+  gCentralHall.position.set(0, 2.46, 0);
   const gWingL = new THREE.Mesh(
-    new THREE.BoxGeometry(2.35, 3.2, 3.55),
+    new THREE.BoxGeometry(2.38, 3.24, 3.55),
     creamWallMat,
   );
-  gWingL.position.set(-2.95, 2.0, -0.1);
+  gWingL.position.set(-2.96, 1.98, -0.1);
   const gWingR = gWingL.clone();
-  gWingR.position.x = 2.95;
+  gWingR.position.x = 2.96;
   galleryGroup.add(gCentralHall, gWingL, gWingR);
 
   // Crisp Sky-Blue & Gold Entablature Cornice Bands
   const gCenterBand = new THREE.Mesh(
-    new THREE.BoxGeometry(4.15, 0.32, 4.3),
+    new THREE.BoxGeometry(4.15, 0.34, 4.32),
     gallerySkyTrimMat,
   );
-  gCenterBand.position.set(0, 4.55, 0);
+  gCenterBand.position.set(0, 4.58, 0);
   const gCenterGoldRim = new THREE.Mesh(
-    new THREE.BoxGeometry(4.26, 0.12, 4.4),
+    new THREE.BoxGeometry(4.28, 0.14, 4.44),
     galleryGoldMat,
   );
-  gCenterGoldRim.position.set(0, 4.35, 0);
+  gCenterGoldRim.position.set(0, 4.37, 0);
   const gWingsBand = new THREE.Mesh(
-    new THREE.BoxGeometry(8.5, 0.26, 3.85),
+    new THREE.BoxGeometry(8.56, 0.28, 3.88),
     gallerySkyTrimMat,
   );
-  gWingsBand.position.set(0, 3.65, -0.1);
+  gWingsBand.position.set(0, 3.66, -0.1);
   galleryGroup.add(gCenterBand, gCenterGoldRim, gWingsBand);
 
-  // 6 Fluted Sky-Marble Columns with Golden Capitals across Front Facade
+  // 6 Fluted Sky-Marble Columns with Golden Capitals cleanly proud of walls
   for (const cx of [-3.9, -1.75, -1.05, 1.05, 1.75, 3.9]) {
     const isCenter = Math.abs(cx) < 2.0;
     const h = isCenter ? 3.85 : 3.05;
-    const cz = isCenter ? 2.15 : 1.78;
+    const cz = isCenter ? 2.24 : 1.88;
     const colBase = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.22, 0.22, 12),
+      new THREE.CylinderGeometry(0.18, 0.22, 0.24, 12),
       galleryGoldMat,
     );
-    colBase.position.set(cx, 0.52, cz);
+    colBase.position.set(cx, 0.51, cz);
     const colShaft = new THREE.Mesh(
       new THREE.CylinderGeometry(0.13, 0.155, h, 12),
       cloudSoftBlueMat,
     );
     colShaft.position.set(cx, 0.62 + h * 0.5, cz);
     const colCap = new THREE.Mesh(
-      new THREE.BoxGeometry(0.36, 0.18, 0.36),
+      new THREE.BoxGeometry(0.38, 0.2, 0.38),
       galleryGoldMat,
     );
-    colCap.position.set(cx, 0.65 + h, cz);
+    colCap.position.set(cx, 0.66 + h, cz);
     galleryGroup.add(colBase, colShaft, colCap);
   }
 
   // Grand Arched Glass Atrium Entrance + Golden Winged Cloud Medallion above Door
   const gDoorArch = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.02, 1.02, 0.24, 20, 1, false, 0, Math.PI),
+    new THREE.CylinderGeometry(1.02, 1.02, 0.3, 20, 1, false, 0, Math.PI),
     galleryGoldMat,
   );
   gDoorArch.rotation.z = Math.PI / 2;
   gDoorArch.rotation.y = Math.PI / 2;
-  gDoorArch.position.set(0, 2.55, 2.02);
+  gDoorArch.position.set(0, 2.55, 2.06);
   const gDoorFrame = new THREE.Mesh(
     new THREE.BoxGeometry(1.92, 2.2, 0.22),
     gallerySkyTrimMat,
   );
-  gDoorFrame.position.set(0, 1.5, 2.02);
+  gDoorFrame.position.set(0, 1.5, 2.06);
   const gDoorGlass = new THREE.Mesh(
-    new THREE.BoxGeometry(1.58, 1.98, 0.25),
+    new THREE.BoxGeometry(1.58, 1.98, 0.26),
     glassSkyMat,
   );
-  gDoorGlass.position.set(0, 1.48, 2.03);
+  gDoorGlass.position.set(0, 1.48, 2.07);
   const gDoorMullion = new THREE.Mesh(
-    new THREE.BoxGeometry(0.08, 2.0, 0.28),
+    new THREE.BoxGeometry(0.08, 2.0, 0.3),
     galleryGoldMat,
   );
-  gDoorMullion.position.set(0, 1.48, 2.04);
+  gDoorMullion.position.set(0, 1.48, 2.08);
   galleryGroup.add(gDoorArch, gDoorFrame, gDoorGlass, gDoorMullion);
 
   // Carved Cloud Relief Plaque centered above the archway
@@ -537,59 +592,60 @@ export function buildUpperWestPark(
   const terracottaMat = createToonMaterial('#C26D4A');
   const soilMat = createToonMaterial('#5C4033');
 
+  // Grounded sandstone plinth & strictly non-coplanar front steps (zero Z-fighting!)
   const fossilPlinth = new THREE.Mesh(
-    new THREE.BoxGeometry(5.5, 0.24, 3.95),
+    new THREE.BoxGeometry(5.56, 0.32, 4.0),
     sandstoneTrimMat,
   );
-  fossilPlinth.position.y = 0.12;
+  fossilPlinth.position.y = 0.08; // spans [-0.08, +0.24]
   const fossilStep2 = new THREE.Mesh(
-    new THREE.BoxGeometry(2.75, 0.12, 0.95),
+    new THREE.BoxGeometry(2.76, 0.24, 0.68),
     stonePathMat,
   );
-  fossilStep2.position.set(0, 0.18, 2.18);
+  fossilStep2.position.set(0, 0.06, 2.3); // overlaps plinth cleanly by 4cm, top +0.18
   const fossilStep1 = new THREE.Mesh(
-    new THREE.BoxGeometry(3.15, 0.1, 1.28),
+    new THREE.BoxGeometry(3.16, 0.16, 0.68),
     stoneCurbMat,
   );
-  fossilStep1.position.set(0, 0.05, 2.34);
+  fossilStep1.position.set(0, 0.01, 2.94); // overlaps step2 cleanly by 4cm, top +0.09
   fossilCenterGroup.add(fossilPlinth, fossilStep2, fossilStep1);
 
-  // Main Sandstone & Cream-Limestone Museum Hall
+  // Main Sandstone & Cream-Limestone Museum Hall (strictly non-coplanar corners, trims, and roof layers!)
   const fossilBody = new THREE.Mesh(
-    new THREE.BoxGeometry(4.8, 2.55, 3.1),
+    new THREE.BoxGeometry(4.76, 2.58, 3.06),
     creamWallMat,
   );
-  fossilBody.position.y = 1.515;
+  fossilBody.position.y = 1.5; // [0.21, 2.79]
   const fossilWaistTrim = new THREE.Mesh(
-    new THREE.BoxGeometry(4.96, 0.14, 3.26),
+    new THREE.BoxGeometry(4.92, 0.18, 3.22),
     sandstoneTrimMat,
   );
-  fossilWaistTrim.position.y = 0.31;
+  fossilWaistTrim.position.y = 0.31; // [0.22, 0.40], x=+-2.46, z=+-1.61
   const fossilCornice = new THREE.Mesh(
-    new THREE.BoxGeometry(5.1, 0.2, 3.4),
+    new THREE.BoxGeometry(5.16, 0.22, 3.46),
     warmSandstoneMat,
   );
-  fossilCornice.position.y = 2.84;
+  fossilCornice.position.y = 2.83; // [2.72, 2.94], x=+-2.58, z=+-1.73
   fossilCenterGroup.add(fossilBody, fossilWaistTrim, fossilCornice);
 
-  // Corner & mid sandstone pilasters cleanly seated between waist trim and cornice
-  for (const sx of [-2.32, 2.32]) {
-    for (const sz of [-1.48, 1.48]) {
+  // Corner sandstone pillars strictly proud of walls & waist trim and shy of cornice (zero coplanar faces!)
+  for (const sx of [-2.36, 2.36]) {
+    for (const sz of [-1.51, 1.51]) {
       const pilaster = new THREE.Mesh(
-        new THREE.BoxGeometry(0.32, 2.48, 0.32),
+        new THREE.BoxGeometry(0.36, 2.4, 0.36),
         warmSandstoneMat,
       );
-      pilaster.position.set(sx, 1.56, sz);
+      pilaster.position.set(sx, 1.57, sz); // x spans [2.18, 2.54], z spans [1.33, 1.69], y spans [0.37, 2.77]
       fossilCenterGroup.add(pilaster);
     }
   }
 
-  // Crisp Extruded Symmetrical Pitched Gable Roof (NO rotated cone seams!)
+  // Crisp Extruded Symmetrical Pitched Gable Roof (3cm vertical overlap between layers = zero Z-fighting!)
   const fossilEavesSlab = new THREE.Mesh(
-    new THREE.BoxGeometry(5.38, 0.14, 3.68),
+    new THREE.BoxGeometry(5.44, 0.16, 3.74),
     slateDarkMat,
   );
-  fossilEavesSlab.position.y = 3.01;
+  fossilEavesSlab.position.y = 2.99; // [2.91, 3.07]
   fossilCenterGroup.add(fossilEavesSlab);
 
   const buildGablePrism = (spanW: number, peakH: number, depthD: number) => {
@@ -604,25 +660,25 @@ export function buildUpperWestPark(
   };
 
   const mainRoofMesh = new THREE.Mesh(
-    buildGablePrism(5.2, 1.24, 3.46),
+    buildGablePrism(5.2, 1.24, 3.48),
     slateRoofMat,
   );
-  mainRoofMesh.position.set(0, 3.08, 0);
+  mainRoofMesh.position.set(0, 3.04, 0);
   const mainRidgeBeam = new THREE.Mesh(
-    new THREE.BoxGeometry(0.24, 0.16, 3.56),
+    new THREE.BoxGeometry(0.24, 0.18, 3.58),
     goldTrimMat,
   );
-  mainRidgeBeam.position.set(0, 4.32, 0);
+  mainRidgeBeam.position.set(0, 4.29, 0);
   fossilCenterGroup.add(mainRoofMesh, mainRidgeBeam);
 
   // Raised Rooftop Skylight Lantern cleanly perched ABOVE the roof ridge (zero overlap!)
   const lanternBase = new THREE.Mesh(
-    new THREE.BoxGeometry(1.75, 0.34, 1.42),
+    new THREE.BoxGeometry(1.75, 0.36, 1.42),
     warmSandstoneMat,
   );
   lanternBase.position.y = 4.18;
   const lanternGlass = new THREE.Mesh(
-    new THREE.BoxGeometry(1.52, 0.42, 1.2),
+    new THREE.BoxGeometry(1.52, 0.44, 1.2),
     glassSkyMat,
   );
   lanternGlass.position.y = 4.54;
@@ -630,54 +686,54 @@ export function buildUpperWestPark(
     buildGablePrism(1.88, 0.48, 1.48),
     slateDarkMat,
   );
-  lanternRoof.position.y = 4.74;
+  lanternRoof.position.y = 4.72;
   const lanternFinial = new THREE.Mesh(
     new THREE.SphereGeometry(0.12, 10, 8),
     goldTrimMat,
   );
-  lanternFinial.position.y = 5.26;
+  lanternFinial.position.y = 5.24;
   fossilCenterGroup.add(lanternBase, lanternGlass, lanternRoof, lanternFinial);
 
   // Dedicated Projecting Front Portico & Strictly Front-Mounted Ammonite Logo Medallion
   const PORTICO_Z = 1.98;
   for (const px of [-0.98, 0.98]) {
     const colBase = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.14, 0.32),
+      new THREE.BoxGeometry(0.32, 0.16, 0.32),
       sandstoneTrimMat,
     );
-    colBase.position.set(px, 0.31, 2.24);
+    colBase.position.set(px, 0.3, 2.24);
     const col = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.13, 2.08, 12),
+      new THREE.CylinderGeometry(0.11, 0.13, 2.12, 12),
       warmSandstoneMat,
     );
     col.position.set(px, 1.42, 2.24);
     const colCap = new THREE.Mesh(
-      new THREE.BoxGeometry(0.3, 0.12, 0.3),
+      new THREE.BoxGeometry(0.32, 0.14, 0.32),
       sandstoneTrimMat,
     );
     colCap.position.set(px, 2.5, 2.24);
     fossilCenterGroup.add(colBase, col, colCap);
   }
   const porticoDeck = new THREE.Mesh(
-    new THREE.BoxGeometry(2.58, 0.18, 0.92),
+    new THREE.BoxGeometry(2.58, 0.2, 0.94),
     warmSandstoneMat,
   );
-  porticoDeck.position.set(0, 2.65, PORTICO_Z);
+  porticoDeck.position.set(0, 2.64, PORTICO_Z);
   const porticoGableBack = new THREE.Mesh(
-    buildGablePrism(2.56, 0.82, 0.86),
+    buildGablePrism(2.54, 0.82, 0.84),
     creamWallMat,
   );
-  porticoGableBack.position.set(0, 2.74, PORTICO_Z);
+  porticoGableBack.position.set(0, 2.71, PORTICO_Z);
   const porticoGableRoof = new THREE.Mesh(
     buildGablePrism(2.78, 0.9, 0.94),
     slateRoofMat,
   );
-  porticoGableRoof.position.set(0, 2.79, PORTICO_Z);
+  porticoGableRoof.position.set(0, 2.76, PORTICO_Z);
   const porticoFrontFace = new THREE.Mesh(
-    buildGablePrism(2.38, 0.74, 0.06),
+    buildGablePrism(2.38, 0.74, 0.08),
     creamWallMat,
   );
-  porticoFrontFace.position.set(0, 2.74, PORTICO_Z + 0.46);
+  porticoFrontFace.position.set(0, 2.71, PORTICO_Z + 0.49);
   fossilCenterGroup.add(porticoDeck, porticoGableBack, porticoGableRoof, porticoFrontFace);
 
   // Framed Oak & Amber-Glass Double Entrance Door
@@ -767,10 +823,10 @@ export function buildUpperWestPark(
     const vx = side * 1.92;
     const vz = 2.18;
     const pedBase = new THREE.Mesh(
-      new THREE.BoxGeometry(0.68, 0.14, 0.68),
+      new THREE.BoxGeometry(0.68, 0.16, 0.68),
       sandstoneTrimMat,
     );
-    pedBase.position.set(vx, 0.31, vz);
+    pedBase.position.set(vx, 0.3, vz);
     const ped = new THREE.Mesh(
       new THREE.CylinderGeometry(0.24, 0.28, 0.72, 10),
       warmSandstoneMat,
@@ -827,68 +883,69 @@ export function buildUpperWestPark(
   const fossilCenterRayTargets: THREE.Object3D[] = [fossilBody, fossilHitBox, doorGlass];
 
   // ---------------------------------------------------------------------------
-  // 4. ĐU QUAY KHỔNG LỒ NGOÀI RÌA VÁCH ĐÁ (Detailed Cliffside Ferris Wheel overlooking Lower Island!)
-  //    Center (-16.2, -13.8), rotY = 0 — perched right along the South Cliff Rim
-  //    looking straight down toward the Lower Sky Island below!
-  //    Clean engineering: wide open boarding deck under twin outer A-frames,
-  //    ticket booth cleanly outside on the East apron, zero leg clipping!
+  // 4. ĐU QUAY ĐÁM MÂY NGOÀI RÌA VÁCH ĐÁ (8 Spacious Rideable Cloud Balloon Gondolas!)
+  //    Center (-16.2, -13.8), rotY = 0 — perched along the South Cliff Rim
+  //    overlooking Lower Sky Island. 8 spacious open-air gondolas so riders fit cleanly
+  //    without clipping, boardable right from the viewing deck!
   // ---------------------------------------------------------------------------
   const FERRIS_X = -16.2;
   const FERRIS_Z = -13.8;
-  const HUB_HEIGHT = 7.45;
-  const WHEEL_RADIUS = 4.95;
+  const HUB_HEIGHT = 7.25;
+  const WHEEL_RADIUS = 5.05;
   const ferrisGroup = new THREE.Group();
   ferrisGroup.position.set(FERRIS_X, plateauY, FERRIS_Z);
   parkGroup.add(ferrisGroup);
 
-  const steelBlueMat = createToonMaterial('#1D6FE8');
-  const steelNavyMat = createToonMaterial('#1E40AF');
+  const steelBlueMat = createToonMaterial('#2563EB');
+  const steelNavyMat = createToonMaterial('#1E3A8A');
   const whiteSteelMat = createToonMaterial('#F8FAFC');
-  const skyStripeMat = createToonMaterial('#0EA5E9');
-  const coralStripeMat = createToonMaterial('#F43F5E');
-  const goldStripeMat = createToonMaterial('#F59E0B');
-  const mintStripeMat = createToonMaterial('#10B981');
-  const gondolaStripeMats = [
-    skyStripeMat,
-    coralStripeMat,
-    goldStripeMat,
-    mintStripeMat,
+  const pastelSkyMat = createToonMaterial('#38BDF8');
+  const pastelCoralMat = createToonMaterial('#FB7185');
+  const pastelButterMat = createToonMaterial('#FBBF24');
+  const pastelMintMat = createToonMaterial('#34D399');
+  const cabinHullCreamMat = createToonMaterial('#FFF8EC');
+  const cabinCushionMat = createToonMaterial('#FDE68A');
+  const gondolaPaletteMats = [
+    pastelSkyMat,
+    pastelCoralMat,
+    pastelButterMat,
+    pastelMintMat,
   ];
 
-  // Flush Stone Cliffside Viewing Promenade & Overlook Balcony extending to South Cliff Edge!
-  const ferrisDeckApron = new THREE.Mesh(
-    new THREE.BoxGeometry(6.8, 0.08, 4.1),
-    stonePathMat,
-  );
-  ferrisDeckApron.position.set(0, 0.04, -0.35);
+  // Flush Stone Cliffside Viewing Promenade (buried slightly below terrain to prevent Z-fighting)
   const ferrisDeckBorder = new THREE.Mesh(
-    new THREE.BoxGeometry(7.05, 0.05, 4.35),
+    new THREE.BoxGeometry(7.25, 0.1, 4.35),
     stoneCurbMat,
   );
-  ferrisDeckBorder.position.set(0, 0.02, -0.35);
+  ferrisDeckBorder.position.set(0, 0.0, -0.35);
+  const ferrisDeckApron = new THREE.Mesh(
+    new THREE.BoxGeometry(7.0, 0.1, 4.1),
+    stonePathMat,
+  );
+  ferrisDeckApron.position.set(0, 0.03, -0.35);
   ferrisGroup.add(ferrisDeckBorder, ferrisDeckApron);
 
-  // Decorative Cliffside Safety Balustrade right along South Cliff Overlook (+Z = +1.55)
-  const cliffRailSpan = 5.4;
+  // Decorative Cliffside Safety Balustrade right along South Cliff Overlook (+Z = +1.56)
+  const cliffRailSpan = 5.6;
   for (let i = -3; i <= 3; i++) {
     const rx = (i / 3) * (cliffRailSpan * 0.5);
     const post = new THREE.Mesh(
       new THREE.CylinderGeometry(0.055, 0.065, 0.92, 8),
       brassMat,
     );
-    post.position.set(rx, 0.48, 1.56);
+    post.position.set(rx, 0.5, 1.56);
     const finial = new THREE.Mesh(
       new THREE.SphereGeometry(0.085, 8, 6),
       goldTrimMat,
     );
-    finial.position.set(rx, 0.98, 1.56);
+    finial.position.set(rx, 1.0, 1.56);
     ferrisGroup.add(post, finial);
   }
   const cliffTopRail = new THREE.Mesh(
     new THREE.BoxGeometry(cliffRailSpan, 0.075, 0.075),
     whiteSteelMat,
   );
-  cliffTopRail.position.set(0, 0.92, 1.56);
+  cliffTopRail.position.set(0, 0.94, 1.56);
   const cliffGlassPane = new THREE.Mesh(
     new THREE.BoxGeometry(cliffRailSpan - 0.16, 0.62, 0.04),
     new THREE.MeshBasicMaterial({
@@ -897,43 +954,43 @@ export function buildUpperWestPark(
       opacity: 0.35,
     }),
   );
-  cliffGlassPane.position.set(0, 0.5, 1.56);
+  cliffGlassPane.position.set(0, 0.52, 1.56);
   ferrisGroup.add(cliffTopRail, cliffGlassPane);
 
-  // Cute Ticket Kiosk neatly offset on its own East wing apron (ZERO clipping with A-frame legs!)
-  const BOOTH_X = 4.55;
+  // Cute Ticket Kiosk neatly offset on East wing apron (ZERO clipping with A-frame legs!)
+  const BOOTH_X = 4.65;
   const BOOTH_Z = -1.25;
   const boothPad = new THREE.Mesh(
-    new THREE.BoxGeometry(1.55, 0.08, 1.45),
+    new THREE.BoxGeometry(1.58, 0.12, 1.48),
     stoneCurbMat,
   );
-  boothPad.position.set(BOOTH_X, 0.04, BOOTH_Z);
+  boothPad.position.set(BOOTH_X, 0.02, BOOTH_Z);
   const ticketBooth = new THREE.Mesh(
     new THREE.BoxGeometry(1.18, 1.5, 1.05),
     creamWallMat,
   );
-  ticketBooth.position.set(BOOTH_X, 0.82, BOOTH_Z);
+  ticketBooth.position.set(BOOTH_X, 0.83, BOOTH_Z);
   const ticketTrim = new THREE.Mesh(
     new THREE.BoxGeometry(1.28, 0.14, 1.15),
     steelBlueMat,
   );
-  ticketTrim.position.set(BOOTH_X, 1.58, BOOTH_Z);
+  ticketTrim.position.set(BOOTH_X, 1.59, BOOTH_Z);
   const ticketCounter = new THREE.Mesh(
     new THREE.BoxGeometry(0.86, 0.1, 0.28),
     woodWarmMat,
   );
-  ticketCounter.position.set(BOOTH_X, 0.92, BOOTH_Z - 0.6);
+  ticketCounter.position.set(BOOTH_X, 0.93, BOOTH_Z - 0.6);
   const ticketWindow = new THREE.Mesh(
     new THREE.BoxGeometry(0.72, 0.54, 0.12),
     warmWindowGlowMat,
   );
-  ticketWindow.position.set(BOOTH_X, 1.22, BOOTH_Z - 0.5);
+  ticketWindow.position.set(BOOTH_X, 1.23, BOOTH_Z - 0.5);
   const ticketRoof = new THREE.Mesh(
     new THREE.ConeGeometry(1.05, 0.62, 4),
-    coralStripeMat,
+    pastelCoralMat,
   );
   ticketRoof.rotation.y = Math.PI / 4;
-  ticketRoof.position.set(BOOTH_X, 1.94, BOOTH_Z);
+  ticketRoof.position.set(BOOTH_X, 1.95, BOOTH_Z);
   ferrisGroup.add(
     boothPad,
     ticketBooth,
@@ -943,10 +1000,11 @@ export function buildUpperWestPark(
     ticketRoof,
   );
 
-  // Detailed Twin Slanted Steel A-Frame Towers spanning cleanly over the center promenade!
-  const legSpreadX = 3.15;
-  const legSpreadZ = 1.48;
-  const hubAxleHalfZ = 0.86;
+  // Twin Outer Steel A-Frame Towers spanning cleanly over wide boarding deck
+  const legSpreadX = 3.35;
+  const legSpreadZ = 1.56;
+  const hubAxleHalfZ = 1.02;
+  const rimHalfZ = 0.58;
   const buildLegStrut = (
     bx: number,
     bz: number,
@@ -988,17 +1046,16 @@ export function buildUpperWestPark(
     upperMesh.quaternion.copy(quat);
 
     const footing = new THREE.Mesh(
-      new THREE.BoxGeometry(0.56, 0.26, 0.56),
+      new THREE.BoxGeometry(0.58, 0.3, 0.58),
       stoneCurbMat,
     );
-    footing.position.set(bx, 0.13, bz);
+    footing.position.set(bx, 0.11, bz);
     ferrisGroup.add(lowerMesh, collarMesh, upperMesh, footing);
 
     if (addTie) {
-      // Horizontal brace crossbar above head height (y = 3.2m) tying front/back legs cleanly
       const bracePos = new THREE.Vector3().lerpVectors(start, end, 0.44);
       const brace = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.065, 0.065, Math.abs(bz) * 1.4, 8),
+        new THREE.CylinderGeometry(0.065, 0.065, Math.abs(bz) * 1.38, 8),
         steelBlueMat,
       );
       brace.rotation.x = Math.PI / 2;
@@ -1017,29 +1074,27 @@ export function buildUpperWestPark(
         sz === 1,
       );
     }
-    // Collide only the outer A-frame footings so center viewing deck stays 100% open & walkable!
     boxColliders.push({
-      minX: FERRIS_X + sx * legSpreadX - 0.35,
-      maxX: FERRIS_X + sx * legSpreadX + 0.35,
-      minZ: FERRIS_Z - legSpreadZ - 0.35,
-      maxZ: FERRIS_Z + legSpreadZ + 0.35,
+      minX: FERRIS_X + sx * legSpreadX - 0.36,
+      maxX: FERRIS_X + sx * legSpreadX + 0.36,
+      minZ: FERRIS_Z - legSpreadZ - 0.36,
+      maxZ: FERRIS_Z + legSpreadZ + 0.36,
     });
   }
   boxColliders.push({
-    minX: FERRIS_X + BOOTH_X - 0.7,
-    maxX: FERRIS_X + BOOTH_X + 0.7,
-    minZ: FERRIS_Z + BOOTH_Z - 0.65,
-    maxZ: FERRIS_Z + BOOTH_Z + 0.65,
+    minX: FERRIS_X + BOOTH_X - 0.72,
+    maxX: FERRIS_X + BOOTH_X + 0.72,
+    minZ: FERRIS_Z + BOOTH_Z - 0.68,
+    maxZ: FERRIS_Z + BOOTH_Z + 0.68,
   });
-  // South cliff glass railing collider keeping player safely on balcony
   boxColliders.push({
-    minX: FERRIS_X - 2.8,
-    maxX: FERRIS_X + 2.8,
+    minX: FERRIS_X - 2.9,
+    maxX: FERRIS_X + 2.9,
     minZ: FERRIS_Z + 1.42,
     maxZ: FERRIS_Z + 1.72,
   });
 
-  // Hub axle & illuminated golden star medallions
+  // Hub axle & illuminated cloud-star medallions
   const axle = new THREE.Mesh(
     new THREE.CylinderGeometry(0.24, 0.24, hubAxleHalfZ * 2.25, 16),
     whiteSteelMat,
@@ -1050,39 +1105,53 @@ export function buildUpperWestPark(
 
   for (const sz of [-1, 1]) {
     const hubOuter = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.68, 0.68, 0.16, 18),
+      new THREE.CylinderGeometry(0.72, 0.72, 0.16, 20),
       steelNavyMat,
     );
     hubOuter.rotation.x = Math.PI / 2;
     hubOuter.position.set(0, HUB_HEIGHT, sz * (hubAxleHalfZ + 0.08));
     const hubDisk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.5, 0.5, 0.19, 18),
+      new THREE.CylinderGeometry(0.54, 0.54, 0.19, 20),
       skyBlueMat,
     );
     hubDisk.rotation.x = Math.PI / 2;
     hubDisk.position.set(0, HUB_HEIGHT, sz * (hubAxleHalfZ + 0.09));
+    // Cute puffy cloud emblem on hub face
+    for (const [cx, cy, cr] of [
+      [0, 0.05, 0.24],
+      [-0.19, -0.02, 0.17],
+      [0.19, -0.02, 0.17],
+    ] as [number, number, number][]) {
+      const hCloud = new THREE.Mesh(
+        new THREE.SphereGeometry(cr, 9, 7),
+        cloudPearlMat,
+      );
+      hCloud.scale.set(1.05, 0.85, 0.42);
+      hCloud.position.set(cx, HUB_HEIGHT + cy, sz * (hubAxleHalfZ + 0.21));
+      ferrisGroup.add(hCloud);
+    }
     const hubStar = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.32, 0),
+      new THREE.OctahedronGeometry(0.14, 0),
       goldTrimMat,
     );
-    hubStar.scale.set(1, 1, 0.42);
-    hubStar.position.set(0, HUB_HEIGHT, sz * (hubAxleHalfZ + 0.2));
+    hubStar.scale.set(1, 1, 0.5);
+    hubStar.position.set(0, HUB_HEIGHT + 0.34, sz * (hubAxleHalfZ + 0.22));
     ferrisGroup.add(hubOuter, hubDisk, hubStar);
   }
 
-  // Detailed Rotating Wheel Truss & 12 Upright Hot-Air-Balloon Gondolas
+  // Spacious 8-Cabin Rotating Cloud Wheel Truss & Rideable Cloud Balloon Gondolas
   const ferrisWheelPivot = new THREE.Group();
   ferrisWheelPivot.position.set(0, HUB_HEIGHT, 0);
   ferrisGroup.add(ferrisWheelPivot);
 
-  for (const rz of [-0.42, 0.42]) {
+  for (const rz of [-rimHalfZ, rimHalfZ]) {
     const outerRim = new THREE.Mesh(
-      new THREE.TorusGeometry(WHEEL_RADIUS, 0.085, 8, 42),
+      new THREE.TorusGeometry(WHEEL_RADIUS, 0.085, 8, 48),
       whiteSteelMat,
     );
     outerRim.position.z = rz;
     const midRim = new THREE.Mesh(
-      new THREE.TorusGeometry(WHEEL_RADIUS - 0.52, 0.055, 8, 36),
+      new THREE.TorusGeometry(WHEEL_RADIUS - 0.52, 0.055, 8, 40),
       skyBlueMat,
     );
     midRim.position.z = rz;
@@ -1094,24 +1163,27 @@ export function buildUpperWestPark(
     ferrisWheelPivot.add(outerRim, midRim, innerRing);
   }
 
-  const GONDOLA_COUNT = 12;
+  const GONDOLA_COUNT = 8;
   const gondolas: THREE.Group[] = [];
-  const spokeGeo = new THREE.CylinderGeometry(0.035, 0.035, WHEEL_RADIUS * 2, 6);
-  const trussGeo = new THREE.CylinderGeometry(0.024, 0.024, 0.62, 5);
-  const rungGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.88, 6);
-  const rimBulbGeo = new THREE.SphereGeometry(0.072, 7, 5);
-  const balloonGeo = new THREE.SphereGeometry(0.38, 12, 10);
-  const stripeRingGeo = new THREE.SphereGeometry(0.388, 12, 10, 0, Math.PI * 0.42);
-  const basketGeo = new THREE.BoxGeometry(0.56, 0.34, 0.56);
+  const seatAnchors: THREE.Object3D[] = [];
+  const spokeGeo = new THREE.CylinderGeometry(0.036, 0.036, WHEEL_RADIUS * 2, 6);
+  const trussGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.62, 5);
+  const rungGeo = new THREE.CylinderGeometry(0.036, 0.036, rimHalfZ * 2 + 0.06, 8);
+  const rimBulbGeo = new THREE.SphereGeometry(0.078, 7, 5);
+  const balloonGeo = new THREE.SphereGeometry(0.46, 14, 10);
+  const stripeRingGeo = new THREE.SphereGeometry(0.468, 14, 10, 0, Math.PI * 0.44);
+  const cloudRingPuffGeo = new THREE.SphereGeometry(0.145, 8, 6);
   const canopyCrownGeo = new THREE.SphereGeometry(0.11, 8, 6);
+  const rodGeo = new THREE.CylinderGeometry(0.02, 0.02, 1.38, 6);
 
   for (let i = 0; i < GONDOLA_COUNT; i++) {
     const angle = (i / GONDOLA_COUNT) * Math.PI * 2;
-    const gx = Math.cos(angle) * (WHEEL_RADIUS - 0.16);
-    const gy = Math.sin(angle) * (WHEEL_RADIUS - 0.16);
+    const attachR = WHEEL_RADIUS - 0.16;
+    const gx = Math.cos(angle) * attachR;
+    const gy = Math.sin(angle) * attachR;
 
     if (i < GONDOLA_COUNT / 2) {
-      for (const rz of [-0.42, 0.42]) {
+      for (const rz of [-rimHalfZ, rimHalfZ]) {
         const spoke = new THREE.Mesh(spokeGeo, whiteSteelMat);
         spoke.rotation.z = angle;
         spoke.position.z = rz;
@@ -1119,23 +1191,24 @@ export function buildUpperWestPark(
       }
     }
 
-    // Diagonal truss struts connecting inner and outer rings + fairy light node
-    const midA = angle + Math.PI / GONDOLA_COUNT;
-    for (const rz of [-0.42, 0.42]) {
-      const truss = new THREE.Mesh(trussGeo, steelBlueMat);
-      truss.position.set(
-        Math.cos(midA) * (WHEEL_RADIUS - 0.28),
-        Math.sin(midA) * (WHEEL_RADIUS - 0.28),
-        rz,
-      );
-      truss.rotation.z = midA + 0.48;
-      const bulb = new THREE.Mesh(rimBulbGeo, lanternGlowMat);
-      bulb.position.set(
-        Math.cos(angle) * WHEEL_RADIUS,
-        Math.sin(angle) * WHEEL_RADIUS,
-        rz + (rz > 0 ? 0.07 : -0.07),
-      );
-      ferrisWheelPivot.add(truss, bulb);
+    // Diagonal truss struts + warm fairy light bulbs on each outer spoke & midpoint
+    for (const stepAngle of [angle, angle + Math.PI / GONDOLA_COUNT]) {
+      for (const rz of [-rimHalfZ, rimHalfZ]) {
+        const truss = new THREE.Mesh(trussGeo, steelBlueMat);
+        truss.position.set(
+          Math.cos(stepAngle) * (WHEEL_RADIUS - 0.28),
+          Math.sin(stepAngle) * (WHEEL_RADIUS - 0.28),
+          rz,
+        );
+        truss.rotation.z = stepAngle + 0.45;
+        const bulb = new THREE.Mesh(rimBulbGeo, lanternGlowMat);
+        bulb.position.set(
+          Math.cos(stepAngle) * WHEEL_RADIUS,
+          Math.sin(stepAngle) * WHEEL_RADIUS,
+          rz + (rz > 0 ? 0.075 : -0.075),
+        );
+        ferrisWheelPivot.add(truss, bulb);
+      }
     }
 
     const crossBar = new THREE.Mesh(rungGeo, whiteSteelMat);
@@ -1143,53 +1216,176 @@ export function buildUpperWestPark(
     crossBar.position.set(gx, gy, 0);
     ferrisWheelPivot.add(crossBar);
 
+    // Spacious Open-Air Cloud Hot-Air-Balloon Gondola (1.06m wide x 0.90m deep, extra headroom for tall bunny ears!)
     const gondola = new THREE.Group();
     gondola.position.set(gx, gy, 0);
-    const colorMat = gondolaStripeMats[i % gondolaStripeMats.length];
+    const colorMat = gondolaPaletteMats[i % gondolaPaletteMats.length];
 
+    // High pastel striped balloon canopy (bottom sits at y = -0.18, generous clearance above tall bunny ears!)
     const canopy = new THREE.Mesh(balloonGeo, whiteSteelMat);
-    canopy.scale.set(0.96, 1.04, 0.96);
-    canopy.position.y = -0.34;
+    canopy.scale.set(1.14, 0.94, 1.06);
+    canopy.position.y = 0.26;
     const crown = new THREE.Mesh(canopyCrownGeo, goldTrimMat);
-    crown.position.y = 0.04;
+    crown.position.y = 0.71;
     gondola.add(canopy, crown);
 
     for (let s = 0; s < 2; s++) {
       const band = new THREE.Mesh(stripeRingGeo, colorMat);
-      band.scale.set(0.96, 1.04, 0.96);
-      band.rotation.y = s * Math.PI;
-      band.position.y = -0.34;
+      band.scale.set(1.14, 0.94, 1.06);
+      band.rotation.y = s * Math.PI + 0.4;
+      band.position.y = 0.26;
       gondola.add(band);
     }
 
-    for (const sx of [-0.19, 0.19]) {
-      for (const sz of [-0.19, 0.19]) {
-        const cable = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.015, 0.015, 0.34, 5),
-          ironMat,
-        );
-        cable.position.set(sx, -0.82, sz);
-        gondola.add(cable);
+    // Fluffy miniature cloud trim encircling balloon rim
+    for (let c = 0; c < 8; c++) {
+      const ca = (c / 8) * Math.PI * 2;
+      const puff = new THREE.Mesh(cloudRingPuffGeo, cloudPearlMat);
+      puff.scale.set(1.1, 0.72, 1.1);
+      puff.position.set(Math.cos(ca) * 0.46, 0.0, Math.sin(ca) * 0.42);
+      gondola.add(puff);
+    }
+
+    // 4 Wide Outer Corner Suspension Brass Rods (zero clipping with seated rider!)
+    for (const sx of [-0.47, 0.47]) {
+      for (const sz of [-0.39, 0.39]) {
+        const rod = new THREE.Mesh(rodGeo, brassMat);
+        rod.position.set(sx, -0.68, sz);
+        gondola.add(rod);
       }
     }
 
-    const basket = new THREE.Mesh(basketGeo, colorMat);
-    basket.position.y = -1.1;
-    const basketTopRim = new THREE.Mesh(
-      new THREE.BoxGeometry(0.62, 0.08, 0.62),
-      whiteSteelMat,
-    );
-    basketTopRim.position.y = -0.92;
-    const basketFloor = new THREE.Mesh(
-      new THREE.BoxGeometry(0.58, 0.08, 0.58),
+    // Spacious Cabin Deck, Curved Pastel Trim, Side Walls, Rear Backrest & Open +Z Scenic Glass
+    const cabinFloor = new THREE.Mesh(
+      new THREE.BoxGeometry(1.06, 0.08, 0.9),
       woodWarmMat,
     );
-    basketFloor.position.y = -1.28;
-    gondola.add(basket, basketTopRim, basketFloor);
+    cabinFloor.position.y = -1.86;
+    const cabinOuterTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(1.12, 0.14, 0.96),
+      colorMat,
+    );
+    cabinOuterTrim.position.y = -1.83;
+
+    const backWall = new THREE.Mesh(
+      new THREE.BoxGeometry(1.06, 0.48, 0.07),
+      cabinHullCreamMat,
+    );
+    backWall.position.set(0, -1.58, -0.415);
+    const backRail = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.06, 0.1),
+      whiteSteelMat,
+    );
+    backRail.position.set(0, -1.34, -0.415);
+
+    for (const sx of [-0.495, 0.495]) {
+      const sidePanel = new THREE.Mesh(
+        new THREE.BoxGeometry(0.07, 0.44, 0.88),
+        colorMat,
+      );
+      sidePanel.position.set(sx, -1.6, 0);
+      const sideRail = new THREE.Mesh(
+        new THREE.BoxGeometry(0.09, 0.06, 0.92),
+        whiteSteelMat,
+      );
+      sideRail.position.set(sx, -1.36, 0);
+      gondola.add(sidePanel, sideRail);
+    }
+
+    // Open +Z Panoramic Safety Glass facing Lower Sky Island
+    const frontGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(0.92, 0.34, 0.04),
+      new THREE.MeshBasicMaterial({
+        color: '#BAE6FD',
+        transparent: true,
+        opacity: 0.42,
+      }),
+    );
+    frontGlass.position.set(0, -1.56, 0.42);
+    const frontTopRail = new THREE.Mesh(
+      new THREE.BoxGeometry(1.08, 0.055, 0.075),
+      whiteSteelMat,
+    );
+    frontTopRail.position.set(0, -1.37, 0.42);
+
+    // Plush Seat Bench & Pillow (cushion top at y = -1.58, matching sit pelvisY at anchor y = -1.78!)
+    const seatBase = new THREE.Mesh(
+      new THREE.BoxGeometry(0.86, 0.14, 0.48),
+      cabinHullCreamMat,
+    );
+    seatBase.position.set(0, -1.75, -0.05);
+    const seatCushion = new THREE.Mesh(
+      new THREE.BoxGeometry(0.84, 0.09, 0.46),
+      cabinCushionMat,
+    );
+    seatCushion.position.set(0, -1.63, -0.04);
+    const backPillow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.76, 0.24, 0.1),
+      cabinCushionMat,
+    );
+    backPillow.position.set(0, -1.48, -0.31);
+
+    // Seat anchor positioned so seated character faces +Z South over Lower Island with zero overlap
+    const seatAnchor = new THREE.Object3D();
+    seatAnchor.position.set(0, -1.78, 0.02);
+
+    gondola.add(
+      cabinOuterTrim,
+      cabinFloor,
+      backWall,
+      backRail,
+      frontGlass,
+      frontTopRail,
+      seatBase,
+      seatCushion,
+      backPillow,
+      seatAnchor,
+    );
 
     ferrisWheelPivot.add(gondola);
     gondolas.push(gondola);
+    seatAnchors.push(seatAnchor);
   }
+
+  let currentWheelAngle = 0;
+  let activeFerrisGondolaIdx = 0;
+  let ferrisOccupied = false;
+
+  const ferrisSeat: WestParkFerrisSeatHandle = {
+    id: FERRIS_SEAT_ID,
+    label: 'Ngồi Đu Quay Mây',
+    color: '#0EA5E9',
+    x: FERRIS_X,
+    y: plateauY + 1.0,
+    z: FERRIS_Z - 0.15,
+    yaw: 0,
+    setOccupied: (occ: boolean) => {
+      if (occ && !ferrisOccupied) {
+        let bestIdx = 0;
+        let minSin = Infinity;
+        for (let i = 0; i < GONDOLA_COUNT; i++) {
+          const baseA = (i / GONDOLA_COUNT) * Math.PI * 2;
+          const s = Math.sin(baseA + currentWheelAngle);
+          if (s < minSin) {
+            minSin = s;
+            bestIdx = i;
+          }
+        }
+        activeFerrisGondolaIdx = bestIdx;
+      }
+      ferrisOccupied = occ;
+    },
+    getWorldPose: (outPos: THREE.Vector3) => {
+      gondolas[activeFerrisGondolaIdx].updateMatrixWorld(true);
+      seatAnchors[activeFerrisGondolaIdx].getWorldPosition(outPos);
+      return 0;
+    },
+    getDismountPos: () => ({
+      x: FERRIS_X,
+      y: plateauY + 0.08,
+      z: FERRIS_Z - 0.35,
+    }),
+  };
 
   const ferrisHitBox = new THREE.Mesh(
     new THREE.BoxGeometry(7.2, 6.0, 3.8),
@@ -1234,10 +1430,10 @@ export function buildUpperWestPark(
 
   // Stepped Octagonal Observatory Plaza Plinth
   const plinthA = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.55, 2.72, 0.52, 8),
+    new THREE.CylinderGeometry(2.55, 2.74, 0.58, 8),
     stoneCurbMat,
   );
-  plinthA.position.y = 0.26;
+  plinthA.position.y = 0.23;
   const plinthB = new THREE.Mesh(
     new THREE.CylinderGeometry(2.22, 2.38, 0.85, 8),
     towerStoneMat,
@@ -1809,16 +2005,16 @@ export function buildUpperWestPark(
   const HORSES_CENTER_X = -23.2;
   const HORSES_CENTER_Z = -16.4;
   const playPadRim = new THREE.Mesh(
-    new THREE.BoxGeometry(4.6, 0.05, 2.3),
+    new THREE.BoxGeometry(4.6, 0.1, 2.3),
     stoneCurbMat,
   );
-  playPadRim.position.set(HORSES_CENTER_X, plateauY + 0.015, HORSES_CENTER_Z);
+  playPadRim.position.set(HORSES_CENTER_X, plateauY - 0.01, HORSES_CENTER_Z);
   const playPadMat = createToonMaterial('#FEF3C7');
   const playPadTop = new THREE.Mesh(
-    new THREE.BoxGeometry(4.3, 0.06, 2.0),
+    new THREE.BoxGeometry(4.3, 0.08, 2.0),
     playPadMat,
   );
-  playPadTop.position.set(HORSES_CENTER_X, plateauY + 0.03, HORSES_CENTER_Z);
+  playPadTop.position.set(HORSES_CENTER_X, plateauY + 0.025, HORSES_CENTER_Z);
   parkGroup.add(playPadRim, playPadTop);
 
   const horseSpecs: {
@@ -2124,61 +2320,72 @@ export function buildUpperWestPark(
     });
   }
 
-  // Lush Walk-Through White Daisy Bushes ("Bụi Hoa Cúc Trắng" — ZERO COLLIDERS so players never get stuck!)
-  const bushDeepGreenMat = createToonMaterial('#3B8246');
-  const bushFreshGreenMat = createToonMaterial('#55A65A');
-  const daisyPetalMat = createToonMaterial('#FFFDF8');
-  const daisyCoreMat = createToonMaterial('#FBBF24');
+  // Lush Walk-Through Chest-High White Daisy Bushes ("Bụi Hoa Cúc Trắng" — ZERO COLLIDERS so players walk smoothly through!)
+  const bushShadowGreenMat = createToonMaterial('#2D723B');
+  const bushDeepGreenMat = createToonMaterial('#3B8E4C');
+  const bushFreshGreenMat = createToonMaterial('#5DBB63');
+  const daisyPetalMat = createToonMaterial('#FFFFFF');
+  const daisyInnerRingMat = createToonMaterial('#FEF3C7');
+  const daisyCoreMat = createToonMaterial('#F59E0B');
+
+  const daisyPetalGeo = new THREE.SphereGeometry(0.052, 7, 5);
+  const daisyInnerGeo = new THREE.CylinderGeometry(0.044, 0.038, 0.018, 8);
+  const daisyDomeGeo = new THREE.SphereGeometry(0.038, 7, 6);
 
   for (const db of WEST_PARK_DAISY_BUSHES) {
     const bg = new THREE.Group();
-    bg.position.set(db.x, plateauY - 0.02, db.z);
+    bg.position.set(db.x, plateauY - 0.03, db.z);
     bg.rotation.y = db.rotY;
     bg.scale.setScalar(db.scale);
 
-    for (const [lx, ly, lz, lr, lmat] of [
-      [0, 0.24, 0, 0.36, bushDeepGreenMat],
-      [-0.22, 0.18, 0.14, 0.25, bushFreshGreenMat],
-      [0.24, 0.19, -0.1, 0.24, bushFreshGreenMat],
-      [-0.08, 0.2, -0.22, 0.23, bushDeepGreenMat],
-      [0.14, 0.34, 0.14, 0.22, bushFreshGreenMat],
-    ] as [number, number, number, number, THREE.Material][]) {
-      const lobe = new THREE.Mesh(new THREE.SphereGeometry(lr, 8, 7), lmat);
-      lobe.scale.set(1.08, 0.76, 1.04);
+    // Rich chest-high layered foliage mound (~0.80m tall x 1.15m wide)
+    for (const [lx, ly, lz, lr, sy, lmat] of [
+      [0, 0.3, 0, 0.46, 0.88, bushShadowGreenMat],
+      [-0.31, 0.24, 0.2, 0.34, 0.82, bushDeepGreenMat],
+      [0.32, 0.25, 0.18, 0.33, 0.82, bushFreshGreenMat],
+      [-0.24, 0.26, -0.26, 0.32, 0.84, bushDeepGreenMat],
+      [0.25, 0.26, -0.24, 0.33, 0.84, bushShadowGreenMat],
+      [0.02, 0.52, 0.04, 0.36, 0.82, bushFreshGreenMat],
+      [-0.14, 0.44, 0.22, 0.26, 0.85, bushFreshGreenMat],
+    ] as [number, number, number, number, number, THREE.Material][]) {
+      const lobe = new THREE.Mesh(new THREE.SphereGeometry(lr, 10, 8), lmat);
+      lobe.scale.set(1.08, sy, 1.05);
       lobe.position.set(lx, ly, lz);
       bg.add(lobe);
     }
 
-    // 7 Multi-petal crisp white daisy blossoms atop the shrub
-    for (const [fx, fy, fz, sc] of [
-      [-0.24, 0.34, 0.22, 1.0],
-      [0.25, 0.36, 0.14, 0.95],
-      [0.02, 0.48, 0.04, 1.12],
-      [-0.14, 0.42, -0.16, 0.92],
-      [0.18, 0.44, -0.14, 0.96],
-      [-0.02, 0.32, 0.3, 0.88],
-      [0.08, 0.29, -0.26, 0.88],
-    ] as [number, number, number, number][]) {
+    // 11 Large Multi-Petal White Daisy Blossoms (~0.20m diameter!) framing crown & upper sides
+    for (const [fx, fy, fz, sc, tiltX, tiltZ] of [
+      [0.02, 0.82, 0.04, 1.16, 0.06, 0.04],
+      [-0.26, 0.72, 0.24, 1.06, 0.35, 0.28],
+      [0.26, 0.74, 0.2, 1.04, 0.32, -0.28],
+      [-0.2, 0.74, -0.22, 1.0, -0.32, 0.25],
+      [0.22, 0.72, -0.22, 1.02, -0.34, -0.26],
+      [-0.44, 0.48, 0.24, 0.96, 0.58, 0.48],
+      [0.44, 0.48, 0.18, 0.95, 0.52, -0.52],
+      [0.0, 0.56, 0.4, 1.02, 0.65, 0.0],
+      [-0.36, 0.5, -0.28, 0.92, -0.55, 0.45],
+      [0.36, 0.52, -0.26, 0.94, -0.52, -0.45],
+      [0.04, 0.52, -0.42, 0.95, -0.64, -0.05],
+    ] as [number, number, number, number, number, number][]) {
       const fl = new THREE.Group();
       fl.position.set(fx, fy, fz);
+      fl.rotation.set(tiltX, 0, tiltZ);
       fl.scale.setScalar(sc);
-      for (let p = 0; p < 5; p++) {
-        const pa = (p / 5) * Math.PI * 2;
-        const petal = new THREE.Mesh(
-          new THREE.SphereGeometry(0.036, 6, 5),
-          daisyPetalMat,
-        );
-        petal.scale.set(0.85, 0.45, 1.25);
-        petal.position.set(Math.sin(pa) * 0.045, 0, Math.cos(pa) * 0.045);
+      for (let p = 0; p < 8; p++) {
+        const pa = (p / 8) * Math.PI * 2;
+        const petal = new THREE.Mesh(daisyPetalGeo, daisyPetalMat);
+        petal.scale.set(0.72, 0.38, 1.42);
+        petal.position.set(Math.sin(pa) * 0.068, 0, Math.cos(pa) * 0.068);
         petal.rotation.y = pa;
         fl.add(petal);
       }
-      const center = new THREE.Mesh(
-        new THREE.SphereGeometry(0.028, 6, 5),
-        daisyCoreMat,
-      );
-      center.position.y = 0.012;
-      fl.add(center);
+      const ring = new THREE.Mesh(daisyInnerGeo, daisyInnerRingMat);
+      ring.position.y = 0.01;
+      const center = new THREE.Mesh(daisyDomeGeo, daisyCoreMat);
+      center.scale.set(1.0, 0.72, 1.0);
+      center.position.y = 0.022;
+      fl.add(ring, center);
       bg.add(fl);
     }
 
@@ -2198,10 +2405,10 @@ export function buildUpperWestPark(
     pg.position.set(px, plateauY, pz);
 
     const plinth = new THREE.Mesh(
-      new THREE.BoxGeometry(0.68, 0.12, 0.68),
+      new THREE.BoxGeometry(0.68, 0.18, 0.68),
       stoneCurbMat,
     );
-    plinth.position.y = 0.06;
+    plinth.position.y = 0.03; // spans [-0.06, +0.12]
     const potBody = new THREE.Mesh(
       new THREE.CylinderGeometry(0.32, 0.25, 0.34, 8),
       warmSandstoneMat,
@@ -2262,6 +2469,7 @@ export function buildUpperWestPark(
     teaTable: { id: 90, x: TEA_X, z: TEA_Z, seatIds: teaSeatIds },
     springHorseSeats,
     springHorsesCenter: { x: HORSES_CENTER_X, z: HORSES_CENTER_Z },
+    ferrisSeat,
     fossilCenterAnchor,
     fossilCenterRayTargets,
     cloudGalleryAnchor,
@@ -2272,12 +2480,12 @@ export function buildUpperWestPark(
     update: (elapsed: number, delta: number, activeNearPark: boolean) => {
       if (!activeNearPark) return;
 
-      // Rotate giant Ferris wheel & keep every hot-air-balloon gondola upright
-      const wheelAngle = elapsed * 0.22;
-      ferrisWheelPivot.rotation.z = wheelAngle;
+      // Rotate Cloud Ferris wheel & keep every hot-air-balloon gondola upright
+      currentWheelAngle = elapsed * 0.22;
+      ferrisWheelPivot.rotation.z = currentWheelAngle;
       for (let i = 0; i < gondolas.length; i++) {
         gondolas[i].rotation.z =
-          -wheelAngle + Math.sin(elapsed * 1.4 + i) * 0.035;
+          -currentWheelAngle + Math.sin(elapsed * 1.3 + i) * 0.025;
       }
 
       // Gentle float on Cloud Gallery decorative cloudlets

@@ -55,9 +55,11 @@ import {
 
 import { CAVE_PORTAL_X, CavePondInfo, createCaveSystem } from './caveInterior';
 import {
+  FERRIS_SEAT_ID,
   SPRING_HORSE_SEAT_IDS,
   type ObservatoryElevatorInfo,
   type UpperWestParkHandle,
+  type WestParkFerrisSeatHandle,
   type WestParkLandmarkAnchor,
   type WestParkSpringHorseHandle,
 } from './upperWestPark';
@@ -70,11 +72,12 @@ export type {
   ObservatoryElevatorInfo,
   PicnicSeatInfo,
   QuestBoardAnchorInfo,
+  WestParkFerrisSeatHandle,
   WestParkLandmarkAnchor,
   WestParkSpringHorseHandle,
 };
 
-export { SPRING_HORSE_SEAT_IDS };
+export { FERRIS_SEAT_ID, SPRING_HORSE_SEAT_IDS };
 export const SWING_SEAT_ID = 900;
 
 export type SurfaceType =
@@ -146,6 +149,7 @@ export interface SkyIslandStage {
   getQuestBoardRayTargets: () => THREE.Object3D[];
   getUpperSpringHorses: () => WestParkSpringHorseHandle[];
   getSpringHorsesCenter: () => { x: number; z: number };
+  getUpperFerrisSeat: () => WestParkFerrisSeatHandle;
   getWestPark: () => UpperWestParkHandle;
   getObservatoryElevator: () => ObservatoryElevatorInfo;
   getHarvestNodes: () => HarvestNodeInfo[];
@@ -2399,6 +2403,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     getQuestBoardRayTargets: () => upperTown.questBoardRayTargets,
     getUpperSpringHorses: () => upperTown.westPark.springHorseSeats,
     getSpringHorsesCenter: () => upperTown.westPark.springHorsesCenter,
+    getUpperFerrisSeat: () => upperTown.westPark.ferrisSeat,
     getWestPark: () => upperTown.westPark,
     getObservatoryElevator: () => upperTown.westPark.elevator,
     getHarvestNodes: () => harvestNodes,

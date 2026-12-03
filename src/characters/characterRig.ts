@@ -121,6 +121,7 @@ export class CritterCharacterRig {
   private earBaseLeftZ = 0.1;
   private earHatCleared = false;
   private ridingSpringHorse = false;
+  private hideSeatShadow = false;
 
   constructor(species: CharacterSpecies, outfit: OutfitConfig) {
     this.species = species;
@@ -2047,6 +2048,10 @@ export class CritterCharacterRig {
     this.ridingSpringHorse = active;
   }
 
+  public setHideSeatShadow(hide: boolean) {
+    this.hideSeatShadow = hide;
+  }
+
   public getMountSpeedMultiplier(): number {
     return this.isSkateActive() ? 1.48 : 1.0;
   }
@@ -2834,7 +2839,10 @@ export class CritterCharacterRig {
       this.legCharLeftPivot.rotation.z,
       targetLegStraddle,
     );
-    this.shadowMesh.visible = !(this.ridingSpringHorse && effectiveAction === 'sit');
+    this.shadowMesh.visible = !(
+      (this.ridingSpringHorse || this.hideSeatShadow) &&
+      effectiveAction === 'sit'
+    );
 
     this.armCharRightPivot.rotation.x = damp(
       this.armCharRightPivot.rotation.x,
