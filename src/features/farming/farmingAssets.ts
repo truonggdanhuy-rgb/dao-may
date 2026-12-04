@@ -1725,6 +1725,83 @@ export function buildDish3DMesh(dishId: string): THREE.Group {
       break;
     }
 
+    case 'dish_coconut_jelly': {
+      addCeramicPlate(0.21, '#ECFEFF');
+      const husk = new THREE.Mesh(
+        new THREE.SphereGeometry(0.145, 16, 12, 0, Math.PI * 2, Math.PI * 0.44, Math.PI * 0.56),
+        createToonMaterial('#65A30D'),
+      );
+      husk.position.y = 0.14;
+      const jelly = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.12, 0.115, 0.035, 16),
+        createToonMaterial('#F8FAFC'),
+      );
+      jelly.position.y = 0.135;
+      const leaf = new THREE.Mesh(
+        new THREE.SphereGeometry(0.036, 8, 6),
+        createToonMaterial('#22C55E'),
+      );
+      leaf.scale.set(1.4, 0.35, 0.7);
+      leaf.position.set(0.05, 0.16, 0.03);
+      leaf.rotation.z = 0.3;
+      g.add(husk, jelly, leaf);
+      break;
+    }
+
+    case 'dish_coconut_ice_cream': {
+      addCeramicPlate(0.215, '#F0FDFA');
+      const shell = new THREE.Mesh(
+        new THREE.SphereGeometry(0.145, 16, 12, 0, Math.PI * 2, Math.PI * 0.44, Math.PI * 0.56),
+        createToonMaterial('#7C4B2C'),
+      );
+      shell.position.y = 0.135;
+      const scoopA = new THREE.Mesh(
+        new THREE.SphereGeometry(0.072, 12, 10),
+        createToonMaterial('#FFFDF9'),
+      );
+      scoopA.position.set(-0.04, 0.17, 0.02);
+      const scoopB = new THREE.Mesh(
+        new THREE.SphereGeometry(0.068, 12, 10),
+        createToonMaterial('#FEF3C7'),
+      );
+      scoopB.position.set(0.045, 0.175, -0.015);
+      const cherry = new THREE.Mesh(
+        new THREE.SphereGeometry(0.026, 8, 8),
+        createToonMaterial('#F43F5E'),
+      );
+      cherry.position.set(0, 0.24, 0);
+      const wafer = new THREE.Mesh(
+        new THREE.BoxGeometry(0.024, 0.12, 0.016),
+        createToonMaterial('#E59E42'),
+      );
+      wafer.position.set(0.065, 0.22, -0.02);
+      wafer.rotation.z = -0.35;
+      g.add(shell, scoopA, scoopB, cherry, wafer);
+      break;
+    }
+
+    case 'dish_coconut_flan': {
+      addCeramicPlate(0.215, '#FFF8EE');
+      const flan = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.095, 0.13, 0.088, 18),
+        createToonMaterial('#FDE68A'),
+      );
+      flan.position.y = 0.088;
+      const caramel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.098, 0.105, 0.02, 18),
+        createToonMaterial('#B45309'),
+      );
+      caramel.position.y = 0.135;
+      const cocoShaving = new THREE.Mesh(
+        new THREE.SphereGeometry(0.032, 8, 6),
+        createToonMaterial('#FFFFFF'),
+      );
+      cocoShaving.scale.set(1.25, 0.55, 1.25);
+      cocoShaving.position.set(0, 0.155, 0);
+      g.add(flan, caramel, cocoShaving);
+      break;
+    }
+
     case 'dish_apple_pie':
     default: {
       addCeramicPlate(0.225, '#FFF8EE');

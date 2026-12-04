@@ -778,3 +778,699 @@ export function buildNatureSceneryProps(
     parentGroup.add(dStemInst, dHeadInst);
   }
 }
+
+export interface CloudBoatAnchorInfo {
+  x: number;
+  y: number;
+  z: number;
+  groundX: number;
+  groundZ: number;
+}
+
+/**
+ * Exquisite Hovering Cloud Boat ("Thuyền Mây Bồng Bềnh"):
+ * - Sleek crescent-curved cloud gondola hull with sculpted billowing cloud flanks,
+ *   golden filigree hull scrollwork, swept translucent cloud-wing tail fins,
+ *   and a delicate golden Star-Arch canopy at the stern draped with sky ribbons.
+ * - Planked teak floorboards, plush sky-teal velvet bench with cloud/moon pillows,
+ *   mini brass compass pedestal, swaying starlight lantern on a curled bowsprit,
+ *   and two ornate hand-crafted oars with beveled leaf blades, gold-tube rims & gems.
+ * - Multi-harmonic gentle hovering (`lấp lửng nhẹ`), stepping cloudlets, drifting
+ *   under-keel vapor puffs, and twinkling orbiting starlight motes.
+ */
+export function buildCloudBoat(
+  parentGroup: THREE.Group,
+  x: number,
+  z: number,
+  groundX: number,
+  groundZ: number,
+  getHeight: (px: number, pz: number) => number,
+): {
+  anchor: CloudBoatAnchorInfo;
+  rayTargets: THREE.Object3D[];
+  update: (elapsed: number) => void;
+} {
+  const gy = getHeight(groundX, groundZ);
+  const root = new THREE.Group();
+  root.position.set(x, gy + 0.36, z);
+  root.scale.setScalar(1.06);
+  // Graceful 3/4 silhouette facing out along the South-West sky rim
+  root.rotation.y = Math.atan2(x - groundX, z - groundZ) + Math.PI * 0.42;
+
+  const cloudTopMat = createToonMaterial('#FFFFFF');
+  const cloudMidMat = createToonMaterial('#F0F9FF');
+  const cloudShadeMat = createToonMaterial('#D4ECFC');
+  const cloudWingMat = createToonMaterial('#F4FBFF', {
+    transparent: true,
+    opacity: 0.88,
+  });
+  const goldMat = createToonMaterial('#F2C95D');
+  const brassMat = createToonMaterial('#C58B2E');
+  const velvetMat = createToonMaterial('#2EA7C4');
+  const velvetDeepMat = createToonMaterial('#1E7E9C');
+  const velvetTrimMat = createToonMaterial('#FFF8E3');
+  const teakMat = createToonMaterial('#B57644');
+  const teakDarkMat = createToonMaterial('#8B552D');
+  const ivoryMat = createToonMaterial('#FFFDF7');
+  const oarWoodMat = createToonMaterial('#9C5C32');
+  const tealEnamelMat = createToonMaterial('#35C2DA');
+  const ribbonMat = createToonMaterial('#8CE0F8');
+  const lanternGlowMat = createToonMaterial('#FFF0A6', {
+    emissive: '#FFC942',
+    emissiveIntensity: 0.98,
+  });
+  const starMoteMat = createToonMaterial('#FFF6B8', {
+    emissive: '#FFE066',
+    emissiveIntensity: 0.95,
+  });
+  const vaporMat = createToonMaterial('#F4FAFF', {
+    transparent: true,
+    opacity: 0.72,
+  });
+
+  const rayTargets: THREE.Object3D[] = [];
+
+  // 1. Drifting Soft Cloud Vapor Puffs floating below the keel (sells weightless levitation)
+  const vaporPuffs: {
+    mesh: THREE.Mesh;
+    bx: number;
+    by: number;
+    bz: number;
+    baseScale: [number, number, number];
+    phase: number;
+  }[] = [];
+  const vaporSpecs: [number, number, number, number, number, number][] = [
+    [0, -0.35, 0.84, 0.62, 0.23, 0.56],
+    [-0.5, -0.37, 0.14, 0.5, 0.2, 0.5],
+    [0.5, -0.36, -0.06, 0.52, 0.21, 0.5],
+    [0, -0.34, -0.86, 0.54, 0.22, 0.54],
+    [0.14, -0.46, 0.38, 0.36, 0.15, 0.36],
+  ];
+  vaporSpecs.forEach(([vx, vy, vz, sx, sy, sz], idx) => {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 10, 8), vaporMat);
+    puff.position.set(vx, vy, vz);
+    puff.scale.set(sx, sy, sz);
+    root.add(puff);
+    vaporPuffs.push({
+      mesh: puff,
+      bx: vx,
+      by: vy,
+      bz: vz,
+      baseScale: [sx, sy, sz],
+      phase: idx * 1.35,
+    });
+  });
+
+  // Two cute tiny cloud stepping puffs bridging visually from the island rim toward the boat
+  const invRot = -root.rotation.y;
+  const toRimX = groundX - x;
+  const toRimZ = groundZ - z;
+  const localRimX = toRimX * Math.cos(invRot) + toRimZ * Math.sin(invRot);
+  const localRimZ = -toRimX * Math.sin(invRot) + toRimZ * Math.cos(invRot);
+  for (const [frac, sc] of [
+    [0.5, 0.32],
+    [0.74, 0.24],
+  ] as [number, number][]) {
+    const stepCloud = new THREE.Group();
+    stepCloud.position.set(localRimX * frac, -0.22 + frac * 0.04, localRimZ * frac);
+    for (const [ox, oy, oz, r] of [
+      [0, 0, 0, sc],
+      [-sc * 0.65, -sc * 0.12, 0.04, sc * 0.72],
+      [sc * 0.65, -sc * 0.1, -0.04, sc * 0.72],
+    ] as [number, number, number, number][]) {
+      const p = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), cloudMidMat);
+      p.scale.set(1.25, 0.62, 1.15);
+      p.position.set(ox, oy, oz);
+      stepCloud.add(p);
+    }
+    root.add(stepCloud);
+  }
+
+  // 2. Floating Boat Pivot ("lấp lửng nhẹ")
+  const boatPivot = new THREE.Group();
+  root.add(boatPivot);
+
+  // Sculpted Sleek Crescent Gondola Spine Hull (continuous curved boat silhouette!)
+  const hullProfile = new THREE.Shape();
+  hullProfile.moveTo(-1.38, 0.48);
+  hullProfile.bezierCurveTo(-1.12, 0.04, -0.58, -0.14, 0.0, -0.14);
+  hullProfile.bezierCurveTo(0.62, -0.14, 1.18, 0.06, 1.5, 0.62);
+  hullProfile.bezierCurveTo(1.56, 0.74, 1.48, 0.84, 1.38, 0.76);
+  hullProfile.bezierCurveTo(1.28, 0.66, 1.06, 0.26, 0.65, 0.2);
+  hullProfile.lineTo(-0.62, 0.2);
+  hullProfile.bezierCurveTo(-1.02, 0.24, -1.2, 0.5, -1.28, 0.56);
+  hullProfile.bezierCurveTo(-1.35, 0.62, -1.42, 0.56, -1.38, 0.48);
+
+  const hullSpineGeo = new THREE.ExtrudeGeometry(hullProfile, {
+    depth: 0.76,
+    bevelEnabled: true,
+    bevelThickness: 0.14,
+    bevelSize: 0.12,
+    bevelSegments: 3,
+    curveSegments: 18,
+  });
+  hullSpineGeo.center();
+  // Rotate so profile length runs along Z (+Z = upturned prow, -Z = stern)
+  hullSpineGeo.rotateY(-Math.PI / 2);
+  const hullSpineMesh = new THREE.Mesh(hullSpineGeo, cloudMidMat);
+  hullSpineMesh.position.set(0, 0.22, 0.04);
+  hullSpineMesh.scale.set(1.06, 0.96, 1.02);
+  boatPivot.add(hullSpineMesh);
+  rayTargets.push(hullSpineMesh);
+
+  // Soft Billowing Cloud Trim & Scalloped Bulwarks hugging the sleek crescent hull
+  const cloudScallops: [number, number, number, number, number, number, THREE.Material][] = [
+    // Under-keel soft sky shadow pillows
+    [0, -0.1, 0.02, 0.56, 0.2, 1.18, cloudShadeMat],
+    // Swan-curl prow puffs (+Z)
+    [0, 0.34, 1.34, 0.24, 0.2, 0.28, cloudTopMat],
+    [0, 0.58, 1.54, 0.17, 0.2, 0.18, cloudTopMat],
+    [0, 0.74, 1.47, 0.12, 0.12, 0.13, cloudTopMat],
+    // Curled stern puffs (-Z)
+    [0, 0.28, -1.16, 0.28, 0.2, 0.28, cloudTopMat],
+    [0, 0.47, -1.32, 0.19, 0.18, 0.19, cloudTopMat],
+    // Left & Right scalloped cloud gunwale puffs
+    [-0.5, 0.24, 0.82, 0.24, 0.18, 0.32, cloudTopMat],
+    [-0.6, 0.23, 0.34, 0.27, 0.19, 0.36, cloudTopMat],
+    [-0.6, 0.23, -0.18, 0.27, 0.19, 0.36, cloudTopMat],
+    [-0.5, 0.24, -0.7, 0.24, 0.18, 0.32, cloudTopMat],
+    [0.5, 0.24, 0.82, 0.24, 0.18, 0.32, cloudTopMat],
+    [0.6, 0.23, 0.34, 0.27, 0.19, 0.36, cloudTopMat],
+    [0.6, 0.23, -0.18, 0.27, 0.19, 0.36, cloudTopMat],
+    [0.5, 0.24, -0.7, 0.24, 0.18, 0.32, cloudTopMat],
+  ];
+  for (const [lx, ly, lz, sx, sy, sz, mat] of cloudScallops) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 10), mat);
+    puff.position.set(lx, ly, lz);
+    puff.scale.set(sx, sy, sz);
+    boatPivot.add(puff);
+    rayTargets.push(puff);
+  }
+
+  // Swept Cloud-Wing Tail Fins ("Cánh Mây Lướt Gió") flanking the stern
+  const wingShape = new THREE.Shape();
+  wingShape.moveTo(0, 0);
+  wingShape.bezierCurveTo(0.28, 0.08, 0.56, 0.22, 0.72, 0.42);
+  wingShape.bezierCurveTo(0.56, 0.36, 0.4, 0.28, 0.26, 0.22);
+  wingShape.bezierCurveTo(0.42, 0.2, 0.54, 0.18, 0.6, 0.14);
+  wingShape.bezierCurveTo(0.38, 0.1, 0.22, 0.04, 0, -0.06);
+  wingShape.closePath();
+  const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
+    depth: 0.032,
+    bevelEnabled: true,
+    bevelThickness: 0.012,
+    bevelSize: 0.012,
+    bevelSegments: 2,
+    curveSegments: 12,
+  });
+  for (const side of [-1, 1]) {
+    const wing = new THREE.Mesh(wingGeo, cloudWingMat);
+    wing.position.set(side * 0.42, 0.26, -0.78);
+    if (side > 0) {
+      wing.rotation.set(0.18, 0.72, 0.12);
+    } else {
+      wing.rotation.set(-0.18, Math.PI - 0.72, -0.12);
+    }
+    boatPivot.add(wing);
+  }
+
+  // Graceful Double Golden Gunwale Trim Rails + Decorative Hull Filigree Wave
+  for (const side of [-1, 1]) {
+    const topRailPts = [
+      new THREE.Vector3(side * 0.14, 0.52, -1.32),
+      new THREE.Vector3(side * 0.48, 0.41, -0.78),
+      new THREE.Vector3(side * 0.62, 0.39, 0.04),
+      new THREE.Vector3(side * 0.5, 0.41, 0.84),
+      new THREE.Vector3(side * 0.16, 0.72, 1.48),
+    ];
+    const topRail = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(topRailPts), 24, 0.03, 8, false),
+      goldMat,
+    );
+    const waveRailPts = [
+      new THREE.Vector3(side * 0.32, 0.22, -0.98),
+      new THREE.Vector3(side * 0.58, 0.14, -0.4),
+      new THREE.Vector3(side * 0.62, 0.2, 0.22),
+      new THREE.Vector3(side * 0.5, 0.16, 0.82),
+      new THREE.Vector3(side * 0.2, 0.36, 1.32),
+    ];
+    const waveRail = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(waveRailPts), 22, 0.018, 7, false),
+      brassMat,
+    );
+    boatPivot.add(topRail, waveRail);
+  }
+
+  // 3. Cozy Interior: Curved Teak Floorboards + Plush Velvet Bench + Cloud & Moon Pillows
+  const cockpitDeck = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.38, 0.06, 16),
+    teakDarkMat,
+  );
+  cockpitDeck.scale.set(0.96, 1, 2.05);
+  cockpitDeck.position.set(0, 0.19, 0.02);
+  boatPivot.add(cockpitDeck);
+
+  // Visible warm teak deck slats
+  for (let p = 0; p < 5; p++) {
+    const px = -0.22 + p * 0.11;
+    const slat = new THREE.Mesh(
+      new THREE.BoxGeometry(0.085, 0.024, 1.44 - Math.abs(px) * 1.1),
+      p % 2 === 0 ? teakMat : teakDarkMat,
+    );
+    slat.position.set(px, 0.225, 0.05);
+    boatPivot.add(slat);
+  }
+
+  // Velvet cockpit bench + piped trim + plush pillows
+  const seatBench = new THREE.Mesh(
+    new THREE.SphereGeometry(0.36, 14, 10),
+    velvetMat,
+  );
+  seatBench.scale.set(1.0, 0.25, 1.38);
+  seatBench.position.set(0, 0.27, -0.18);
+  boatPivot.add(seatBench);
+  rayTargets.push(seatBench);
+
+  const seatPiping = new THREE.Mesh(
+    new THREE.TorusGeometry(0.355, 0.02, 6, 20),
+    velvetTrimMat,
+  );
+  seatPiping.rotation.x = Math.PI / 2;
+  seatPiping.scale.set(0.98, 1.35, 1);
+  seatPiping.position.set(0, 0.29, -0.18);
+  boatPivot.add(seatPiping);
+
+  const backrest = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.11, 0.38, 6, 10),
+    velvetDeepMat,
+  );
+  backrest.rotation.z = Math.PI / 2;
+  backrest.position.set(0, 0.39, -0.68);
+  boatPivot.add(backrest);
+
+  // Cute decorative mini throw pillows
+  const leftPillow = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 0.14, 0.1),
+    velvetTrimMat,
+  );
+  leftPillow.position.set(-0.2, 0.38, -0.56);
+  leftPillow.rotation.set(-0.32, 0.28, 0.15);
+  const rightPillow = new THREE.Mesh(
+    new THREE.SphereGeometry(0.095, 10, 8),
+    goldMat,
+  );
+  rightPillow.scale.set(1.1, 0.85, 0.65);
+  rightPillow.position.set(0.18, 0.37, -0.55);
+  boatPivot.add(leftPillow, rightPillow);
+
+  // Miniature Brass Compass Pedestal & Coiled Rope at Bow Floor
+  const compassStand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.045, 0.068, 0.24, 10),
+    brassMat,
+  );
+  compassStand.position.set(0, 0.34, 0.66);
+  const compassRim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.072, 0.014, 6, 14),
+    goldMat,
+  );
+  compassRim.rotation.x = Math.PI / 2 - 0.35;
+  compassRim.position.set(0, 0.47, 0.66);
+  const compassDial = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.062, 0.062, 0.018, 12),
+    ivoryMat,
+  );
+  compassDial.rotation.x = -0.35;
+  compassDial.position.set(0, 0.47, 0.66);
+  const compassJewel = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.022, 0),
+    tealEnamelMat,
+  );
+  compassJewel.position.set(0, 0.485, 0.66);
+  boatPivot.add(compassStand, compassRim, compassDial, compassJewel);
+
+  const ropeCoil = new THREE.Mesh(
+    new THREE.TorusGeometry(0.1, 0.024, 6, 14),
+    goldMat,
+  );
+  ropeCoil.rotation.x = Math.PI / 2;
+  ropeCoil.position.set(0.22, 0.25, 0.72);
+  boatPivot.add(ropeCoil);
+
+  // 4. Delicate Golden Star-Arch Over the Stern Draped with Sky Ribbons & Star Crest
+  const archPts = [
+    new THREE.Vector3(-0.46, 0.38, -0.78),
+    new THREE.Vector3(-0.44, 0.92, -0.82),
+    new THREE.Vector3(0.0, 1.16, -0.84),
+    new THREE.Vector3(0.44, 0.92, -0.82),
+    new THREE.Vector3(0.46, 0.38, -0.78),
+  ];
+  const sternArch = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(archPts), 24, 0.024, 8, false),
+    goldMat,
+  );
+  boatPivot.add(sternArch);
+
+  // Star Crest medallion at apex of the Stern Arch
+  const archCrestRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.075, 0.013, 6, 16),
+    brassMat,
+  );
+  archCrestRing.position.set(0, 1.16, -0.84);
+  const archStar = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.048, 0),
+    lanternGlowMat,
+  );
+  archStar.position.set(0, 1.16, -0.84);
+  boatPivot.add(archCrestRing, archStar);
+
+  // Draped pastel sky ribbons along the Stern Arch
+  for (const side of [-1, 1]) {
+    const ribPts = [
+      new THREE.Vector3(0, 1.12, -0.84),
+      new THREE.Vector3(side * 0.24, 0.95, -0.83),
+      new THREE.Vector3(side * 0.44, 0.84, -0.82),
+    ];
+    const rib = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ribPts), 12, 0.018, 6, false),
+      ribbonMat,
+    );
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), lanternGlowMat);
+    orb.position.set(side * 0.43, 0.78, -0.82);
+    boatPivot.add(rib, orb);
+  }
+
+  // 5. Sweeping Swan-Neck Golden Bowsprit + Swaying Star-Glass Sky Lantern at Prow
+  const bowspritPts = [
+    new THREE.Vector3(0, 0.62, 1.42),
+    new THREE.Vector3(0, 0.88, 1.66),
+    new THREE.Vector3(0, 1.06, 1.88),
+    new THREE.Vector3(0, 0.98, 2.02),
+  ];
+  const bowsprit = new THREE.Mesh(
+    new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bowspritPts), 18, 0.026, 8, false),
+    brassMat,
+  );
+  const bowRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.052, 0.014, 6, 14),
+    goldMat,
+  );
+  bowRing.position.set(0, 0.96, 2.02);
+  boatPivot.add(bowsprit, bowRing);
+
+  const lanternPivot = new THREE.Group();
+  lanternPivot.position.set(0, 0.94, 2.02);
+  const lChain = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.007, 0.007, 0.14, 6),
+    goldMat,
+  );
+  lChain.position.y = -0.07;
+  const lCap = new THREE.Mesh(new THREE.ConeGeometry(0.098, 0.085, 8), brassMat);
+  lCap.position.y = -0.15;
+  const lGlass = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.096, 1),
+    lanternGlowMat,
+  );
+  lGlass.scale.set(0.9, 1.24, 0.9);
+  lGlass.position.y = -0.26;
+  const lCage = new THREE.Mesh(
+    new THREE.TorusGeometry(0.092, 0.009, 6, 16),
+    goldMat,
+  );
+  lCage.rotation.x = Math.PI / 2;
+  lCage.position.y = -0.26;
+  const lBase = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.028, 0.055, 8), brassMat);
+  lBase.position.y = -0.36;
+  lanternPivot.add(lChain, lCap, lGlass, lCage, lBase);
+  boatPivot.add(lanternPivot);
+
+  // 6. Exquisite Hand-Crafted Oars ("Mái Chèo Tinh Xảo") with Seamless Leaf Blades & Gold Rim
+  // Blade shape originates at (0, 0) neck and sweeps down to (0, -0.68) tip — zero gap!
+  const bladeShape = new THREE.Shape();
+  bladeShape.moveTo(0, 0);
+  bladeShape.bezierCurveTo(0.055, -0.05, 0.155, -0.2, 0.145, -0.4);
+  bladeShape.bezierCurveTo(0.135, -0.56, 0.055, -0.66, 0, -0.68);
+  bladeShape.bezierCurveTo(-0.055, -0.66, -0.135, -0.56, -0.145, -0.4);
+  bladeShape.bezierCurveTo(-0.155, -0.2, -0.055, -0.05, 0, 0);
+
+  const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
+    depth: 0.02,
+    bevelEnabled: true,
+    bevelThickness: 0.009,
+    bevelSize: 0.01,
+    bevelSegments: 2,
+    curveSegments: 16,
+  });
+  // Center only Z thickness so local y = 0 sits cleanly inside the neck ferrule
+  bladeGeo.translate(0, 0, -0.01);
+
+  // Inner enamel inset leaf shape
+  const enamelShape = new THREE.Shape();
+  enamelShape.moveTo(0, -0.16);
+  enamelShape.bezierCurveTo(0.045, -0.22, 0.105, -0.34, 0.095, -0.46);
+  enamelShape.bezierCurveTo(0.085, -0.56, 0.035, -0.61, 0, -0.625);
+  enamelShape.bezierCurveTo(-0.035, -0.61, -0.085, -0.56, -0.095, -0.46);
+  enamelShape.bezierCurveTo(-0.105, -0.34, -0.045, -0.22, 0, -0.16);
+  const enamelGeo = new THREE.ExtrudeGeometry(enamelShape, {
+    depth: 0.03,
+    bevelEnabled: false,
+    curveSegments: 14,
+  });
+  enamelGeo.translate(0, 0, -0.015);
+
+  // Fine golden filigree edge trim tracing the outer leaf contour cleanly
+  const trimPts = [
+    new THREE.Vector3(0, -0.02, 0.015),
+    new THREE.Vector3(0.09, -0.16, 0.015),
+    new THREE.Vector3(0.142, -0.38, 0.015),
+    new THREE.Vector3(0.085, -0.58, 0.015),
+    new THREE.Vector3(0, -0.67, 0.015),
+    new THREE.Vector3(-0.085, -0.58, 0.015),
+    new THREE.Vector3(-0.142, -0.38, 0.015),
+    new THREE.Vector3(-0.09, -0.16, 0.015),
+    new THREE.Vector3(0, -0.02, 0.015),
+  ];
+  const bladeRimGeo = new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(trimPts, true),
+    28,
+    0.0085,
+    6,
+    true,
+  );
+
+  const buildExquisiteOar = (side: -1 | 1): THREE.Group => {
+    // Swan-neck Brass Oarlock pedestal anchored cleanly on gunwale
+    const lockGroup = new THREE.Group();
+    lockGroup.position.set(side * 0.62, 0.4, 0.14);
+
+    const lockBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.038, 0.048, 0.04, 10),
+      goldMat,
+    );
+    const lockPin = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.02, 0.028, 0.09, 8),
+      brassMat,
+    );
+    lockPin.position.y = 0.05;
+    const lockU = new THREE.Mesh(
+      new THREE.TorusGeometry(0.048, 0.014, 6, 12, Math.PI),
+      goldMat,
+    );
+    lockU.position.y = 0.1;
+    lockU.rotation.z = Math.PI;
+    lockU.rotation.y = Math.PI / 2;
+    lockGroup.add(lockBase, lockPin, lockU);
+    boatPivot.add(lockGroup);
+
+    // Animated Oar Pivot centered in the oarlock cradle
+    const oarPivot = new THREE.Group();
+    oarPivot.position.set(side * 0.62, 0.49, 0.14);
+    oarPivot.rotation.set(0.28, side * 0.18, side * 0.94);
+
+    const oarStick = new THREE.Group();
+
+    // Long slender mahogany-amber shaft (local Y: +0.58 grip -> -0.78 blade neck)
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.02, 0.025, 1.38, 12),
+      oarWoodMat,
+    );
+    shaft.position.y = -0.09;
+    oarStick.add(shaft);
+
+    // Ergonomic Ivory T-Handle & Brass Pommel Gem
+    const gripCross = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.023, 0.13, 6, 8),
+      ivoryMat,
+    );
+    gripCross.rotation.z = Math.PI / 2;
+    gripCross.position.y = 0.61;
+    const gripEndLeft = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), goldMat);
+    gripEndLeft.position.set(-0.085, 0.61, 0);
+    const gripEndRight = gripEndLeft.clone();
+    gripEndRight.position.x = 0.085;
+    const pommelRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.028, 0.008, 6, 12),
+      goldMat,
+    );
+    pommelRing.rotation.x = Math.PI / 2;
+    pommelRing.position.y = 0.53;
+    oarStick.add(gripCross, gripEndLeft, gripEndRight, pommelRing);
+
+    // Delicate gold & turquoise ornamental sleeve rings around oarlock & blade neck
+    for (const [ry, rMat] of [
+      [0.06, goldMat],
+      [0.0, tealEnamelMat],
+      [-0.06, goldMat],
+      [-0.72, goldMat],
+      [-0.765, tealEnamelMat],
+      [-0.81, goldMat],
+    ] as [number, THREE.Material][]) {
+      const collar = new THREE.Mesh(
+        new THREE.TorusGeometry(0.029, 0.0085, 6, 14),
+        rMat,
+      );
+      collar.rotation.x = Math.PI / 2;
+      collar.position.y = ry;
+      oarStick.add(collar);
+    }
+
+    // Seamless Sculpted Leaf Blade seated directly into the neck collar (y = -0.78)
+    const bladeGroup = new THREE.Group();
+    bladeGroup.position.set(0, -0.78, 0);
+    oarStick.add(bladeGroup);
+
+    const bladeMesh = new THREE.Mesh(bladeGeo, ivoryMat);
+    const enamelMesh = new THREE.Mesh(enamelGeo, tealEnamelMat);
+    const frontRim = new THREE.Mesh(bladeRimGeo, goldMat);
+    const backRim = new THREE.Mesh(bladeRimGeo, goldMat);
+    backRim.position.z = -0.03;
+
+    const bladeRib = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.011, 0.5, 5, 8),
+      goldMat,
+    );
+    bladeRib.position.set(0, -0.28, 0);
+
+    // Golden crescent filigree & luminous star gem centered on both sides of blade
+    for (const faceZ of [0.022, -0.022]) {
+      const crest = new THREE.Mesh(
+        new THREE.TorusGeometry(0.046, 0.0075, 6, 14, Math.PI * 1.4),
+        goldMat,
+      );
+      crest.position.set(0, -0.44, faceZ);
+      crest.rotation.z = -Math.PI * 0.2;
+      const gem = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.019, 0),
+        lanternGlowMat,
+      );
+      gem.position.set(0, -0.44, faceZ + (faceZ > 0 ? 0.004 : -0.004));
+      bladeGroup.add(crest, gem);
+    }
+
+    bladeGroup.add(bladeMesh, enamelMesh, frontRim, backRim, bladeRib);
+    rayTargets.push(bladeMesh, enamelMesh);
+
+    oarPivot.add(oarStick);
+    boatPivot.add(oarPivot);
+    return oarPivot;
+  };
+
+  const leftOarPivot = buildExquisiteOar(-1);
+  const rightOarPivot = buildExquisiteOar(1);
+
+  // 7. Twinkling Golden Star Sparkles gently orbiting the Cloud Boat
+  const starMotes: {
+    mesh: THREE.Mesh;
+    radius: number;
+    baseY: number;
+    speed: number;
+    phase: number;
+  }[] = [];
+  for (let i = 0; i < 6; i++) {
+    const mote = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.036, 0),
+      starMoteMat,
+    );
+    boatPivot.add(mote);
+    starMotes.push({
+      mesh: mote,
+      radius: 0.92 + (i % 3) * 0.22,
+      baseY: 0.28 + (i % 2) * 0.42,
+      speed: 0.55 + (i % 3) * 0.16,
+      phase: (i / 6) * Math.PI * 2,
+    });
+  }
+
+  // 8. Invisible Generous Tap Hitbox for reliable clicking anywhere on the boat/oars
+  const hitProxy = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 1.8, 3.4),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  hitProxy.position.y = 0.45;
+  boatPivot.add(hitProxy);
+  rayTargets.push(hitProxy);
+
+  parentGroup.add(root);
+
+  return {
+    anchor: {
+      x,
+      y: gy + 2.18,
+      z,
+      groundX,
+      groundZ,
+    },
+    rayTargets,
+    update: (elapsed: number) => {
+      // Gentle multi-harmonic hovering ("lấp lửng nhẹ")
+      boatPivot.position.y =
+        Math.sin(elapsed * 1.6) * 0.11 + Math.cos(elapsed * 0.9) * 0.032;
+      boatPivot.rotation.z = Math.sin(elapsed * 1.15) * 0.038;
+      boatPivot.rotation.x = Math.cos(elapsed * 1.32) * 0.024;
+
+      // Peaceful slow sky-rowing cadence on both ornate oars
+      const sweep = Math.sin(elapsed * 1.35);
+      const lift = Math.cos(elapsed * 1.35);
+      leftOarPivot.rotation.x = 0.28 + sweep * 0.14;
+      leftOarPivot.rotation.z = -0.94 - lift * 0.09;
+      rightOarPivot.rotation.x = 0.28 + sweep * 0.14;
+      rightOarPivot.rotation.z = 0.94 + lift * 0.09;
+
+      // Gentle lantern pendulum swing
+      lanternPivot.rotation.z = Math.sin(elapsed * 1.9) * 0.09;
+      lanternPivot.rotation.x = Math.cos(elapsed * 1.45) * 0.06;
+
+      // Twinkling orbiting starlight motes
+      for (let i = 0; i < starMotes.length; i++) {
+        const sm = starMotes[i];
+        const ang = elapsed * sm.speed + sm.phase;
+        sm.mesh.position.set(
+          Math.cos(ang) * sm.radius * 0.85,
+          sm.baseY + Math.sin(elapsed * 2.2 + sm.phase) * 0.1,
+          Math.sin(ang) * sm.radius * 1.35,
+        );
+        sm.mesh.rotation.y = elapsed * 2.4 + sm.phase;
+        const twinkle = 0.72 + Math.sin(elapsed * 4.5 + sm.phase * 2) * 0.36;
+        sm.mesh.scale.setScalar(twinkle);
+      }
+
+      // Subtle breathing drift on underside vapor puffs
+      for (let i = 0; i < vaporPuffs.length; i++) {
+        const vp = vaporPuffs[i];
+        const bob = Math.sin(elapsed * 1.85 + vp.phase);
+        vp.mesh.position.set(
+          vp.bx + Math.cos(elapsed * 0.9 + vp.phase) * 0.04,
+          vp.by + bob * 0.045,
+          vp.bz + Math.sin(elapsed * 0.8 + vp.phase) * 0.04,
+        );
+        const s = 1 + bob * 0.07;
+        vp.mesh.scale.set(
+          vp.baseScale[0] * s,
+          vp.baseScale[1] * (1 - bob * 0.05),
+          vp.baseScale[2] * s,
+        );
+      }
+    },
+  };
+}
+
+

@@ -5,6 +5,8 @@ import {
   HatOption,
   MountOption,
   PropOption,
+  SetOption,
+  ShoesOption,
   TopOption,
 } from '../types/character';
 
@@ -232,5 +234,199 @@ export const MountItemIcon: React.FC<{ id: MountOption }> = ({ id }) => {
           <circle cx="17.2" cy="19.2" r="1.5" fill="#FFFFFF" />
         </svg>
       );
+    case 'dragon-poke':
+      return (
+        <svg viewBox="0 0 28 28" className="h-7 w-7">
+          {/* Turquoise dragon wings */}
+          <path d="M5 13C3 8 8 6 12 10L11 16Z" fill="#0D9488" stroke="#F97316" strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M23 13C25 8 20 6 16 10L17 16Z" fill="#0D9488" stroke="#F97316" strokeWidth="1.2" strokeLinejoin="round" />
+          {/* Dragon body & belly */}
+          <ellipse cx="14" cy="17.5" rx="5.2" ry="5.5" fill="#F97316" />
+          <ellipse cx="14" cy="18.2" rx="3.1" ry="3.8" fill="#FDE68A" />
+          {/* Head & horns */}
+          <path d="M10.5 7.5L8.8 4.2L12.2 6.8Z" fill="#EA580C" />
+          <path d="M17.5 7.5L19.2 4.2L15.8 6.8Z" fill="#EA580C" />
+          <circle cx="14" cy="9.5" r="4.2" fill="#FB923C" />
+          <circle cx="12.3" cy="9.2" r="0.9" fill="#0F766E" />
+          <circle cx="15.7" cy="9.2" r="0.9" fill="#0F766E" />
+          {/* Tail flame */}
+          <path d="M19 20.5C22.5 21 23.5 18 22 16C24.5 16.5 25 19.5 23 22C21 23 19.5 22 19 20.5Z" fill="#FACC15" stroke="#EF4444" strokeWidth="0.7" />
+        </svg>
+      );
   }
 };
+
+export const SetItemIcon: React.FC<{ id: SetOption }> = ({ id }) => {
+  if (id === 'office-female') {
+    return (
+      <svg viewBox="0 0 28 28" className="h-7 w-7">
+        {/* Crisp white shirt + sleeves */}
+        <path
+          d="M8.5 5H19.5L23.5 11L20.5 12.5L19 9.5V15H9V9.5L7.5 12.5L4.5 11L8.5 5Z"
+          fill="#FFFFFF"
+          stroke="#CBD5E1"
+          strokeWidth="0.9"
+          strokeLinejoin="round"
+        />
+        {/* Collar & rose ribbon bow */}
+        <path d="M11 5L14 8L17 5" fill="none" stroke="#94A3B8" strokeWidth="0.9" />
+        <path d="M14 8.5L11 7.2V10.4L14 8.8L17 10.4V7.2Z" fill="#E11D48" />
+        <circle cx="14" cy="8.7" r="1.1" fill="#BE123C" />
+        {/* Dark tailored office skirt */}
+        <path d="M9 15H19L22.5 24H5.5L9 15Z" fill="#1E293B" />
+        <rect x="8.8" y="14.5" width="10.4" height="1.8" rx="0.6" fill="#0F172A" />
+        <rect x="13" y="14.7" width="2" height="1.4" rx="0.4" fill="#F59E0B" />
+      </svg>
+    );
+  }
+  if (id === 'office-male') {
+    return (
+      <svg viewBox="0 0 28 28" className="h-7 w-7">
+        {/* Crisp white dress shirt + sleeves */}
+        <path
+          d="M8.5 5H19.5L23.5 11L20.5 12.5L19 9.5V14.5H9V9.5L7.5 12.5L4.5 11L8.5 5Z"
+          fill="#FFFFFF"
+          stroke="#CBD5E1"
+          strokeWidth="0.9"
+          strokeLinejoin="round"
+        />
+        {/* Collar & black necktie */}
+        <path d="M11.5 5L14 8L16.5 5" fill="none" stroke="#94A3B8" strokeWidth="0.9" />
+        <path d="M13.2 7.2H14.8L15.3 13.2L14 14.4L12.7 13.2Z" fill="#18181B" />
+        {/* Long black dress pants */}
+        <path d="M9 14.5H19L20.2 25H15.4L14 17.5L12.6 25H7.8L9 14.5Z" fill="#18181B" />
+        <rect x="8.8" y="14.2" width="10.4" height="1.6" rx="0.5" fill="#09090B" />
+        <rect x="13.2" y="14.4" width="1.6" height="1.2" rx="0.3" fill="#CBD5E1" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 28 28" className="h-6 w-6">
+      <path d="M14 6.5C14 5.2 15.8 4.8 16.3 5.8C16.7 6.5 15.5 7.4 14 8.2L5.5 13.5H22.5L14 8.2" fill="none" stroke="#9A8873" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="9.5" y="15.5" width="9" height="6.5" rx="1.4" fill="#EFE4D2" stroke="#9A8873" strokeWidth="1.1" />
+    </svg>
+  );
+};
+
+export const ShoesItemIcon: React.FC<{ id: ShoesOption }> = ({ id }) => {
+  if (id === 'office-female') {
+    return (
+      <svg viewBox="0 0 28 28" className="h-7 w-7">
+        {/* Crisp white ankle sock cuff */}
+        <rect x="9.5" y="7" width="6.5" height="6.5" rx="1.5" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="0.9" />
+        {/* Smooth rounded Mary-Jane office shoe */}
+        <path
+          d="M8.4 13.5C8.4 15.8 11.2 17.2 14 17C16.6 16.8 19.6 15.6 21.8 17C23.5 18.1 23.5 21 20.8 21.4H10.2C8.2 21.4 7.6 19.8 7.6 17.8V13.5Z"
+          fill="#1F1A1C"
+        />
+        {/* Instep strap & gold buckle */}
+        <path d="M12.5 14L15.6 18.2" stroke="#1F1A1C" strokeWidth="1.8" strokeLinecap="round" />
+        <circle cx="15.4" cy="17.8" r="1.1" fill="#F59E0B" />
+      </svg>
+    );
+  }
+  if (id === 'office-male') {
+    return (
+      <svg viewBox="0 0 28 28" className="h-7 w-7">
+        {/* Crisp white dress sock cuff */}
+        <rect x="9" y="7.2" width="6.8" height="6.2" rx="1.4" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="0.9" />
+        {/* Smooth rounded black Oxford shoe */}
+        <path
+          d="M7.8 13.5H15C16.5 15.8 20.5 16.2 22.8 17.5C24.2 18.3 24 21 21.4 21.4H10.4C8.2 21.4 7.6 19.8 7.6 17.6Z"
+          fill="#18181B"
+        />
+        <path d="M15.8 16.1L18.2 17" stroke="#71717A" strokeWidth="1.1" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 28 28" className="h-6 w-6">
+      <ellipse cx="14.5" cy="18.2" rx="7.2" ry="4.4" fill="#A67C52" stroke="#7C5836" strokeWidth="1.1" />
+      <path d="M11 14.5V12.5H16V14.5" fill="#EBD3B8" stroke="#7C5836" strokeWidth="1" />
+    </svg>
+  );
+};
+
+export const PetCatalogIcon: React.FC<{
+  petId: string;
+  color: string;
+  className?: string;
+}> = ({ petId, color, className = 'h-9 w-9' }) => {
+  if (petId === 'pet_banana_monkey') {
+    return (
+      <svg viewBox="0 0 36 36" className={className}>
+        {/* Ears */}
+        <circle cx="7.5" cy="17.5" r="4.5" fill="#9A5B32" />
+        <circle cx="7.5" cy="17.5" r="2.6" fill="#F4BE91" />
+        <circle cx="28.5" cy="17.5" r="4.5" fill="#9A5B32" />
+        <circle cx="28.5" cy="17.5" r="2.6" fill="#F4BE91" />
+        {/* Head + top hair tuft */}
+        <path d="M16 7.5L18 4L20.5 7.5Z" fill="#7C4523" />
+        <circle cx="18" cy="17.5" r="9.8" fill="#9A5B32" />
+        {/* Peach face mask & muzzle */}
+        <circle cx="14.5" cy="15.8" r="4.2" fill="#FAD8B4" />
+        <circle cx="21.5" cy="15.8" r="4.2" fill="#FAD8B4" />
+        <ellipse cx="18" cy="21" rx="6.8" ry="4.8" fill="#FAD8B4" />
+        {/* Eyes, cheeks & smile */}
+        <circle cx="14.4" cy="16.2" r="1.45" fill="#1F1613" />
+        <circle cx="21.6" cy="16.2" r="1.45" fill="#1F1613" />
+        <circle cx="13.9" cy="15.6" r="0.5" fill="#FFFFFF" />
+        <circle cx="21.1" cy="15.6" r="0.5" fill="#FFFFFF" />
+        <ellipse cx="11.8" cy="19.5" rx="1.6" ry="0.9" fill="#F9A8D4" />
+        <ellipse cx="24.2" cy="19.5" rx="1.6" ry="0.9" fill="#F9A8D4" />
+        <circle cx="16.8" cy="19.8" r="0.7" fill="#5B3420" />
+        <circle cx="19.2" cy="19.8" r="0.7" fill="#5B3420" />
+        <path d="M15.4 22.2Q18 24.4 20.6 22.2" fill="none" stroke="#5B3420" strokeWidth="1.2" strokeLinecap="round" />
+        {/* Peeled banana accent */}
+        <path d="M24 30.5C29 29 31.8 23.8 29.8 18.8C28.6 22.6 26.2 26.2 22.2 28.2Z" fill="#FACC15" stroke="#B45309" strokeWidth="0.9" strokeLinejoin="round" />
+        <circle cx="29.9" cy="18.6" r="1.1" fill="#FEF9C3" />
+      </svg>
+    );
+  }
+
+  if (petId === 'pet_duck_family') {
+    return (
+      <svg viewBox="0 0 36 36" className={className}>
+        {/* Ground shadow ribbon */}
+        <ellipse cx="18" cy="29.5" rx="13.5" ry="2.2" fill="#E6DAC6" />
+        {/* Two cute trailing yellow ducklings in a row */}
+        <g>
+          <ellipse cx="9.2" cy="25.2" rx="3.4" ry="2.6" fill="#FDE047" stroke="#EAB308" strokeWidth="0.6" />
+          <circle cx="10.8" cy="21.4" r="2.5" fill="#FDE047" stroke="#EAB308" strokeWidth="0.6" />
+          <path d="M13 21.4L15 21.9L13 22.5Z" fill="#FB923C" />
+          <circle cx="11.5" cy="20.8" r="0.55" fill="#1F1613" />
+        </g>
+        <g>
+          <ellipse cx="15.8" cy="25.4" rx="3.7" ry="2.8" fill="#FDE047" stroke="#EAB308" strokeWidth="0.6" />
+          <circle cx="17.6" cy="21.2" r="2.7" fill="#FDE047" stroke="#EAB308" strokeWidth="0.6" />
+          <path d="M20 21.2L22.1 21.7L20 22.4Z" fill="#FB923C" />
+          <circle cx="18.4" cy="20.6" r="0.6" fill="#1F1613" />
+        </g>
+        {/* Momma white duck leading the line */}
+        <g>
+          <ellipse cx="24.2" cy="23.2" rx="6.2" ry="4.5" fill="#FFFDF5" stroke="#D5C8B5" strokeWidth="0.9" />
+          <path d="M17.5 22.5L19.8 20L21 23Z" fill="#FFFDF5" stroke="#D5C8B5" strokeWidth="0.8" strokeLinejoin="round" />
+          <circle cx="27.2" cy="15.6" r="4.2" fill="#FFFDF5" stroke="#D5C8B5" strokeWidth="0.9" />
+          <path d="M30.8 15.2L34.5 16L30.8 17.2Z" fill="#FB923C" stroke="#EA580C" strokeWidth="0.5" strokeLinejoin="round" />
+          <circle cx="28.3" cy="14.7" r="0.9" fill="#1F1613" />
+          <ellipse cx="26.5" cy="16.7" rx="1.1" ry="0.65" fill="#FBB6CE" />
+          <path d="M22.2 27.2L21.5 29M25.4 27.2L26 29" stroke="#F97316" strokeWidth="1.4" strokeLinecap="round" />
+        </g>
+      </svg>
+    );
+  }
+
+  return (
+    <svg viewBox="0 0 36 36" className={className}>
+      <circle cx="9.5" cy="11" r="6" fill={color} stroke="#D5C8B5" strokeWidth="1" />
+      <circle cx="26.5" cy="11" r="6" fill={color} stroke="#D5C8B5" strokeWidth="1" />
+      <circle cx="9.8" cy="11.2" r="3.4" fill="#F9B4CA" />
+      <circle cx="26.2" cy="11.2" r="3.4" fill="#F9B4CA" />
+      <ellipse cx="18" cy="21" rx="9.2" ry="7.8" fill={color} stroke="#D5C8B5" strokeWidth="1" />
+      <circle cx="14.5" cy="19.5" r="1.4" fill="#1F1613" />
+      <circle cx="21.5" cy="19.5" r="1.4" fill="#1F1613" />
+      <ellipse cx="18" cy="22.8" rx="1.8" ry="1.3" fill="#F4729B" />
+    </svg>
+  );
+};
+

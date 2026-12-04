@@ -367,12 +367,15 @@ export function buildUpperWestPark(
     galleryGoldMat,
   );
   gCenterGoldRim.position.set(0, 4.37, 0);
-  const gWingsBand = new THREE.Mesh(
-    new THREE.BoxGeometry(8.56, 0.28, 3.88),
+  // Left & Right Wing Sky-Blue Cornices (kept inside Central Hall z=[-2.04, 2.04] so rear wall has zero Z-fighting)
+  const gWingBandL = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.28, 3.78),
     gallerySkyTrimMat,
   );
-  gWingsBand.position.set(0, 3.66, -0.1);
-  galleryGroup.add(gCenterBand, gCenterGoldRim, gWingsBand);
+  gWingBandL.position.set(-2.96, 3.66, -0.1);
+  const gWingBandR = gWingBandL.clone();
+  gWingBandR.position.x = 2.96;
+  galleryGroup.add(gCenterBand, gCenterGoldRim, gWingBandL, gWingBandR);
 
   // 6 Fluted Sky-Marble Columns with Golden Capitals cleanly proud of walls
   for (const cx of [-3.9, -1.75, -1.05, 1.05, 1.75, 3.9]) {

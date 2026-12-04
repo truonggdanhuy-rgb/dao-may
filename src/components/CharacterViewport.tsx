@@ -12,6 +12,7 @@ import { CritterCharacterRig } from '../characters/characterRig';
 import { JACOB_INITIAL_SPAWN, JacobBearNpc } from '../characters/jacobNpc';
 import { MonkiNpc } from '../characters/monkiNpc';
 import { PetCompanion } from '../characters/petCompanion';
+import { EggPetCompanion } from '../characters/eggPetCompanion';
 import { TownNpcManager } from '../characters/townNpcs';
 import {
   createSkyIslandStage,
@@ -30,12 +31,18 @@ import {
   ValleyInteractAnchor,
   ValleyStage,
 } from '../worlds/valleyStage';
+import {
+  CORAL_SURFACE_Y,
+  CoralIslandStage,
+  createCoralIslandStage,
+} from '../worlds/coralIslandStage';
 import { disposeSharedMaterialResources, createToonMaterial } from '../engine/materials';
 import {
   isAxeTool,
   isPickaxeTool,
   type CaughtBugEntry,
   type CaughtFishEntry,
+  type CaughtSeaEntry,
   type ToolId,
   type TownBuildingId,
   type TownNpcSpec,
@@ -76,6 +83,14 @@ import {
   WaterFishingSpot,
 } from '../features/fishing/waterSpotFinder';
 import { BugWorldManager } from '../features/bugs/bugManager';
+import { SeaCreatureManager } from '../features/sea/seaManager';
+import {
+  getSeaDef,
+  getSeaPullDurationSec,
+  getSeaShadowScale,
+  pickRandomSeaCatch,
+  type SeaCreatureDef,
+} from '../features/sea/seaCatalog';
 import {
   buildHouseStage,
   HOUSE_ENTRY_SPAWN,
@@ -106,7 +121,7 @@ export type FarmActionSignal = {
 };
 
 interface CharacterViewportProps {
-  worldMap?: 'island' | 'valley';
+  worldMap?: 'island' | 'valley' | 'coral';
   species: CharacterSpecies;
   outfit: OutfitConfig;
   action: ActionType;
@@ -115,6 +130,7 @@ interface CharacterViewportProps {
   resetPoseSignal: number;
   jumpSignal: number;
   balloonLabelRef: React.RefObject<HTMLDivElement | null>;
+  cloudBoatLabelRef?: React.RefObject<HTMLDivElement | null>;
   jacobLabelRef: React.RefObject<HTMLDivElement | null>;
   monkiLabelRef?: React.RefObject<HTMLDivElement | null>;
   questBoardLabelRef: React.RefObject<HTMLDivElement | null>;
@@ -149,6 +165,8 @@ interface CharacterViewportProps {
   onSurfaceChange?: (surface: SurfaceType) => void;
   onInCaveChange?: (inCave: boolean) => void;
   onBalloonProximityChange?: (near: boolean) => void;
+  onCloudBoatProximityChange?: (near: boolean) => void;
+  onInteractCloudBoat?: () => void;
   onPicnicProximityChange?: (near: boolean, seats: PicnicSeatInfo[]) => void;
   onActivePicnicSeatChange?: (seatId: number | null) => void;
   onJacobProximityChange?: (near: boolean) => void;
@@ -192,16 +210,28 @@ interface CharacterViewportProps {
   petMenuAnchorRef?: React.RefObject<HTMLDivElement | null>;
   onInteractPet?: () => void;
   onClosePetMenu?: () => void;
+  activeEggPet?: { id: string; stage: 0 | 1 | 2 } | null;
+  eggPetJoySignal?: number;
+  eggPetWhistleSignal?: number;
+  eggPetMenuOpen?: boolean;
+  onInteractEggPet?: () => void;
+  flyVerticalRef?: React.MutableRefObject<-1 | 0 | 1>;
+  diveVerticalRef?: React.MutableRefObject<-1 | 0 | 1>;
+  onDivingChange?: (state: { inWater: boolean; isDiving: boolean }) => void;
   fishingActionSignal?: number;
   fishingDismissSignal?: number;
   onCanFishChange?: (canFish: boolean) => void;
   onFishingStateChange?: (phase: FishingPhase, caught: CaughtFishEntry | null) => void;
   netCatchSignal?: number;
+  tongsCatchSignal?: number;
   bugDismissSignal?: number;
   onBugCaught?: (caught: CaughtBugEntry) => void;
+  seaDismissSignal?: number;
+  onSeaCaught?: (caught: CaughtSeaEntry) => void;
   onBugAlert?: (msg: string) => void;
+  onDockGuideProximityChange?: (near: boolean) => void;
   heldShowcaseCritter?: {
-    kind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom' | 'fossil';
+    kind: 'fish' | 'bug' | 'sea' | 'dish' | 'crop' | 'mushroom' | 'fossil';
     id: string;
     carryMode: 'hand' | 'hug';
     mutation?: CropMutationVariant;
@@ -308,6 +338,8 @@ const _monkiProj = new THREE.Vector3();
 const _monkiHead = new THREE.Vector3();
 const _townNpcProj = new THREE.Vector3();
 const _townNpcHead = new THREE.Vector3();
+const _petPeerPos = { x: 0, z: 0 };
+const _eggPeerPos = { x: 0, z: 0 };
 const _petProj = new THREE.Vector3();
 const _petAnchor = new THREE.Vector3();
 const _seatProj = new THREE.Vector3();
@@ -328,6 +360,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   resetPoseSignal,
   jumpSignal,
   balloonLabelRef,
+  cloudBoatLabelRef,
   jacobLabelRef,
   monkiLabelRef,
   questBoardLabelRef,
@@ -362,6 +395,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onSurfaceChange,
   onInCaveChange,
   onBalloonProximityChange,
+  onCloudBoatProximityChange,
+  onInteractCloudBoat,
   onPicnicProximityChange,
   onActivePicnicSeatChange,
   onJacobProximityChange,
@@ -395,14 +430,26 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   petMenuAnchorRef,
   onInteractPet,
   onClosePetMenu,
+  activeEggPet = null,
+  eggPetJoySignal = 0,
+  eggPetWhistleSignal = 0,
+  eggPetMenuOpen = false,
+  onInteractEggPet,
+  flyVerticalRef,
+  diveVerticalRef,
+  onDivingChange,
   fishingActionSignal = 0,
   fishingDismissSignal = 0,
   onCanFishChange,
   onFishingStateChange,
   netCatchSignal = 0,
+  tongsCatchSignal = 0,
   bugDismissSignal = 0,
   onBugCaught,
+  seaDismissSignal = 0,
+  onSeaCaught,
   onBugAlert,
+  onDockGuideProximityChange,
   heldShowcaseCritter = null,
   farmPlots,
   farmActionSignal = null,
@@ -464,6 +511,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   const jacobRef = useRef<JacobBearNpc | null>(null);
   const monkiRef = useRef<MonkiNpc | null>(null);
   const petRef = useRef<PetCompanion | null>(null);
+  const eggPetRef = useRef<EggPetCompanion | null>(null);
   const townNpcManagerRef = useRef<TownNpcManager | null>(null);
   const stageRef = useRef<ReturnType<typeof createSkyIslandStage> | null>(null);
   const cameraPresetRef = useRef<CameraPreset>(cameraPreset);
@@ -487,6 +535,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onInCaveChangeRef.current = onInCaveChange;
   const onBalloonProximityRef = useRef(onBalloonProximityChange);
   onBalloonProximityRef.current = onBalloonProximityChange;
+  const onCloudBoatProximityRef = useRef(onCloudBoatProximityChange);
+  onCloudBoatProximityRef.current = onCloudBoatProximityChange;
+  const onInteractCloudBoatRef = useRef(onInteractCloudBoat);
+  onInteractCloudBoatRef.current = onInteractCloudBoat;
   const onPicnicProximityRef = useRef(onPicnicProximityChange);
   onPicnicProximityRef.current = onPicnicProximityChange;
   const onActivePicnicSeatRef = useRef(onActivePicnicSeatChange);
@@ -539,16 +591,28 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   petMenuOpenRef.current = petMenuOpen;
   const onInteractPetRef = useRef(onInteractPet);
   onInteractPetRef.current = onInteractPet;
+  const activeEggPetRef = useRef(activeEggPet);
+  activeEggPetRef.current = activeEggPet;
+  const eggPetMenuOpenRef = useRef<boolean>(eggPetMenuOpen);
+  eggPetMenuOpenRef.current = eggPetMenuOpen;
+  const onInteractEggPetRef = useRef(onInteractEggPet);
+  onInteractEggPetRef.current = onInteractEggPet;
   const onClosePetMenuRef = useRef(onClosePetMenu);
   onClosePetMenuRef.current = onClosePetMenu;
   const onCanFishChangeRef = useRef(onCanFishChange);
   onCanFishChangeRef.current = onCanFishChange;
   const onFishingStateChangeRef = useRef(onFishingStateChange);
   onFishingStateChangeRef.current = onFishingStateChange;
+  const onDivingChangeRef = useRef(onDivingChange);
+  onDivingChangeRef.current = onDivingChange;
   const onBugCaughtRef = useRef(onBugCaught);
   onBugCaughtRef.current = onBugCaught;
+  const onSeaCaughtRef = useRef(onSeaCaught);
+  onSeaCaughtRef.current = onSeaCaught;
   const onBugAlertRef = useRef(onBugAlert);
   onBugAlertRef.current = onBugAlert;
+  const onDockGuideProximityRef = useRef(onDockGuideProximityChange);
+  onDockGuideProximityRef.current = onDockGuideProximityChange;
   const heldShowcaseCritterRef = useRef(heldShowcaseCritter);
   heldShowcaseCritterRef.current = heldShowcaseCritter;
   const farmPlotsRef = useRef(farmPlots);
@@ -658,10 +722,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   const pendingPickFruitRef = useRef<boolean>(false);
   const pendingPetJoyRef = useRef<boolean>(false);
   const pendingPetWhistleRef = useRef<boolean>(false);
+  const pendingEggPetJoyRef = useRef<boolean>(false);
+  const pendingEggPetWhistleRef = useRef<boolean>(false);
   const pendingFishingActionRef = useRef<boolean>(false);
   const pendingFishingDismissRef = useRef<boolean>(false);
   const pendingNetCatchRef = useRef<boolean>(false);
+  const pendingTongsCatchRef = useRef<boolean>(false);
   const pendingBugDismissRef = useRef<boolean>(false);
+  const pendingSeaDismissRef = useRef<boolean>(false);
   const pendingFarmActionRef = useRef<FarmActionSignal | null>(null);
   const pendingFarmTileFxQueueRef = useRef<
     Array<{
@@ -777,6 +845,22 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   }, [petWhistleSignal]);
 
   useEffect(() => {
+    eggPetRef.current?.setCreature(activeEggPet ?? null);
+  }, [activeEggPet]);
+
+  useEffect(() => {
+    if (eggPetJoySignal > 0) {
+      pendingEggPetJoyRef.current = true;
+    }
+  }, [eggPetJoySignal]);
+
+  useEffect(() => {
+    if (eggPetWhistleSignal > 0) {
+      pendingEggPetWhistleRef.current = true;
+    }
+  }, [eggPetWhistleSignal]);
+
+  useEffect(() => {
     if (fishingActionSignal > 0) {
       pendingFishingActionRef.current = true;
     }
@@ -795,10 +879,22 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   }, [netCatchSignal]);
 
   useEffect(() => {
+    if (tongsCatchSignal > 0) {
+      pendingTongsCatchRef.current = true;
+    }
+  }, [tongsCatchSignal]);
+
+  useEffect(() => {
     if (bugDismissSignal > 0) {
       pendingBugDismissRef.current = true;
     }
   }, [bugDismissSignal]);
+
+  useEffect(() => {
+    if (seaDismissSignal > 0) {
+      pendingSeaDismissRef.current = true;
+    }
+  }, [seaDismissSignal]);
 
   useEffect(() => {
     if (farmActionSignal) {
@@ -852,14 +948,18 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
     let controls: OrbitControls | null = null;
     let stage: ReturnType<typeof createSkyIslandStage> | null = null;
     let valleyStage: ValleyStage | null = null;
+    let coralStage: CoralIslandStage | null = null;
     let houseStage: HouseStageWorld | null = null;
     let rig: CritterCharacterRig | null = null;
     let jacob: JacobBearNpc | null = null;
     let monki: MonkiNpc | null = null;
     let pet: PetCompanion | null = null;
+    let eggPet: EggPetCompanion | null = null;
     let townNpcs: TownNpcManager | null = null;
     let bugManager: BugWorldManager | null = null;
+    let seaManager: SeaCreatureManager | null = null;
     const isValleyMap = worldMap === 'valley';
+    const isCoralMap = worldMap === 'coral';
 
     const keysPressed: Record<string, boolean> = {};
     const onKeyDown = (e: KeyboardEvent) => {
@@ -885,6 +985,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       if (isValleyMap) {
         valleyStage = createValleyStage(scene);
         stageRef.current = null;
+      } else if (isCoralMap) {
+        coralStage = createCoralIslandStage(scene);
+        stageRef.current = null;
       } else {
         stage = createSkyIslandStage(scene);
         stageRef.current = stage;
@@ -895,9 +998,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           ? 0
           : valleyStage
             ? valleyStage.getGroundHeight(x, z, curY)
-            : stage
-              ? stage.getGroundHeight(x, z, curY)
-              : 0;
+            : coralStage
+              ? coralStage.getGroundHeight(x, z, curY)
+              : stage
+                ? stage.getGroundHeight(x, z, curY)
+                : 0;
 
       const activeResolveCollision = (
         x: number,
@@ -905,25 +1010,55 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         actorRadius = 0.36,
         curY = 0,
         airHeight = 0,
+        isDragonFlying = false,
       ) =>
         houseStage
           ? houseStage.resolveCollision(x, z, actorRadius)
           : valleyStage
-            ? valleyStage.resolveCollision(x, z, actorRadius, curY, airHeight)
-            : stage
-              ? stage.resolveCollision(x, z, actorRadius, curY, airHeight)
-              : { x, z };
+            ? valleyStage.resolveCollision(x, z, actorRadius, curY, airHeight, isDragonFlying)
+            : coralStage
+              ? coralStage.resolveCollision(x, z, actorRadius, curY, airHeight, isDragonFlying)
+              : stage
+                ? stage.resolveCollision(x, z, actorRadius, curY, airHeight, isDragonFlying)
+                : { x, z };
 
       const spawn = valleyStage
         ? valleyStage.getSpawnPoint()
-        : stage!.getSpawnPoint();
+        : coralStage
+          ? coralStage.getSpawnPoint()
+          : stage!.getSpawnPoint();
       const vineZone = stage ? stage.getVineZone() : null;
       const balloonAnchor = valleyStage
         ? valleyStage.getBalloonAnchor()
-        : stage!.getBalloonAnchor();
-      const fruitTreeNodes = stage ? stage.getFruitTreeNodes() : [];
-      const picnicSeats = stage ? stage.getPicnicSeats() : [];
-      const picnicCenter = stage ? stage.getPicnicCenter() : { x: 0, z: 0 };
+        : stage
+          ? stage.getBalloonAnchor()
+          : null;
+      const cloudBoatAnchor = coralStage
+        ? coralStage.getCloudBoatAnchor()
+        : stage
+          ? stage.getCloudBoatAnchor()
+          : null;
+      const dockSignPos = coralStage ? coralStage.getDockSignPos() : null;
+      const cloudBoatRayTargets = coralStage
+        ? coralStage.getCloudBoatRayTargets()
+        : stage
+          ? stage.getCloudBoatRayTargets()
+          : [];
+      const fruitTreeNodes = stage
+        ? stage.getFruitTreeNodes()
+        : coralStage
+          ? coralStage.getFruitTreeNodes()
+          : [];
+      const picnicSeats = stage
+        ? stage.getPicnicSeats()
+        : coralStage
+          ? coralStage.getPicnicSeats()
+          : [];
+      const picnicCenter = stage
+        ? stage.getPicnicCenter()
+        : coralStage
+          ? coralStage.getPicnicCenter()
+          : { x: 0, z: 0 };
       const swingSeat: SwingSeatHandle | null = stage ? stage.getSwingSeat() : null;
       const springHorseSeats: WestParkSpringHorseHandle[] = stage
         ? stage.getUpperSpringHorses()
@@ -1167,6 +1302,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         'mat_stone',
         'ing_apple',
         'ing_berry',
+        'ing_coconut',
         'ore_iron',
         'ore_gold',
         'mat_diamond',
@@ -1202,7 +1338,11 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         for (const id of DROP_ITEM_IDS) {
           const m = buildItem3DMesh(id);
           m.scale.setScalar(
-            id.startsWith('mushroom_') ? 1.05 : id === 'ing_apple' || id === 'ing_berry' ? 0.95 : 0.85,
+            id.startsWith('mushroom_')
+              ? 1.05
+              : id === 'ing_apple' || id === 'ing_berry' || id === 'ing_coconut'
+                ? 0.95
+                : 0.85,
           );
           m.visible = false;
           dg.add(m);
@@ -1500,6 +1640,19 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       petRef.current = pet;
       scene.add(pet.root);
 
+      eggPet = new EggPetCompanion();
+      eggPet.setCreature(activeEggPetRef.current ?? null);
+      eggPet.resetNearPlayer(
+        spawn.x,
+        spawn.y,
+        spawn.z,
+        0,
+        activeGroundHeight,
+        activeResolveCollision,
+      );
+      eggPetRef.current = eggPet;
+      scene.add(eggPet.root);
+
       if (!isValleyMap && stage) {
         townNpcs = new TownNpcManager();
         townNpcManagerRef.current = townNpcs;
@@ -1511,16 +1664,25 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         townNpcManagerRef.current = null;
       }
 
+      if (coralStage) {
+        seaManager = new SeaCreatureManager(coralStage.getSeabedHeight);
+        scene.add(seaManager.group);
+      }
+
       let playerY = spawn.y;
       let prevGroundY = spawn.y;
       let velY = 0;
       let isAirborne = false;
+      let isDiving = false;
+      let lastDivingEmitKey = '';
       let isClimbing = false;
       let climbProgress = 0;
       let climbAnimPhase = 0;
       let vineCooldown = 0;
       let activeSeatId: number | null = null;
       let lastNearBalloon = false;
+      let lastNearCloudBoat = false;
+      let lastNearDockGuide = false;
       let lastSeatZoneKey = '';
       let activeZoneSeats: PicnicSeatInfo[] = [];
       let lastNearJacob = false;
@@ -1567,7 +1729,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let swingLockTimer = 0;
       let swingTargetYaw = 0;
       let pendingNetDust: { timer: number; x: number; y: number; z: number } | null = null;
+      let pendingTongsImpact: {
+        timer: number;
+        x: number;
+        y: number;
+        z: number;
+        diving: boolean;
+      } | null = null;
       let netCooldownTimer = 0;
+      let tongsCooldownTimer = 0;
 
       // Fishing runtime state
       let fishingPhase: FishingPhase = 'idle';
@@ -1593,8 +1763,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let reelRingAccum = 0;
       let reelSfxAccum = 0;
       let pendingFishRoll: { def: FishDef; weightKg: number; xuValue: number } | null = null;
+      let pendingSeaRoll: { def: SeaCreatureDef; weightKg: number; xuValue: number } | null = null;
 
       let activeCaughtBug: CaughtBugEntry | null = null;
+      let activeCaughtSea: CaughtSeaEntry | null = null;
       let lastSyncedShowcaseKey = '';
       let currentPlayerSpeed = 0;
       let cavePortalCooldown = 0;
@@ -1611,6 +1783,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let skateTrailDistAccum = 0;
       let prevSkatePosX = spawn.x;
       let prevSkatePosZ = spawn.z;
+      let dragonBankingRoll = 0;
 
       // House interior dynamic runtime state (embedded cleanly inside Valley scene)
       const selectionRingGeo = new THREE.RingGeometry(0.84, 1.0, 28);
@@ -1903,16 +2076,27 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         }
       };
 
+      const cancelSeaShowcase = (resetCam = false) => {
+        if (!activeCaughtSea) return;
+        activeCaughtSea = null;
+        rig?.setCaughtSea(null);
+        if (resetCam) {
+          isTransitioningCamRef.current = true;
+        }
+      };
+
       const cancelFishingSession = (resetCam = false) => {
         if (fishingPhase === 'idle') return;
         const wasCaught = fishingPhase === 'caught';
         fishingPhase = 'idle';
         castWaterSpot = null;
         pendingFishRoll = null;
+        pendingSeaRoll = null;
         bobberMesh.visible = false;
         fishShadow.group.visible = false;
         fishingLine.visible = false;
         rig?.setCaughtFish(null);
+        rig?.setCaughtSea(null);
         rig?.setFishingPose('none', 0);
         if (wasCaught || resetCam) {
           isTransitioningCamRef.current = true;
@@ -2022,11 +2206,18 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           return;
         }
 
-        // Strictly check exact 3D pet body meshes (no oversized hitbox!)
+        // Strictly check exact 3D pet & egg/creature pet body meshes
         if (pet && pet.root.visible) {
           const petHits = _raycaster.intersectObjects(pet.rayTargets, false);
           if (petHits.length > 0) {
             onInteractPetRef.current?.();
+            return;
+          }
+        }
+        if (eggPet && eggPet.root.visible) {
+          const eggHits = _raycaster.intersectObjects(eggPet.rayTargets, false);
+          if (eggHits.length > 0) {
+            onInteractEggPetRef.current?.();
             return;
           }
         }
@@ -2433,6 +2624,21 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
           manualTargetPlotId = null;
         } else if (!inCaveRuntime) {
+          if (cloudBoatAnchor && playerY < 8.5) {
+            const cbDist = Math.hypot(
+              rig.root.position.x - cloudBoatAnchor.groundX,
+              rig.root.position.z - cloudBoatAnchor.groundZ,
+            );
+            if (cbDist <= 4.8) {
+              const cbHits = _raycaster.intersectObjects(cloudBoatRayTargets, false);
+              if (cbHits.length > 0) {
+                onClosePetMenuRef.current?.();
+                onInteractCloudBoatRef.current?.();
+                return;
+              }
+            }
+          }
+
           if (soupPotAnchor && playerY < 5.5) {
             const spDist = Math.hypot(
               rig.root.position.x - soupPotAnchor.x,
@@ -2639,7 +2845,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       };
 
       const tick = () => {
-        if (disposed || !renderer || !scene || !rig || (!stage && !valleyStage) || !controls) {
+        if (
+          disposed ||
+          !renderer ||
+          !scene ||
+          !rig ||
+          (!stage && !valleyStage && !coralStage) ||
+          !controls
+        ) {
           return;
         }
 
@@ -2648,19 +2861,31 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         vineCooldown = Math.max(0, vineCooldown - delta);
         netCooldownTimer = Math.max(0, netCooldownTimer - delta);
+        tongsCooldownTimer = Math.max(0, tongsCooldownTimer - delta);
 
-        // If player switched away from fishing rod or net mid-session, clean up smoothly
+        // If player switched away from fishing rod / net / tongs mid-session, clean up smoothly
         if (fishingPhase !== 'idle' && equippedToolIdRef.current !== 'tool_rod_wood') {
           cancelFishingSession(true);
         }
         if (activeCaughtBug && equippedToolIdRef.current !== 'tool_net_wood') {
           cancelBugShowcase(true);
         }
+        if (
+          activeCaughtSea &&
+          equippedToolIdRef.current !== 'tool_net_wood' &&
+          equippedToolIdRef.current !== 'tool_rod_wood' &&
+          equippedToolIdRef.current !== 'tool_tongs_wood'
+        ) {
+          cancelSeaShowcase(true);
+        }
 
         if (pendingFishingDismissRef.current) {
           pendingFishingDismissRef.current = false;
           if (fishingPhase === 'caught') {
             cancelFishingSession(true);
+          }
+          if (activeCaughtSea) {
+            cancelSeaShowcase(true);
           }
         }
 
@@ -2671,7 +2896,17 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         }
 
-        if (fishingPhase === 'idle' && activeCaughtBug === null) {
+        if (pendingSeaDismissRef.current) {
+          pendingSeaDismissRef.current = false;
+          if (activeCaughtSea) {
+            cancelSeaShowcase(true);
+          }
+          if (fishingPhase === 'caught') {
+            cancelFishingSession(true);
+          }
+        }
+
+        if (fishingPhase === 'idle' && activeCaughtBug === null && activeCaughtSea === null) {
           const sc = heldShowcaseCritterRef.current;
           const nextShowcaseKey = sc
             ? `${sc.kind}:${sc.id}:${sc.carryMode}:${sc.mutation ?? 'normal'}`
@@ -2713,6 +2948,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           portalInputLock = null;
           cancelFishingSession(true);
           cancelBugShowcase(true);
+          cancelSeaShowcase(true);
           if (inCaveRuntime && stage) {
             inCaveRuntime = false;
             stage.setInCave(false);
@@ -2730,13 +2966,16 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             ? HOUSE_ENTRY_SPAWN
             : valleyStage
               ? valleyStage.getSpawnPoint()
-              : stage!.getSpawnPoint();
+              : coralStage
+                ? coralStage.getSpawnPoint()
+                : stage!.getSpawnPoint();
           rig.root.position.set(sp.x, sp.y, sp.z);
           rig.root.rotation.set(0, houseStage ? Math.PI : 0, 0);
           playerY = sp.y;
           prevGroundY = sp.y;
           velY = 0;
           isAirborne = false;
+          isDiving = false;
           isClimbing = false;
           elevRideState = 'idle';
           elevRideProgress = 0;
@@ -2835,10 +3074,20 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               fishCastStartX = _rodTipPos.x;
               fishCastStartY = _rodTipPos.y;
               fishCastStartZ = _rodTipPos.z;
-              pendingFishRoll = rollFishCatch(inCaveRuntime);
+              if (isCoralMap && Math.random() < 0.56) {
+                pendingSeaRoll = pickRandomSeaCatch();
+                pendingFishRoll = null;
+              } else {
+                pendingFishRoll = rollFishCatch(
+                  inCaveRuntime,
+                  isCoralMap ? 'coral' : isValleyMap ? 'valley' : 'island',
+                );
+                pendingSeaRoll = null;
+              }
               fishingPhase = 'casting';
               fishPhaseTimer = 0;
               rig.setCaughtFish(null);
+              rig.setCaughtSea(null);
               rig.setFishingPose('cast', 0);
               playCastWhooshSound();
               onFishingStateChangeRef.current?.('casting', null);
@@ -2859,6 +3108,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             } else if (fishingPhase === 'pulling') {
               pullSpeedBoost = 1.35;
             } else if (fishingPhase === 'caught') {
+              cancelSeaShowcase(true);
               cancelFishingSession(true);
             }
           }
@@ -2866,14 +3116,19 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         if (pendingNetCatchRef.current) {
           pendingNetCatchRef.current = false;
-          if (
+          if (isCoralMap) {
+            onBugAlertRef.current?.(
+              'Ở Đảo San Hô hãy dùng Kẹp biển để bắt sinh vật bãi biển/đáy biển, và Cần câu để câu cá biển nhé!',
+            );
+          } else if (
             equippedToolIdRef.current === 'tool_net_wood' &&
             netCooldownTimer <= 0 &&
             swingLockTimer <= 0 &&
             fishingPhase === 'idle' &&
             !activeCaughtBug &&
+            !activeCaughtSea &&
             !isClimbing &&
-            !isAirborne &&
+            (!isAirborne || isDiving) &&
             activeSeatId === null
           ) {
             clearActiveAction();
@@ -2887,6 +3142,39 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               x: rig.root.position.x + Math.sin(rig.root.rotation.y) * 1.05,
               y: playerY,
               z: rig.root.position.z + Math.cos(rig.root.rotation.y) * 1.05,
+            };
+          }
+        }
+
+        if (pendingTongsCatchRef.current) {
+          pendingTongsCatchRef.current = false;
+          if (!isCoralMap) {
+            onBugAlertRef.current?.(
+              'Kẹp biển dùng ở bãi cát & đáy biển Đảo San Hô nhé!',
+            );
+          } else if (
+            equippedToolIdRef.current === 'tool_tongs_wood' &&
+            tongsCooldownTimer <= 0 &&
+            swingLockTimer <= 0 &&
+            fishingPhase === 'idle' &&
+            !activeCaughtBug &&
+            !activeCaughtSea &&
+            !isClimbing &&
+            (!isAirborne || isDiving) &&
+            activeSeatId === null
+          ) {
+            clearActiveAction();
+            tongsCooldownTimer = 1.6;
+            swingTargetYaw = rig.root.rotation.y;
+            swingLockTimer = 0.62;
+            rig.triggerTongsCatch();
+            playNetSwingSound();
+            pendingTongsImpact = {
+              timer: 0.22,
+              x: rig.root.position.x + Math.sin(rig.root.rotation.y) * 0.95,
+              y: playerY + (isDiving ? 0.12 : 0.04),
+              z: rig.root.position.z + Math.cos(rig.root.rotation.y) * 0.95,
+              diving: isDiving,
             };
           }
         }
@@ -2937,15 +3225,16 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         if (pendingPickFruitRef.current) {
           pendingPickFruitRef.current = false;
+          const fruitStage = coralStage ?? stage;
           if (
-            stage &&
+            fruitStage &&
             swingLockTimer <= 0 &&
             fishingPhase === 'idle' &&
             !isClimbing &&
             !isAirborne &&
             activeSeatId === null &&
             activeNearestFruit &&
-            stage.harvestFruitTree(activeNearestFruit.id)
+            fruitStage.harvestFruitTree(activeNearestFruit.id)
           ) {
             clearActiveAction();
             const hitDirX = activeNearestFruit.x - rig.root.position.x;
@@ -2955,11 +3244,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             const normZ = hitDirZ / len;
             swingTargetYaw = Math.atan2(hitDirX, hitDirZ);
             swingLockTimer = 0.34;
-            stage.triggerHarvestHit(activeNearestFruit.id, normX, normZ);
+            fruitStage.triggerHarvestHit(activeNearestFruit.id, normX, normZ);
             playWoodChopSound();
 
-            const dropItem: 'ing_apple' | 'ing_berry' =
-              activeNearestFruit.fruitKind === 'berry' ? 'ing_berry' : 'ing_apple';
+            const dropItem: 'ing_apple' | 'ing_berry' | 'ing_coconut' =
+              activeNearestFruit.fruitKind === 'coconut'
+                ? 'ing_coconut'
+                : activeNearestFruit.fruitKind === 'berry'
+                  ? 'ing_berry'
+                  : 'ing_apple';
             const sideSign = Math.random() > 0.5 ? 1 : -1;
             const landDist = activeNearestFruit.radius + 0.62;
             const landX =
@@ -3142,7 +3435,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             }
             isClimbing = false;
             vineCooldown = 0.65;
-          } else if (!isAirborne) {
+          } else if (!isAirborne && !isDiving) {
             velY = 6.35;
             isAirborne = true;
           }
@@ -3214,6 +3507,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               activeGroundHeight,
               activeResolveCollision,
             );
+            eggPet?.resetNearPlayer(
+              observatoryElevator.boardTopX,
+              observatoryElevator.deckY,
+              observatoryElevator.boardTopZ,
+              rig.root.rotation.y,
+              activeGroundHeight,
+              activeResolveCollision,
+            );
           } else if (elevRideState === 'going-down' && elevRideProgress <= 0) {
             elevRideState = 'idle';
             playElevatorArriveSound('down');
@@ -3231,6 +3532,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             prevGroundY = baseLandingY;
             groundY = baseLandingY;
             pet?.resetNearPlayer(
+              observatoryElevator.boardBottomX,
+              baseLandingY,
+              observatoryElevator.boardBottomZ,
+              rig.root.rotation.y,
+              activeGroundHeight,
+              activeResolveCollision,
+            );
+            eggPet?.resetNearPlayer(
               observatoryElevator.boardBottomX,
               baseLandingY,
               observatoryElevator.boardBottomZ,
@@ -3319,15 +3628,17 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           _moveVec.set(ix, 0, iy);
           inputLen = Math.min(_moveVec.length(), 1);
 
-          const holdingBugNet = equippedToolIdRef.current === 'tool_net_wood';
+          const holdingCatchTool =
+            equippedToolIdRef.current === 'tool_net_wood' ||
+            equippedToolIdRef.current === 'tool_tongs_wood';
           const shiftHeld = Boolean(keysPressed['ShiftLeft'] || keysPressed['ShiftRight']);
-          if (holdingBugNet && hasKeyboardMove && shiftHeld && inputLen > 0.04) {
+          if (holdingCatchTool && hasKeyboardMove && shiftHeld && inputLen > 0.04) {
             inputLen = 0.25;
           }
 
-          const moveDeadzone = holdingBugNet ? 0.04 : 0.08;
+          const moveDeadzone = holdingCatchTool ? 0.04 : 0.08;
 
-          if (fishingPhase !== 'idle' || activeCaughtBug !== null) {
+          if (fishingPhase !== 'idle' || activeCaughtBug !== null || activeCaughtSea !== null) {
             // Lock movement during fishing or bug showcase
             if (
               inputLen > 0.22 &&
@@ -3471,7 +3782,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               inputLen > moveDeadzone &&
               swingLockTimer <= 0 &&
               fishingPhase === 'idle' &&
-              !activeCaughtBug
+              !activeCaughtBug &&
+              !activeCaughtSea
             ) {
               _moveVec.normalize();
               lastStickNormX = _moveVec.x;
@@ -3504,7 +3816,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               moveDirZ = Math.cos(worldAngle);
 
               let speed = inputLen > 0.62 ? 3.7 : 2.05;
-              if (holdingBugNet) {
+              if (holdingCatchTool) {
                 if (inputLen < 0.58) {
                   const t = THREE.MathUtils.clamp((inputLen - 0.04) / 0.54, 0, 1);
                   speed = THREE.MathUtils.lerp(0.36, 1.88, t * 0.65 + t * t * 0.35);
@@ -3526,53 +3838,67 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               const curAirHeight = isAirborne
                 ? Math.max(0, playerY - prevGroundY)
                 : 0;
+              const canDragonFlyHere =
+                outfitRef.current.mount === 'dragon-poke' &&
+                !houseStage &&
+                !inCaveRuntime &&
+                activeSeatId === null &&
+                !isClimbing;
+              const isDragonFlyingNow =
+                canDragonFlyHere && isAirborne && curAirHeight > 0.14;
               let resolved = activeResolveCollision(
                 nx,
                 nz,
                 0.36,
                 playerY,
                 curAirHeight,
+                isDragonFlyingNow,
               );
 
-              // Prevent walking straight through Jacob NPC on lower island or 9 shopkeepers in town
-              if (jacob && playerY < 5.5) {
-                const jdx = resolved.x - jacob.root.position.x;
-                const jdz = resolved.z - jacob.root.position.z;
-                const minSep = 0.36 + jacob.radius;
-                const distSq = jdx * jdx + jdz * jdz;
-                if (distSq < minSep * minSep) {
-                  const jDist = Math.sqrt(distSq) || 0.001;
-                  resolved = activeResolveCollision(
-                    jacob.root.position.x + (jdx / jDist) * minSep,
-                    jacob.root.position.z + (jdz / jDist) * minSep,
-                    0.36,
-                    playerY,
-                    curAirHeight,
-                  );
-                }
-              } else if (playerY >= 10.2 && playerY < 15.8) {
-                if (townNpcs) {
-                  const afterNpc = townNpcs.resolvePlayerCollision(resolved.x, resolved.z, 0.36);
-                  if (afterNpc.x !== resolved.x || afterNpc.z !== resolved.z) {
+              // Prevent walking straight through Jacob NPC on lower island or 9 shopkeepers in town (skipped when flying high on dragon)
+              if (!isDragonFlyingNow) {
+                if (jacob && playerY < 5.5) {
+                  const jdx = resolved.x - jacob.root.position.x;
+                  const jdz = resolved.z - jacob.root.position.z;
+                  const minSep = 0.36 + jacob.radius;
+                  const distSq = jdx * jdx + jdz * jdz;
+                  if (distSq < minSep * minSep) {
+                    const jDist = Math.sqrt(distSq) || 0.001;
                     resolved = activeResolveCollision(
-                      afterNpc.x,
-                      afterNpc.z,
+                      jacob.root.position.x + (jdx / jDist) * minSep,
+                      jacob.root.position.z + (jdz / jDist) * minSep,
                       0.36,
                       playerY,
                       curAirHeight,
+                      false,
                     );
                   }
-                }
-                if (monki) {
-                  const afterMonki = monki.resolveCollision(resolved.x, resolved.z, 0.36);
-                  if (afterMonki.x !== resolved.x || afterMonki.z !== resolved.z) {
-                    resolved = activeResolveCollision(
-                      afterMonki.x,
-                      afterMonki.z,
-                      0.36,
-                      playerY,
-                      curAirHeight,
-                    );
+                } else if (playerY >= 10.2 && playerY < 15.8) {
+                  if (townNpcs) {
+                    const afterNpc = townNpcs.resolvePlayerCollision(resolved.x, resolved.z, 0.36);
+                    if (afterNpc.x !== resolved.x || afterNpc.z !== resolved.z) {
+                      resolved = activeResolveCollision(
+                        afterNpc.x,
+                        afterNpc.z,
+                        0.36,
+                        playerY,
+                        curAirHeight,
+                        false,
+                      );
+                    }
+                  }
+                  if (monki) {
+                    const afterMonki = monki.resolveCollision(resolved.x, resolved.z, 0.36);
+                    if (afterMonki.x !== resolved.x || afterMonki.z !== resolved.z) {
+                      resolved = activeResolveCollision(
+                        afterMonki.x,
+                        afterMonki.z,
+                        0.36,
+                        playerY,
+                        curAirHeight,
+                        false,
+                      );
+                    }
                   }
                 }
               }
@@ -3585,6 +3911,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
               rig.root.rotation.y += angleDiff * Math.min(1, delta * (isSneaking ? 8 : 12));
               lookYaw = THREE.MathUtils.clamp(angleDiff, -1, 1);
+              dragonBankingRoll = THREE.MathUtils.damp(
+                dragonBankingRoll,
+                THREE.MathUtils.clamp(-angleDiff * 0.45, -0.38, 0.38),
+                8,
+                delta,
+              );
+            } else {
+              dragonBankingRoll = THREE.MathUtils.damp(dragonBankingRoll, 0, 8, delta);
             }
 
             groundY = activeGroundHeight(
@@ -3594,15 +3928,204 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             );
             prevGroundY = groundY;
 
-            if (isAirborne) {
+            const isDragonFlightAvailable =
+              outfitRef.current.mount === 'dragon-poke' &&
+              !houseStage &&
+              !inCaveRuntime &&
+              activeSeatId === null &&
+              !isClimbing;
+
+            if (isDragonFlightAvailable) {
+              isDiving = false;
+              let flyDir: number = flyVerticalRef?.current ?? 0;
+              if (keysPressed['Space'] || keysPressed['KeyE']) {
+                flyDir = 1;
+              } else if (
+                keysPressed['KeyQ'] ||
+                keysPressed['KeyC'] ||
+                keysPressed['ControlLeft']
+              ) {
+                flyDir = -1;
+              }
+
+              const dragonMinY = coralStage
+                ? Math.max(CORAL_SURFACE_Y + 0.08, groundY)
+                : groundY;
+
+              if (flyDir > 0) {
+                isAirborne = true;
+                velY = THREE.MathUtils.damp(velY, 6.2, 9, delta);
+              } else if (flyDir < 0 && (isAirborne || playerY > dragonMinY + 0.04)) {
+                velY = THREE.MathUtils.damp(velY, -6.6, 9, delta);
+              } else if (isAirborne) {
+                velY = THREE.MathUtils.damp(velY, 0, 8, delta);
+              }
+
+              if (isAirborne || flyDir > 0) {
+                playerY += velY * delta;
+                const maxSkyY = Math.max(dragonMinY + 22, 30);
+                if (playerY > maxSkyY) {
+                  playerY = maxSkyY;
+                  velY = Math.min(0, velY);
+                }
+                if (playerY <= dragonMinY) {
+                  playerY = dragonMinY;
+                  if (velY < 0) velY = 0;
+                  if (flyDir <= 0) {
+                    isAirborne = false;
+                    const safeLand = activeResolveCollision(
+                      rig.root.position.x,
+                      rig.root.position.z,
+                      0.36,
+                      playerY,
+                      0,
+                      false,
+                    );
+                    rig.root.position.x = safeLand.x;
+                    rig.root.position.z = safeLand.z;
+                    groundY = activeGroundHeight(safeLand.x, safeLand.z, playerY);
+                    playerY = coralStage
+                      ? Math.max(CORAL_SURFACE_Y + 0.08, groundY)
+                      : groundY;
+                  }
+                }
+              } else {
+                playerY = THREE.MathUtils.damp(playerY, dragonMinY, 24, delta);
+                if (Math.abs(playerY - dragonMinY) < 0.004) playerY = dragonMinY;
+              }
+            } else if (coralStage) {
+              const seabedY = coralStage.getSeabedHeight(
+                rig.root.position.x,
+                rig.root.position.z,
+              );
+              let diveDir: number = diveVerticalRef?.current ?? 0;
+              if (keysPressed['Space'] || keysPressed['KeyE']) {
+                diveDir = 1;
+              } else if (
+                keysPressed['KeyQ'] ||
+                keysPressed['KeyC'] ||
+                keysPressed['ControlLeft']
+              ) {
+                diveDir = -1;
+              }
+
+              // Enter underwater swim when walking off beach into deep ocean OR pressing dive while wading
+              if (
+                !isDiving &&
+                ((groundY < -0.55 && playerY < 0.3) ||
+                  (seabedY < -0.18 && diveDir < 0 && playerY < 0.45))
+              ) {
+                isDiving = true;
+                isAirborne = false;
+                if (playerY > CORAL_SURFACE_Y - 0.25) {
+                  playerY = Math.max(seabedY + 0.25, CORAL_SURFACE_Y - 0.32);
+                }
+                velY = diveDir < 0 ? -2.2 : -0.4;
+                spawnWaterSplashes(
+                  rig.root.position.x,
+                  CORAL_SURFACE_Y,
+                  rig.root.position.z,
+                  10,
+                  1.0,
+                  false,
+                );
+                playBobberSplashSound();
+              }
+
+              if (isDiving) {
+                isAirborne = false;
+                velY = THREE.MathUtils.damp(velY, diveDir * 3.8, 8.5, delta);
+                playerY += velY * delta;
+                if (playerY < seabedY + 0.22) {
+                  playerY = seabedY + 0.22;
+                  velY = Math.max(0, velY);
+                }
+
+                const onEastPier =
+                  rig.root.position.x >= 6.8 &&
+                  rig.root.position.x <= 16.4 &&
+                  Math.abs(rig.root.position.z) <= 1.4;
+                if (onEastPier && diveDir > 0 && playerY >= -0.25) {
+                  isDiving = false;
+                  playerY = 0.62;
+                  velY = 2.8;
+                  isAirborne = true;
+                  spawnWaterSplashes(
+                    rig.root.position.x,
+                    CORAL_SURFACE_Y,
+                    rig.root.position.z,
+                    8,
+                    0.9,
+                    false,
+                  );
+                } else if (seabedY >= -0.52 && playerY >= -0.45 && diveDir >= 0) {
+                  isDiving = false;
+                  playerY = Math.max(playerY, seabedY);
+                  velY = 0;
+                } else if (playerY > CORAL_SURFACE_Y - 0.14) {
+                  playerY = CORAL_SURFACE_Y - 0.14;
+                  velY = Math.min(0, velY);
+                }
+
+                if (isDiving && inputLen > 0.15 && Math.random() < delta * 5.5) {
+                  spawnWaterSplashes(
+                    rig.root.position.x,
+                    playerY + 0.55,
+                    rig.root.position.z,
+                    2,
+                    0.45,
+                    false,
+                  );
+                }
+              } else if (isAirborne || playerY > groundY + 0.08) {
+                isAirborne = true;
+                velY -= 17.5 * delta;
+                playerY += velY * delta;
+                if (playerY <= groundY) {
+                  playerY = groundY;
+                  velY = 0;
+                  isAirborne = false;
+                  const safeLand = activeResolveCollision(
+                    rig.root.position.x,
+                    rig.root.position.z,
+                    0.36,
+                    playerY,
+                    0,
+                    false,
+                  );
+                  rig.root.position.x = safeLand.x;
+                  rig.root.position.z = safeLand.z;
+                  groundY = activeGroundHeight(safeLand.x, safeLand.z, playerY);
+                  playerY = groundY;
+                }
+              } else {
+                playerY = THREE.MathUtils.damp(playerY, groundY, 24, delta);
+                if (Math.abs(playerY - groundY) < 0.004) playerY = groundY;
+              }
+            } else if (isAirborne || playerY > groundY + 0.08) {
+              isDiving = false;
+              isAirborne = true;
               velY -= 17.5 * delta;
               playerY += velY * delta;
               if (playerY <= groundY) {
                 playerY = groundY;
                 velY = 0;
                 isAirborne = false;
+                const safeLand = activeResolveCollision(
+                  rig.root.position.x,
+                  rig.root.position.z,
+                  0.36,
+                  playerY,
+                  0,
+                  false,
+                );
+                rig.root.position.x = safeLand.x;
+                rig.root.position.z = safeLand.z;
+                groundY = activeGroundHeight(safeLand.x, safeLand.z, playerY);
+                playerY = groundY;
               }
             } else {
+              isDiving = false;
               playerY = THREE.MathUtils.damp(playerY, groundY, 24, delta);
               if (Math.abs(playerY - groundY) < 0.004) playerY = groundY;
             }
@@ -3610,7 +4133,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             rig.root.position.y = playerY;
 
             // Buttonless automatic vine latch when approaching the bottom or top of the vine
-            if (vineZone && vineCooldown <= 0 && !isAirborne && inputLen > 0.14 && fishingPhase === 'idle') {
+            if (
+              vineZone &&
+              vineCooldown <= 0 &&
+              !isAirborne &&
+              !isDragonFlightAvailable &&
+              inputLen > 0.14 &&
+              fishingPhase === 'idle'
+            ) {
               if (playerY < 5.5) {
                 const dBottom = Math.hypot(
                   rig.root.position.x - vineZone.x,
@@ -3730,13 +4260,28 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         }
         controls.maxDistance = houseStage ? 26 : inCaveRuntime ? 34 : 58;
 
-        const airHeight = isClimbing ? 0 : Math.max(0, playerY - groundY);
+        const airHeight = isClimbing || isDiving ? 0 : Math.max(0, playerY - groundY);
+
+        const inCoralWater = Boolean(
+          coralStage &&
+            (isDiving ||
+              coralStage.getSeabedHeight(rig.root.position.x, rig.root.position.z) < -0.14),
+        );
+        const divingKey = `${inCoralWater ? 1 : 0}:${isDiving ? 1 : 0}`;
+        if (divingKey !== lastDivingEmitKey) {
+          lastDivingEmitKey = divingKey;
+          onDivingChangeRef.current?.({ inWater: inCoralWater, isDiving });
+        }
 
         const surface: SurfaceType = houseStage
           ? 'path'
-          : stage
-            ? stage.getSurfaceType(rig.root.position.x, rig.root.position.z, playerY)
-            : 'grass';
+          : coralStage
+            ? inCoralWater || playerY < 0.05
+              ? 'grass'
+              : 'path'
+            : stage
+              ? stage.getSurfaceType(rig.root.position.x, rig.root.position.z, playerY)
+              : 'grass';
         if (surface !== lastSurface) {
           lastSurface = surface;
           onSurfaceChangeRef.current?.(surface);
@@ -3765,6 +4310,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           isSneaking,
           housePoseState ? housePoseState.kind : null,
           swingLockTimer > 0,
+          dragonBankingRoll,
+          isDiving,
         );
 
         // Emit subtle short-lived wheel tracks while gliding on roller skates
@@ -3864,19 +4411,88 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           camera.position.z,
           inCaveRuntime,
         );
+        if (pendingEggPetJoyRef.current) {
+          pendingEggPetJoyRef.current = false;
+          if (eggPet && eggPet.root.visible) {
+            eggPet.triggerJoyJump(
+              rig.root.position.x,
+              playerY,
+              rig.root.position.z,
+              rig.root.rotation.y,
+              activeGroundHeight,
+              activeResolveCollision,
+            );
+          }
+        }
+        if (pendingEggPetWhistleRef.current) {
+          pendingEggPetWhistleRef.current = false;
+          if (eggPet && eggPet.root.visible) {
+            eggPet.triggerWhistleRecall(
+              rig.root.position.x,
+              playerY,
+              rig.root.position.z,
+              rig.root.rotation.y,
+              activeGroundHeight,
+              activeResolveCollision,
+            );
+          }
+        }
+
+        const hasEggPeer = Boolean(eggPet && eggPet.root.visible);
+        if (hasEggPeer && eggPet) {
+          _eggPeerPos.x = eggPet.root.position.x;
+          _eggPeerPos.z = eggPet.root.position.z;
+        }
+        const hasPetPeer = Boolean(pet && pet.root.visible);
+        if (hasPetPeer && pet) {
+          _petPeerPos.x = pet.root.position.x;
+          _petPeerPos.z = pet.root.position.z;
+        }
+
+        const petGroundHeight = coralStage
+          ? (px: number, pz: number, curY?: number) =>
+              Math.max(-0.08, coralStage!.getGroundHeight(px, pz, curY))
+          : activeGroundHeight;
+        const petTargetY = coralStage ? Math.max(-0.05, playerY) : playerY;
+
         pet?.update(
+          delta,
+          elapsed,
+          rig.root.position.x,
+          petTargetY,
+          rig.root.position.z,
+          rig.root.rotation.y,
+          isClimbing || elevRideState !== 'idle',
+          petGroundHeight,
+          activeResolveCollision,
+          petMenuOpenRef.current,
+          hasEggPeer ? _eggPeerPos : null,
+        );
+        eggPet?.update(
+          delta,
+          elapsed,
+          rig.root.position.x,
+          petTargetY,
+          rig.root.position.z,
+          rig.root.rotation.y,
+          isClimbing || elevRideState !== 'idle',
+          petGroundHeight,
+          activeResolveCollision,
+          eggPetMenuOpenRef.current,
+          hasPetPeer ? _petPeerPos : null,
+        );
+        stage?.update(elapsed, delta, playerY);
+        coralStage?.update(elapsed, delta);
+        seaManager?.update(
           delta,
           elapsed,
           rig.root.position.x,
           playerY,
           rig.root.position.z,
-          rig.root.rotation.y,
-          isClimbing || elevRideState !== 'idle',
-          activeGroundHeight,
-          activeResolveCollision,
-          petMenuOpenRef.current,
+          currentPlayerSpeed,
+          camera.position.x,
+          camera.position.z,
         );
-        stage?.update(elapsed, delta, playerY);
 
         let valleyTargetPlotId: string | null = null;
         if (houseStage) {
@@ -4322,11 +4938,18 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           }
         }
 
-        // Timed dust puff + strict frontal Bug Net catch evaluation on slam impact (Sky Island & Valley plots)
+        // Timed dust/bubble puff + strict frontal Bug/Sea Net catch evaluation on slam impact
         if (pendingNetDust) {
           pendingNetDust.timer -= delta;
           if (pendingNetDust.timer <= 0) {
-            spawnWaterSplashes(pendingNetDust.x, pendingNetDust.y, pendingNetDust.z, 7, 0.85, true);
+            spawnWaterSplashes(
+              pendingNetDust.x,
+              pendingNetDust.y,
+              pendingNetDust.z,
+              isDiving ? 9 : 7,
+              0.85,
+              !isDiving,
+            );
             pendingNetDust = null;
             const evalRes = bugManager
               ? bugManager.evaluateNetCatch(
@@ -4360,6 +4983,53 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               onBugCaughtRef.current?.(caughtEntry);
             } else if (evalRes?.missedNearBug) {
               onBugAlertRef.current?.('Hụt rồi! Tiến sát thêm chút nữa rồi vung vợt nhé.');
+            }
+          }
+        }
+
+        // Timed 2-handed Kẹp biển snap impact + strict beach/seabed crawler catch evaluation
+        if (pendingTongsImpact) {
+          pendingTongsImpact.timer -= delta;
+          if (pendingTongsImpact.timer <= 0) {
+            spawnWaterSplashes(
+              pendingTongsImpact.x,
+              pendingTongsImpact.y,
+              pendingTongsImpact.z,
+              pendingTongsImpact.diving ? 9 : 6,
+              0.78,
+              !pendingTongsImpact.diving,
+            );
+            const snapDiving = pendingTongsImpact.diving;
+            pendingTongsImpact = null;
+            const evalRes = seaManager?.evaluateTongsCatch(
+              rig.root.position.x,
+              playerY,
+              rig.root.position.z,
+              rig.root.rotation.y,
+              snapDiving,
+            );
+            if (evalRes?.caught) {
+              const caughtEntry: CaughtSeaEntry = {
+                uid: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                seaId: evalRes.caught.def.id,
+                name: evalRes.caught.def.name,
+                rarity: evalRes.caught.def.rarity,
+                weightKg: evalRes.caught.weightKg,
+                xuValue: evalRes.caught.xuValue,
+                caughtAt: Date.now(),
+              };
+              activeCaughtSea = caughtEntry;
+              rig.setCaughtSea(caughtEntry.seaId, evalRes.caught.def.carryMode);
+              playCatchFanfareSound();
+              onSeaCaughtRef.current?.(caughtEntry);
+            } else if (evalRes?.nearSwimmingFish) {
+              onBugAlertRef.current?.(
+                'Cá và sinh vật bơi dưới biển phải dùng Cần câu nhé — Kẹp biển chỉ bắt cua, ghẹ, sò, san hô!',
+              );
+            } else if (evalRes?.missedNearCrawler) {
+              onBugAlertRef.current?.(
+                'Suýt trúng! Sinh vật giật mình bỏ chạy mất rồi — đi nhẹ rồi kẹp chuẩn hơn nhé!',
+              );
             }
           }
         }
@@ -4431,7 +5101,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               fishShadowYaw = Math.atan2(wx - sx, wz - sz);
               fishShadow.group.position.set(sx, wy - 0.042, sz);
               fishShadow.group.rotation.y = fishShadowYaw;
-              const sScale = pendingFishRoll?.def.shadowScale ?? 1.0;
+              const sScale =
+                pendingFishRoll?.def.shadowScale ??
+                (pendingSeaRoll ? getSeaShadowScale(pendingSeaRoll.def) : 1.0);
               fishShadow.group.scale.setScalar(sScale);
               fishShadow.group.visible = true;
 
@@ -4520,14 +5192,18 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             );
             fishShadow.group.position.set(wx, wy - 0.06, wz);
             fishShadow.tailPivot.rotation.y = Math.sin(elapsed * 20) * 0.55;
-            const biteWindow = pendingFishRoll?.def.rarity === 'rare' ? 1.35 : 1.7;
+            const isRareCatch =
+              (pendingFishRoll?.def.rarity ?? pendingSeaRoll?.def.rarity) === 'rare';
+            const biteWindow = isRareCatch ? 1.35 : 1.7;
             if (fishPhaseTimer >= biteWindow) {
               playReelSplashSound();
-              onBugAlertRef.current?.('Chậm tay mất rồi! Cá đã vùng chạy mất!');
+              onBugAlertRef.current?.('Chậm tay mất rồi! Sinh vật đã vùng chạy mất!');
               cancelFishingSession(false);
             }
           } else if (fishingPhase === 'pulling') {
-            const targetDur = pendingFishRoll?.def.pullDurationSec ?? 1.8;
+            const targetDur =
+              pendingFishRoll?.def.pullDurationSec ??
+              (pendingSeaRoll ? getSeaPullDurationSec(pendingSeaRoll.def) : 1.8);
             pullElapsed += delta * pullSpeedBoost;
             const fightAngle = elapsed * 14.5;
             const thrashX = wx + Math.sin(fightAngle) * 0.24;
@@ -4562,24 +5238,46 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               playReelSplashSound();
             }
 
-            if (pullElapsed >= targetDur && pendingFishRoll) {
-              const caughtEntry: CaughtFishEntry = {
-                uid: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-                fishId: pendingFishRoll.def.id,
-                name: pendingFishRoll.def.name,
-                rarity: pendingFishRoll.def.rarity,
-                weightKg: pendingFishRoll.weightKg,
-                xuValue: pendingFishRoll.xuValue,
-                caughtAt: Date.now(),
-              };
-              fishingPhase = 'caught';
-              bobberMesh.visible = false;
-              fishShadow.group.visible = false;
-              fishingLine.visible = false;
-              rig.setCaughtFish(caughtEntry.fishId, pendingFishRoll.def.carryMode);
-              rig.setFishingPose('caught', 0);
-              playCatchFanfareSound();
-              onFishingStateChangeRef.current?.('caught', caughtEntry);
+            if (pullElapsed >= targetDur && (pendingFishRoll || pendingSeaRoll)) {
+              if (pendingSeaRoll) {
+                const caughtSeaEntry: CaughtSeaEntry = {
+                  uid: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                  seaId: pendingSeaRoll.def.id,
+                  name: pendingSeaRoll.def.name,
+                  rarity: pendingSeaRoll.def.rarity,
+                  weightKg: pendingSeaRoll.weightKg,
+                  xuValue: pendingSeaRoll.xuValue,
+                  caughtAt: Date.now(),
+                };
+                fishingPhase = 'caught';
+                activeCaughtSea = caughtSeaEntry;
+                bobberMesh.visible = false;
+                fishShadow.group.visible = false;
+                fishingLine.visible = false;
+                rig.setCaughtSea(caughtSeaEntry.seaId, pendingSeaRoll.def.carryMode);
+                rig.setFishingPose('caught', 0);
+                playCatchFanfareSound();
+                onFishingStateChangeRef.current?.('idle', null);
+                onSeaCaughtRef.current?.(caughtSeaEntry);
+              } else if (pendingFishRoll) {
+                const caughtEntry: CaughtFishEntry = {
+                  uid: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                  fishId: pendingFishRoll.def.id,
+                  name: pendingFishRoll.def.name,
+                  rarity: pendingFishRoll.def.rarity,
+                  weightKg: pendingFishRoll.weightKg,
+                  xuValue: pendingFishRoll.xuValue,
+                  caughtAt: Date.now(),
+                };
+                fishingPhase = 'caught';
+                bobberMesh.visible = false;
+                fishShadow.group.visible = false;
+                fishingLine.visible = false;
+                rig.setCaughtFish(caughtEntry.fishId, pendingFishRoll.def.carryMode);
+                rig.setFishingPose('caught', 0);
+                playCatchFanfareSound();
+                onFishingStateChangeRef.current?.('caught', caughtEntry);
+              }
             }
           }
 
@@ -4664,16 +5362,34 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         // Lock OrbitControls while dragging a seed bag or harvest sickle across 3D farm plots
         controls.enabled = !(isFarmSweepActiveRef?.current);
 
-        // Smooth camera tracking, auto-follow, climbing & caught-fish close-up framing!
+        // Smooth camera tracking, auto-follow, climbing, diving & caught close-up framing!
         const charPos = rig.root.position;
         const preset = cameraPresetRef.current;
-        const focusY = isClimbing ? charPos.y : groundY;
+        controls.maxPolarAngle =
+          coralStage && (isDiving || camera.position.y < -0.05)
+            ? Math.PI * 0.78
+            : Math.PI * 0.46;
+        const focusY =
+          isClimbing || isDiving || outfitRef.current.mount === 'dragon-poke'
+            ? charPos.y + (outfitRef.current.mount === 'dragon-poke' ? 1.52 : 0)
+            : groundY;
 
-        if (fishingPhase === 'caught' || activeCaughtBug !== null) {
+        if (fishingPhase === 'caught' || activeCaughtBug !== null || activeCaughtSea !== null) {
+          const heldSeaId =
+            activeCaughtSea?.seaId ??
+            (heldShowcaseCritterRef.current?.kind === 'sea'
+              ? heldShowcaseCritterRef.current.id
+              : undefined);
+          const isGiantWhale =
+            heldSeaId === 'sea_blue_whale' ||
+            heldSeaId === 'sea_sperm_whale' ||
+            heldSeaId === 'sea_whale_shark';
           const isHugeHug =
-            fishingPhase === 'caught' && pendingFishRoll?.def.carryMode === 'hug';
-          const camDist = isHugeHug ? 2.9 : 2.45;
-          const camHeight = isHugeHug ? 1.24 : 1.15;
+            isGiantWhale ||
+            (fishingPhase === 'caught' && pendingFishRoll?.def.carryMode === 'hug') ||
+            (activeCaughtSea !== null && getSeaDef(activeCaughtSea.seaId).carryMode === 'hug');
+          const camDist = isGiantWhale ? 3.65 : isHugeHug ? 2.9 : 2.45;
+          const camHeight = isGiantWhale ? 1.48 : isHugeHug ? 1.24 : 1.15;
           const yaw = rig.root.rotation.y;
           const sinY = Math.sin(yaw);
           const cosY = Math.cos(yaw);
@@ -4699,6 +5415,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             } else if (isValleyMap) {
               _targetLookAt.set(0.5, 0.8, -0.5);
               _targetCamPos.set(14.5, 16.5, 18.0);
+            } else if (coralStage) {
+              _targetLookAt.set(0, 0.5, 0);
+              _targetCamPos.set(22.0, 22.0, 26.0);
             } else {
               _targetLookAt.set(-2.5, 7.0, -24.0);
               _targetCamPos.set(22.0, 29.5, 27.0);
@@ -4829,11 +5548,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           controls.update();
         }
 
-        // Keep camera strictly above terrain and outside steep cliff walls
+        // Keep camera strictly above terrain / seabed and outside steep cliff walls
         if (houseStage) {
           if (camera.position.y < 1.2) camera.position.y = 1.2;
         } else if (valleyStage) {
           valleyStage.clampCameraPosition(camera.position, focusY);
+        } else if (coralStage) {
+          const minCamY = coralStage.getSeabedHeight(camera.position.x, camera.position.z) + 0.45;
+          if (camera.position.y < minCamY) camera.position.y = minCamY;
+          coralStage.applyCameraEnvironment(scene, camera.position.y);
         } else {
           stage!.clampCameraPosition(camera.position, playerY, focusY, isClimbing);
         }
@@ -4842,14 +5565,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
         // Zero-GC 3D-to-2D projection for Hot Air Balloon ("Sang Thung lũng" / "Về Đảo Mây") when standing close
         const balloonDist =
-          !houseStage && !inCaveRuntime && (isValleyMap || playerY < 5.5)
+          balloonAnchor && !houseStage && !inCaveRuntime && (isValleyMap || playerY < 5.5)
             ? Math.hypot(
                 charPos.x - balloonAnchor.groundX,
                 charPos.z - balloonAnchor.groundZ,
               )
             : 99;
         let isNearBalloon = balloonDist < 2.75;
-        if (isNearBalloon) {
+        if (isNearBalloon && balloonAnchor) {
           _balloonProj
             .set(balloonAnchor.x, balloonAnchor.y, balloonAnchor.z)
             .project(camera);
@@ -4866,6 +5589,44 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         if (isNearBalloon !== lastNearBalloon) {
           lastNearBalloon = isNearBalloon;
           onBalloonProximityRef.current?.(isNearBalloon);
+        }
+
+        const cloudBoatDist =
+          cloudBoatAnchor && !houseStage && !inCaveRuntime && playerY < 8.5
+            ? Math.hypot(
+                charPos.x - cloudBoatAnchor.groundX,
+                charPos.z - cloudBoatAnchor.groundZ,
+              )
+            : 99;
+        let isNearCloudBoat = cloudBoatDist < 3.25;
+        if (isNearCloudBoat && cloudBoatAnchor) {
+          _balloonProj
+            .set(cloudBoatAnchor.x, cloudBoatAnchor.y, cloudBoatAnchor.z)
+            .project(camera);
+          if (_balloonProj.z > 1) {
+            isNearCloudBoat = false;
+          } else if (cloudBoatLabelRef?.current) {
+            const w = container.clientWidth || window.innerWidth;
+            const h = container.clientHeight || window.innerHeight;
+            const sx = (_balloonProj.x * 0.5 + 0.5) * w;
+            const sy = (-_balloonProj.y * 0.5 + 0.5) * h;
+            cloudBoatLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          }
+        }
+        if (isNearCloudBoat !== lastNearCloudBoat) {
+          lastNearCloudBoat = isNearCloudBoat;
+          onCloudBoatProximityRef.current?.(isNearCloudBoat);
+        }
+
+        const isNearDockGuide = Boolean(
+          coralStage &&
+            dockSignPos &&
+            !isDiving &&
+            Math.hypot(charPos.x - dockSignPos.x, charPos.z - dockSignPos.z) < 2.65,
+        );
+        if (isNearDockGuide !== lastNearDockGuide) {
+          lastNearDockGuide = isNearDockGuide;
+          onDockGuideProximityRef.current?.(isNearDockGuide);
         }
 
         // Valley interactive anchors (Home Door, Kitchen, Farmer Tom, Dairy Cows, Chicken Coop) + targeted plot
@@ -5274,9 +6035,15 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onNearestTownNpcRef.current?.(nearestTownNpc ? nearestTownNpc.spec : null);
         }
 
-        // 3D-to-2D projection for exact-tap Pet radial fan menu
-        if (petMenuOpenRef.current && pet && pet.root.visible && !isClimbing) {
-          pet.getMenuAnchor(_petAnchor);
+        // 3D-to-2D projection for exact-tap Pet or Egg/Creature Pet radial fan menu
+        const activeAnchorPet =
+          eggPetMenuOpenRef.current && eggPet && eggPet.root.visible
+            ? eggPet
+            : petMenuOpenRef.current && pet && pet.root.visible
+              ? pet
+              : null;
+        if (activeAnchorPet && !isClimbing) {
+          activeAnchorPet.getMenuAnchor(_petAnchor);
           _petProj.copy(_petAnchor).project(camera);
           if (_petProj.z > 1) {
             if (petMenuAnchorRef?.current) {
@@ -5383,13 +6150,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onNearbyFruitRef.current?.(candidateFruit ? { ...candidateFruit } : null);
         }
 
-        // Proximity detection for Open-Water Fishing Spot when holding Fishing Rod (Sky Island, Cave Pond & Valley brook)
+        // Proximity detection for Open-Water Fishing Spot when holding Fishing Rod (Sky Island, Cave Pond, Valley brook & Coral shore/pier)
         let nextWaterSpot: WaterFishingSpot | null = null;
         if (
           activeToolId === 'tool_rod_wood' &&
           fishingPhase === 'idle' &&
           !isClimbing &&
           !isAirborne &&
+          !isDiving &&
           activeSeatId === null &&
           !jacobOpenRef.current &&
           !monkiOpenRef.current &&
@@ -5400,7 +6168,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             playerY,
             charPos.z,
             rig.root.rotation.y,
-            isValleyMap ? 'valley' : 'island',
+            isCoralMap ? 'coral' : isValleyMap ? 'valley' : 'island',
             inCaveRuntime,
           );
         }
@@ -5415,6 +6183,13 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         let nextZoneKey = '';
         if (stage && activeSeatId === FERRIS_SEAT_ID && ferrisSeat) {
           nextZoneKey = 'ferris-wheel';
+        } else if (
+          coralStage &&
+          !isDiving &&
+          !isAirborne &&
+          Math.hypot(charPos.x - picnicCenter.x, charPos.z - picnicCenter.z) < 2.25
+        ) {
+          nextZoneKey = 'picnic';
         } else if (stage && !isClimbing && !inCaveRuntime && elevRideState === 'idle' && playerY >= 15.8 && playerY < 30.0) {
           if (Math.hypot(charPos.x - picnicCenter.x, charPos.z - picnicCenter.z) < 2.25) {
             nextZoneKey = 'picnic';
@@ -5548,11 +6323,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         jacob?.dispose();
         monki?.dispose();
         pet?.dispose();
+        eggPet?.dispose();
         townNpcs?.dispose();
         bugManager?.dispose();
+        seaManager?.dispose();
         houseStage?.dispose();
         stage?.dispose();
         valleyStage?.dispose();
+        coralStage?.dispose();
         selectionRingGeo.dispose();
         selectionRingMat.dispose();
         woodChipGeo.dispose();
@@ -5617,6 +6395,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         jacobRef.current = null;
         monkiRef.current = null;
         petRef.current = null;
+        eggPetRef.current = null;
         townNpcManagerRef.current = null;
         stageRef.current = null;
       };

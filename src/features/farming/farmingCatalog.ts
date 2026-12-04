@@ -458,6 +458,50 @@ export const KITCHEN_RECIPES: KitchenRecipeDef[] = [
     happinessGain: 34,
     color: '#EC4899',
   },
+  {
+    id: 'dish_coconut_jelly',
+    name: 'Thạch Dừa Non Mát Lạnh',
+    category: 'sweet',
+    cookSeconds: 14,
+    sellPriceXu: 18,
+    ingredients: [
+      { itemId: 'ing_coconut', qty: 1 },
+      { itemId: 'ing_milk', qty: 1 },
+    ],
+    energyGain: 20,
+    happinessGain: 22,
+    color: '#84CC16',
+  },
+  {
+    id: 'dish_coconut_ice_cream',
+    name: 'Kem Dừa Tươi Nhiệt Đới',
+    category: 'sweet',
+    cookSeconds: 16,
+    sellPriceXu: 32,
+    ingredients: [
+      { itemId: 'ing_coconut', qty: 1 },
+      { itemId: 'ing_milk', qty: 1 },
+      { itemId: 'ing_honey', qty: 1 },
+    ],
+    energyGain: 28,
+    happinessGain: 30,
+    color: '#38BDF8',
+  },
+  {
+    id: 'dish_coconut_flan',
+    name: 'Bánh Flan Dừa Caramen',
+    category: 'sweet',
+    cookSeconds: 16,
+    sellPriceXu: 26,
+    ingredients: [
+      { itemId: 'ing_coconut', qty: 1 },
+      { itemId: 'ing_egg', qty: 1 },
+      { itemId: 'ing_milk', qty: 1 },
+    ],
+    energyGain: 25,
+    happinessGain: 26,
+    color: '#F59E0B',
+  },
 ];
 
 export function getKitchenRecipe(dishId: string): KitchenRecipeDef | undefined {
@@ -545,6 +589,9 @@ export function getArtisanRecipe(artId: string): ArtisanRecipeDef | undefined {
 }
 
 const FARM_RAW_XU_PRICES: Record<string, number> = {
+  ing_apple: 2,
+  ing_berry: 2,
+  ing_coconut: 2,
   ing_strawberry: 4,
   ing_flour: 4,
   ing_carrot: 5,
@@ -735,6 +782,11 @@ export const VALLEY_INGREDIENT_DEFS: {
     id: 'ing_honey',
     name: 'Mật Ong Rừng Hoa',
     color: '#F59E0B',
+  },
+  {
+    id: 'ing_coconut',
+    name: 'Dừa Tươi Đảo Hô',
+    color: '#84CC16',
   },
   ...ARTISAN_RECIPES.map((a) => ({
     id: a.id,

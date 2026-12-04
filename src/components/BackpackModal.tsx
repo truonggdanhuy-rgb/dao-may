@@ -8,8 +8,10 @@ import {
   Hand,
   Package,
   Pickaxe,
+  Scissors,
   Sprout,
   UtensilsCrossed,
+  Waves,
   X,
 } from 'lucide-react';
 import {
@@ -18,6 +20,7 @@ import {
   getCropById,
   getKitchenRecipe,
 } from '../features/farming/farmingCatalog';
+import { getMushroomSoupDef } from '../features/mushrooms/mushroomSoupCatalog';
 import {
   MAX_TOOL_STACK,
   MAX_WILD_FRUIT_STACK,
@@ -33,7 +36,7 @@ import {
 import { Item3DIcon } from './Item3DIcon';
 
 export type BackpackTab = 'bag' | 'equip';
-type BagCategoryFilter = 'gather' | 'ingredient' | 'fish' | 'bug' | 'crafted';
+type BagCategoryFilter = 'gather' | 'ingredient' | 'fish' | 'bug' | 'sea' | 'crafted';
 type EquipCategoryFilter = ToolCategory;
 
 interface BackpackModalProps {
@@ -62,9 +65,10 @@ const GATHER_IDS = new Set([
   'mat_diamond',
   'mat_fossil_shell',
   'mat_fossil_clam',
+  'item_egg_elixir',
 ]);
 
-const WILD_FRUIT_IDS = new Set(['ing_apple', 'ing_berry']);
+const WILD_FRUIT_IDS = new Set(['ing_apple', 'ing_berry', 'ing_coconut']);
 
 export const BackpackModal: React.FC<BackpackModalProps> = ({
   open,
@@ -144,11 +148,12 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
       if (qty <= 0) continue;
       if (KITCHEN_RECIPES.some((r) => r.id === id)) continue;
       const def = getKitchenRecipe(id);
+      const soupDef = getMushroomSoupDef(id);
       list.push({
         id,
-        name: def?.name ?? getItemDisplayName(id),
+        name: def?.name ?? soupDef?.name ?? getItemDisplayName(id),
         qty,
-        sellPriceXu: def?.sellPriceXu ?? 20,
+        sellPriceXu: def?.sellPriceXu ?? soupDef?.sellPriceXu ?? 20,
       });
     }
     return list;
@@ -235,14 +240,15 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
           {activeTab === 'bag' ? (
             <div className="space-y-2.5">
-              {/* Single-row 5 category tabs with Túi vườn vs Thành phẩm split */}
-              <div className="flex w-full items-center gap-1">
+              {/* 2-row 6 category tabs including Sinh vật biển */}
+              <div className="grid grid-cols-3 gap-1">
                 {(
                   [
                     ['gather', 'Thu thập'],
                     ['ingredient', 'Túi vườn'],
                     ['fish', 'Giỏ cá'],
                     ['bug', 'Côn trùng'],
+                    ['sea', 'Sinh vật biển'],
                     ['crafted', 'Thành phẩm'],
                   ] as [BagCategoryFilter, string][]
                 ).map(([fid, label]) => (
@@ -250,9 +256,11 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                     key={fid}
                     type="button"
                     onClick={() => setBagFilter(fid)}
-                    className={`flex-1 whitespace-nowrap rounded-lg px-1.5 py-1.5 text-center text-[10px] font-bold transition-colors sm:text-[10.5px] ${
+                    className={`whitespace-nowrap rounded-lg px-1.5 py-1.5 text-center text-[10px] font-bold transition-colors sm:text-[10.5px] ${
                       bagFilter === fid
-                        ? 'bg-[#D98B48] text-white shadow-xs'
+                        ? fid === 'sea'
+                          ? 'bg-[#0E7490] text-white shadow-xs'
+                          : 'bg-[#D98B48] text-white shadow-xs'
                         : 'bg-[#F3E9D8] text-[#5A4E43] hover:bg-[#E8DBC6]'
                     }`}
                   >
@@ -335,6 +343,46 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                           </p>
                           <p className="text-[10px] font-extrabold tabular-nums text-[#92400E]">
                             {bug.xuValue} Xu
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              ) : bagFilter === 'sea' ? (
+                townState.seaBasket.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#A5F3FC] bg-[#ECFEFF] py-10 text-center">
+                    <Waves className="mb-1.5 h-7 w-7 text-[#0891B2]" />
+                    <p className="text-xs font-bold text-[#155E75]">
+                      Chưa bắt được sinh vật biển nào
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {[...townState.seaBasket].reverse().map((sea) => (
+                      <div
+                        key={sea.uid}
+                        className="flex items-center gap-2 rounded-2xl border border-[#BAE6FD] bg-[#F0F9FF] p-2 shadow-xs"
+                      >
+                        <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#FFFDF7]">
+                          <Item3DIcon itemId={sea.seaId} className="h-10 w-10" />
+                          <span
+                            className={`absolute -bottom-1 -right-1 rounded px-1 py-0.5 text-[8.5px] font-extrabold text-white ${
+                              sea.rarity === 'rare' ? 'bg-[#D97706]' : 'bg-[#0E7490]'
+                            }`}
+                          >
+                            {sea.rarity === 'rare' ? 'Hiếm' : 'Thường'}
+                          </span>
+                        </div>
+                        <div className="min-w-0 flex-1 text-left">
+                          <p className="truncate text-[11px] font-extrabold text-[#2D2620]">
+                            {sea.name}
+                          </p>
+                          <p className="text-[10px] font-bold tabular-nums text-[#5A4E43]">
+                            {sea.weightKg.toFixed(2)} kg
+                          </p>
+                          <p className="text-[10px] font-extrabold tabular-nums text-[#92400E]">
+                            {sea.xuValue} Xu
                           </p>
                         </div>
                       </div>
@@ -513,7 +561,7 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                   <div className="space-y-3">
                     <div>
                       <p className="mb-1.5 text-[10.5px] font-extrabold uppercase tracking-wide text-[#A64A2B]">
-                        Món ăn từ Nhà bếp
+                        Món ăn Nhà bếp &amp; Súp Nấm
                       </p>
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                         {dishItems.map((dish) => (
@@ -608,7 +656,12 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                           )}
                           {isFossil && (
                             <span className="mt-0.5 text-[8.5px] font-bold text-[#9A6B2F]">
-                              Đổi quà: Sắp ra mắt
+                              Mua Trứng Sinh Vật
+                            </span>
+                          )}
+                          {item.id === 'item_egg_elixir' && (
+                            <span className="mt-0.5 text-[8.5px] font-bold text-[#047857]">
+                              +25% cấp Trứng SV
                             </span>
                           )}
                         </div>
@@ -784,6 +837,18 @@ export const BackpackModal: React.FC<BackpackModalProps> = ({
                 >
                   <Bug className="h-3 w-3" />
                   <span>Vợt</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEquipFilter('tongs')}
+                  className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10.5px] font-bold ${
+                    equipFilter === 'tongs'
+                      ? 'bg-[#0E7490] text-white'
+                      : 'bg-[#F3E9D8] text-[#5A4E43]'
+                  }`}
+                >
+                  <Scissors className="h-3 w-3" />
+                  <span>Kẹp biển</span>
                 </button>
               </div>
 

@@ -11,6 +11,8 @@ export type FishBodyKind =
   | 'crab'
   | 'shrimp'
   | 'squid'
+  | 'cuttlefish'
+  | 'jellyfish'
   | 'octopus'
   | 'dolphin';
 
@@ -24,7 +26,7 @@ export interface FishDef {
   id: string;
   name: string;
   rarity: FishRarity;
-  habitat?: 'surface' | 'cave';
+  habitat?: 'surface' | 'cave' | 'coral';
   locationHint?: string;
   glowColor?: string;
   bodyKind: FishBodyKind;
@@ -47,6 +49,11 @@ export function getFishLocationHint(fish: FishDef): string {
     return fish.rarity === 'rare'
       ? 'Hồ nước ngầm trong Hang Động (hiếm)'
       : 'Hồ nước ngầm trong Hang Động';
+  }
+  if (fish.habitat === 'coral') {
+    return fish.rarity === 'rare'
+      ? 'Biển Đảo San Hô — câu từ bờ cát hoặc cầu tàu (hiếm)'
+      : 'Biển Đảo San Hô — câu từ bờ cát hoặc cầu tàu';
   }
   return fish.rarity === 'rare'
     ? 'Suối & hồ nước trên Đảo Mây (hiếm)'
@@ -368,6 +375,234 @@ export const FISH_CATALOG: FishDef[] = [
     accentColor: '#FDE047',
     desc: 'Loài mực phát sáng quý hiếm của hồ nước ngầm, đốm sáng nhấp nháy dọc xúc tu.',
   },
+  {
+    id: 'fish_coral_butterfly',
+    name: 'Cá Bướm San Hô',
+    rarity: 'common',
+    habitat: 'coral',
+    bodyKind: 'clownfish',
+    carryMode: 'hand',
+    minWeightKg: 0.28,
+    maxWeightKg: 0.95,
+    pullDurationSec: 1.5,
+    shadowScale: 0.85,
+    bodyColor: '#FACC15',
+    bellyColor: '#FFFBEB',
+    finColor: '#06B6D4',
+    accentColor: '#0F172A',
+    desc: 'Cá bướm vàng rực sọc ngọc hay bơi lượn quanh cầu tàu Đảo San Hô.',
+  },
+  {
+    id: 'fish_coral_tang',
+    name: 'Cá Đuôi Gai Xanh Ngọc',
+    rarity: 'common',
+    habitat: 'coral',
+    bodyKind: 'goldfish',
+    carryMode: 'hand',
+    minWeightKg: 0.45,
+    maxWeightKg: 1.45,
+    pullDurationSec: 1.65,
+    shadowScale: 0.92,
+    bodyColor: '#0284C7',
+    bellyColor: '#E0F2FE',
+    finColor: '#FDE047',
+    accentColor: '#1E293B',
+    desc: 'Sắc xanh lam óng ánh cùng chiếc đuôi vàng chanh nổi bật dưới nắng biển.',
+  },
+  {
+    id: 'fish_coral_red_snapper',
+    name: 'Cá Hồng Rạn San Hô',
+    rarity: 'common',
+    habitat: 'coral',
+    bodyKind: 'carp',
+    carryMode: 'hand',
+    minWeightKg: 1.15,
+    maxWeightKg: 3.6,
+    pullDurationSec: 1.9,
+    shadowScale: 1.12,
+    bodyColor: '#FB7185',
+    bellyColor: '#FFF1F2',
+    finColor: '#F43F5E',
+    desc: 'Chú cá biển thịt ngọt khỏe khoắn ưa vùng nước xanh quanh bãi cát trắng.',
+  },
+  {
+    id: 'fish_coral_lionfish',
+    name: 'Cá Sư Tử Vằn Đỏ',
+    rarity: 'common',
+    habitat: 'coral',
+    bodyKind: 'puffer',
+    carryMode: 'hand',
+    minWeightKg: 0.55,
+    maxWeightKg: 1.85,
+    pullDurationSec: 1.75,
+    shadowScale: 0.98,
+    bodyColor: '#EF4444',
+    bellyColor: '#FFFDF7',
+    finColor: '#DC2626',
+    accentColor: '#7F1D1D',
+    desc: 'Vây xòe sọc đỏ kem lộng lẫy như vũ công giữa rạn san hô.',
+  },
+  {
+    id: 'fish_coral_tuna',
+    name: 'Cá Ngừ Đại Dương',
+    rarity: 'rare',
+    habitat: 'coral',
+    bodyKind: 'carp',
+    carryMode: 'hug',
+    minWeightKg: 9.5,
+    maxWeightKg: 24.0,
+    pullDurationSec: 2.55,
+    shadowScale: 1.65,
+    rareWeight: 28,
+    bodyColor: '#1D4ED8',
+    bellyColor: '#F1F5F9',
+    finColor: '#FBBF24',
+    accentColor: '#0F172A',
+    desc: 'Cá ngừ đại dương thân chắc khỏe lướt cực nhanh ngoài khơi Đảo San Hô!',
+  },
+  {
+    id: 'fish_coral_stingray',
+    name: 'Cá Đuối Đốm Xanh',
+    rarity: 'rare',
+    habitat: 'coral',
+    glowColor: '#22D3EE',
+    bodyKind: 'moonfish',
+    carryMode: 'hug',
+    minWeightKg: 11.2,
+    maxWeightKg: 22.8,
+    pullDurationSec: 2.65,
+    shadowScale: 1.82,
+    rareWeight: 20,
+    bodyColor: '#0E7490',
+    bellyColor: '#ECFEFF',
+    finColor: '#06B6D4',
+    accentColor: '#67E8F9',
+    desc: 'Thân dẹt tròn chấm xanh phát sáng dịu, nặng trĩu vòng tay khi kéo lên bờ!',
+  },
+  {
+    id: 'fish_coral_babyshark',
+    name: 'Cá Mập Vây Trắng',
+    rarity: 'rare',
+    habitat: 'coral',
+    bodyKind: 'dolphin',
+    carryMode: 'hug',
+    minWeightKg: 16.0,
+    maxWeightKg: 32.0,
+    pullDurationSec: 2.9,
+    shadowScale: 2.05,
+    rareWeight: 12,
+    bodyColor: '#3B82F6',
+    bellyColor: '#F8FAFC',
+    finColor: '#1E40AF',
+    accentColor: '#E2E8F0',
+    desc: 'Vua vùng nước xanh Đảo San Hô! Hiền lành nhưng siêu nặng khi kéo câu từ cầu tàu.',
+  },
+  {
+    id: 'fish_coral_nemo',
+    name: 'Cá Hề Nemo',
+    rarity: 'common',
+    habitat: 'coral',
+    bodyKind: 'clownfish',
+    carryMode: 'hand',
+    minWeightKg: 0.14,
+    maxWeightKg: 0.52,
+    pullDurationSec: 1.45,
+    shadowScale: 0.78,
+    bodyColor: '#FF5E1A',
+    bellyColor: '#FFFFFF',
+    finColor: '#FB923C',
+    accentColor: '#18181B',
+    desc: 'Bé cá cam rực ba sọc trắng viền đen tinh nghịch nô đùa giữa khóm hải quỳ.',
+  },
+  {
+    id: 'fish_coral_cuttlefish',
+    name: 'Mực Nang Đảo San Hô',
+    rarity: 'common',
+    habitat: 'coral',
+    bodyKind: 'cuttlefish',
+    carryMode: 'hand',
+    minWeightKg: 0.65,
+    maxWeightKg: 2.15,
+    pullDurationSec: 1.8,
+    shadowScale: 0.96,
+    bodyColor: '#FDBA74',
+    bellyColor: '#FFFBEB',
+    finColor: '#F59E0B',
+    accentColor: '#92400E',
+    desc: 'Thân tròn dẹt vằn sóng caramel với viền vây gợn sóng rất điệu nghệ.',
+  },
+  {
+    id: 'fish_coral_red_squid',
+    name: 'Mực Đỏ Đại Dương',
+    rarity: 'common',
+    habitat: 'coral',
+    bodyKind: 'squid',
+    carryMode: 'hand',
+    minWeightKg: 0.58,
+    maxWeightKg: 2.35,
+    pullDurationSec: 1.85,
+    shadowScale: 1.0,
+    bodyColor: '#DC2626',
+    bellyColor: '#FECACA',
+    finColor: '#B91C1C',
+    accentColor: '#FEF2F2',
+    desc: 'Loài mực đỏ au nhanh nhẹn thường xuất hiện quanh vùng nước sâu gần cầu tàu.',
+  },
+  {
+    id: 'fish_coral_moon_jelly',
+    name: 'Sứa Pha Lê Biển Xanh',
+    rarity: 'common',
+    habitat: 'coral',
+    glowColor: '#67E8F9',
+    bodyKind: 'jellyfish',
+    carryMode: 'hand',
+    minWeightKg: 0.35,
+    maxWeightKg: 1.4,
+    pullDurationSec: 1.6,
+    shadowScale: 0.9,
+    bodyColor: '#38BDF8',
+    bellyColor: '#ECFEFF',
+    finColor: '#A5F3FC',
+    accentColor: '#0284C7',
+    desc: 'Chú sứa trong vắt ánh xanh ngọc lững lờ trôi theo sóng biển Đảo San Hô.',
+  },
+  {
+    id: 'fish_coral_neon_jelly',
+    name: 'Sứa Lửa San Hô',
+    rarity: 'rare',
+    habitat: 'coral',
+    glowColor: '#F472B6',
+    bodyKind: 'jellyfish',
+    carryMode: 'hand',
+    minWeightKg: 0.8,
+    maxWeightKg: 2.9,
+    pullDurationSec: 2.15,
+    shadowScale: 1.32,
+    rareWeight: 26,
+    bodyColor: '#EC4899',
+    bellyColor: '#FDF2F8',
+    finColor: '#FBBF24',
+    accentColor: '#BE185D',
+    desc: 'Loài sứa phát sáng quý hiếm với dải xúc tu ánh hồng vàng lấp lánh như pháo hoa.',
+  },
+  {
+    id: 'fish_coral_red_octopus',
+    name: 'Bạch Tuộc Đỏ Rạn San Hô',
+    rarity: 'rare',
+    habitat: 'coral',
+    bodyKind: 'octopus',
+    carryMode: 'hug',
+    minWeightKg: 3.6,
+    maxWeightKg: 9.4,
+    pullDurationSec: 2.35,
+    shadowScale: 1.5,
+    rareWeight: 24,
+    bodyColor: '#E11D48',
+    bellyColor: '#FFE4E6',
+    finColor: '#BE123C',
+    accentColor: '#FDA4AF',
+    desc: 'Bạch tuộc đỏ rực thông minh với tám xúc tu mềm mại ôm trọn cả vòng tay.',
+  },
 ];
 
 export function getFishDef(fishId: string): FishDef {
@@ -394,6 +629,19 @@ const FISH_XU_RANGES: Record<string, [number, number]> = {
   fish_cave_crystal_carp: [15, 22],
   fish_cave_lantern: [16, 24],
   fish_cave_lumina_squid: [72, 102],
+  fish_coral_butterfly: [13, 16],
+  fish_coral_tang: [15, 19],
+  fish_coral_red_snapper: [17, 22],
+  fish_coral_lionfish: [19, 25],
+  fish_coral_tuna: [64, 78],
+  fish_coral_stingray: [84, 102],
+  fish_coral_babyshark: [118, 140],
+  fish_coral_nemo: [12, 16],
+  fish_coral_cuttlefish: [16, 22],
+  fish_coral_red_squid: [18, 25],
+  fish_coral_moon_jelly: [14, 20],
+  fish_coral_neon_jelly: [54, 74],
+  fish_coral_red_octopus: [62, 86],
 };
 
 export function computeFishXuValue(def: FishDef, weightKg: number): number {
@@ -407,23 +655,30 @@ export function computeFishXuValue(def: FishDef, weightKg: number): number {
     (def.rarity === 'rare'
       ? def.habitat === 'cave'
         ? [72, 102]
-        : [45, 75]
-      : def.habitat === 'cave'
-        ? [14, 23]
+        : def.habitat === 'coral'
+          ? [68, 115]
+          : [45, 75]
+      : def.habitat === 'cave' || def.habitat === 'coral'
+        ? [14, 25]
         : [8, 15]);
   return Math.round(range[0] + ratio * (range[1] - range[0]));
 }
 
-export function rollFishCatch(inCave = false): {
+export function rollFishCatch(
+  inCave = false,
+  mapKind: 'island' | 'valley' | 'coral' = 'island',
+): {
   def: FishDef;
   weightKg: number;
   xuValue: number;
 } {
-  const pool = FISH_CATALOG.filter((f) =>
-    inCave ? f.habitat === 'cave' : f.habitat !== 'cave',
-  );
-  // Rare creatures stay genuinely scarce (~11% surface, ~18% in small cave pool)
-  const wantRare = Math.random() < (inCave ? 0.18 : 0.11);
+  const pool = FISH_CATALOG.filter((f) => {
+    if (inCave) return f.habitat === 'cave';
+    if (mapKind === 'coral') return f.habitat === 'coral';
+    return f.habitat !== 'cave' && f.habitat !== 'coral';
+  });
+  const rareChance = inCave ? 0.18 : mapKind === 'coral' ? 0.16 : 0.11;
+  const wantRare = Math.random() < rareChance;
   const rarePool = pool.filter((f) => f.rarity === 'rare');
   const commonPool = pool.filter((f) => f.rarity === 'common');
 

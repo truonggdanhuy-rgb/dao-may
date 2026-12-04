@@ -1,6 +1,98 @@
 import * as THREE from 'three';
 import { createToonMaterial } from '../../engine/materials';
 import { getMushroomDef } from './mushroomCatalog';
+import { getMushroomSoupDef } from './mushroomSoupCatalog';
+
+export function buildMushroomSoup3DMesh(soupId: string): THREE.Group {
+  const def = getMushroomSoupDef(soupId);
+  const g = new THREE.Group();
+
+  const bowlMat = createToonMaterial(def?.bowlColor ?? '#B46E3C');
+  const bowlInnerMat = createToonMaterial('#FFF7EA');
+  const brothMat = createToonMaterial(def?.brothColor ?? '#F59E0B', {
+    emissive: def?.brothColor ?? '#F59E0B',
+    emissiveIntensity: 0.22,
+  });
+  const garnishMat = createToonMaterial(def?.garnishColor ?? '#E5483F');
+  const herbMat = createToonMaterial('#58B458');
+  const spoonMat = createToonMaterial('#D99B58');
+
+  const pts = [
+    new THREE.Vector2(0.001, 0),
+    new THREE.Vector2(0.09, 0),
+    new THREE.Vector2(0.11, 0.025),
+    new THREE.Vector2(0.165, 0.08),
+    new THREE.Vector2(0.185, 0.145),
+    new THREE.Vector2(0.172, 0.155),
+    new THREE.Vector2(0.15, 0.105),
+    new THREE.Vector2(0.001, 0.095),
+  ];
+  const bowlGeo = new THREE.LatheGeometry(pts, 18);
+  bowlGeo.computeVertexNormals();
+  const bowl = new THREE.Mesh(bowlGeo, bowlMat);
+  g.add(bowl);
+
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.178, 0.014, 8, 20),
+    bowlInnerMat,
+  );
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.148;
+  g.add(rim);
+
+  const broth = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.162, 0.152, 0.022, 18),
+    brothMat,
+  );
+  broth.position.y = 0.125;
+  g.add(broth);
+
+  // Floating mushroom slices & herb bits
+  const slices: [number, number, number, number][] = [
+    [-0.045, 0.139, 0.035, 0.028],
+    [0.052, 0.14, -0.022, 0.024],
+    [-0.015, 0.138, -0.055, 0.022],
+  ];
+  for (const [sx, sy, sz, sr] of slices) {
+    const cap = new THREE.Mesh(
+      new THREE.SphereGeometry(sr, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      garnishMat,
+    );
+    cap.scale.set(1.15, 0.72, 1.0);
+    cap.position.set(sx, sy, sz);
+    g.add(cap);
+  }
+  for (const [hx, hz] of [
+    [0.012, 0.048],
+    [-0.062, -0.028],
+    [0.058, 0.042],
+  ]) {
+    const herb = new THREE.Mesh(new THREE.SphereGeometry(0.014, 7, 6), herbMat);
+    herb.scale.set(1.3, 0.5, 0.8);
+    herb.position.set(hx, 0.14, hz);
+    g.add(herb);
+  }
+
+  // Cute wooden spoon resting on bowl rim
+  const spoonGroup = new THREE.Group();
+  spoonGroup.position.set(0.085, 0.155, -0.045);
+  spoonGroup.rotation.set(0.22, 0.35, -0.45);
+  const handle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.01, 0.013, 0.17, 8),
+    spoonMat,
+  );
+  handle.position.y = 0.07;
+  const scoop = new THREE.Mesh(
+    new THREE.SphereGeometry(0.03, 10, 8),
+    spoonMat,
+  );
+  scoop.scale.set(1.0, 0.42, 1.25);
+  scoop.position.y = -0.02;
+  spoonGroup.add(handle, scoop);
+  g.add(spoonGroup);
+
+  return g;
+}
 
 /**
  * Builds distinct, smooth, cute 3D mushroom silhouettes (no sharp cones or boxy edges):

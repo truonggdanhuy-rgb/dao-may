@@ -15,9 +15,14 @@ import {
   buildBugNetMesh,
   buildDetailedFishingRodMesh,
   buildFish3DMesh,
+  buildTongsMesh,
 } from '../features/fishing/fishingAssets';
 import { buildBugStaticMesh } from '../features/bugs/bugAssets';
-import { buildMushroom3DMesh } from '../features/mushrooms/mushroomAssets';
+import { buildSeaStaticMesh } from '../features/sea/seaAssets';
+import {
+  buildMushroom3DMesh,
+  buildMushroomSoup3DMesh,
+} from '../features/mushrooms/mushroomAssets';
 import {
   buildDish3DMesh,
   buildFarmItem3DMesh,
@@ -36,6 +41,11 @@ export function buildTool3DMesh(toolId: ToolId): THREE.Group {
   }
   if (toolId === 'tool_net_wood') {
     return buildBugNetMesh('wood');
+  }
+  if (toolId === 'tool_tongs_wood') {
+    const tongs = buildTongsMesh();
+    tongs.setOpenAmount(0.42);
+    return tongs.group;
   }
   if (isHoeTool(toolId)) {
     const hoeTier = toolId.endsWith('_gold')
@@ -187,6 +197,15 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
     return net;
   }
 
+  if (itemId === 'tool_tongs_wood') {
+    const tongs = buildTongsMesh();
+    tongs.setOpenAmount(0.45);
+    tongs.group.position.set(0, 0, -0.2);
+    tongs.group.rotation.set(0.55, -0.58, 0.25);
+    tongs.group.scale.setScalar(1.05);
+    return tongs.group;
+  }
+
   if (itemId.startsWith('fish_')) {
     const fish = buildFish3DMesh(itemId);
     fish.rotation.set(0.18, -Math.PI * 0.35, 0.12);
@@ -199,11 +218,24 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
     return bug;
   }
 
+  if (itemId.startsWith('sea_')) {
+    const sea = buildSeaStaticMesh(itemId);
+    sea.rotation.set(0.24, -Math.PI * 0.26, 0.08);
+    return sea;
+  }
+
   if (itemId.startsWith('mushroom_')) {
     const mush = buildMushroom3DMesh(itemId);
     mush.scale.setScalar(1.18);
     mush.rotation.set(0.18, -0.35, 0);
     return mush;
+  }
+
+  if (itemId.startsWith('soup_')) {
+    const soup = buildMushroomSoup3DMesh(itemId);
+    soup.scale.setScalar(1.22);
+    soup.rotation.set(0.28, 0.42, 0);
+    return soup;
   }
 
   if (itemId.startsWith('dish_') || itemId.startsWith('meal_')) {
@@ -566,6 +598,34 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
       break;
     }
 
+    case 'ing_coconut': {
+      const husk = new THREE.Mesh(
+        new THREE.SphereGeometry(0.155, 14, 10),
+        createToonMaterial('#65A30D'),
+      );
+      husk.scale.set(1.02, 1.12, 1.02);
+      husk.position.y = 0.165;
+      const shell = new THREE.Mesh(
+        new THREE.SphereGeometry(0.135, 12, 9),
+        createToonMaterial('#7C4B2C'),
+      );
+      shell.position.set(0, 0.145, 0.032);
+      const cap = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.052, 0.068, 0.04, 7),
+        createToonMaterial('#3F6212'),
+      );
+      cap.position.y = 0.33;
+      const leaf = new THREE.Mesh(
+        new THREE.SphereGeometry(0.06, 8, 6),
+        createToonMaterial('#4ADE80'),
+      );
+      leaf.scale.set(1.35, 0.32, 0.65);
+      leaf.position.set(0.055, 0.335, 0);
+      leaf.rotation.z = 0.32;
+      g.add(husk, shell, cap, leaf);
+      break;
+    }
+
     case 'ing_honey': {
       const jar = new THREE.Mesh(
         new THREE.CylinderGeometry(0.13, 0.15, 0.25, 12),
@@ -652,6 +712,39 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
       bone.position.set(0, 0.21, 0.02);
       bone.rotation.y = 0.35;
       g.add(bowl, bone);
+      break;
+    }
+
+    case 'item_egg_elixir': {
+      const flask = new THREE.Mesh(
+        new THREE.SphereGeometry(0.145, 16, 12),
+        createToonMaterial('#10B981', {
+          emissive: '#059669',
+          emissiveIntensity: 0.35,
+        }),
+      );
+      flask.scale.set(1.0, 0.92, 0.95);
+      flask.position.y = 0.13;
+      const neck = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.072, 0.09, 12),
+        createToonMaterial('#D1FAE5'),
+      );
+      neck.position.y = 0.27;
+      const cork = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.052, 0.046, 0.06, 10),
+        createToonMaterial('#B45309'),
+      );
+      cork.position.y = 0.33;
+      const goldRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.148, 0.016, 8, 18),
+        createToonMaterial('#FACC15', {
+          emissive: '#EAB308',
+          emissiveIntensity: 0.4,
+        }),
+      );
+      goldRing.rotation.x = Math.PI * 0.44;
+      goldRing.position.y = 0.14;
+      g.add(flask, neck, cork, goldRing);
       break;
     }
 

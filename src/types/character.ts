@@ -12,6 +12,10 @@ export type TopOption =
 
 export type BottomOption = 'adventure-shorts' | 'pleated-skirt' | 'comfy-pants';
 
+export type SetOption = 'none' | 'office-female' | 'office-male';
+
+export type ShoesOption = 'none' | 'office-female' | 'office-male';
+
 export type HatOption = 'none' | 'pot-hat' | 'straw-hat' | 'beret';
 
 export type PropOption =
@@ -24,7 +28,7 @@ export type PropOption =
 
 export type MountTier = 'A';
 
-export type MountOption = 'none' | 'roller-skates';
+export type MountOption = 'none' | 'roller-skates' | 'dragon-poke';
 
 export interface OutfitConfig {
   furColor: string;
@@ -33,6 +37,8 @@ export interface OutfitConfig {
   topColor: string;
   bottom: BottomOption;
   bottomColor: string;
+  set?: SetOption;
+  shoes?: ShoesOption;
   hat: HatOption;
   prop: PropOption;
   mount: MountOption;
@@ -58,6 +64,8 @@ export const CHARACTER_PRESETS: Record<CharacterSpecies, CharacterPresetInfo> = 
       topColor: '#16A39A',
       bottom: 'adventure-shorts',
       bottomColor: '#5C4033',
+      set: 'none',
+      shoes: 'none',
       hat: 'none',
       prop: 'none',
       mount: 'none',
@@ -80,6 +88,8 @@ export const CHARACTER_PRESETS: Record<CharacterSpecies, CharacterPresetInfo> = 
       topColor: '#F08A82',
       bottom: 'adventure-shorts',
       bottomColor: '#6E8EC9',
+      set: 'none',
+      shoes: 'none',
       hat: 'none',
       prop: 'none',
       mount: 'none',
@@ -130,6 +140,18 @@ export const BOTTOM_COLOR_SWATCHES: { label: string; color: string }[] = [
   { label: 'Đỏ Đô', color: '#9E424A' },
 ];
 
+export const SET_OPTIONS: { id: SetOption; label: string; desc: string }[] = [
+  { id: 'none', label: 'Đồ lẻ', desc: 'Phối áo & quần rời' },
+  { id: 'office-female', label: 'Công Sở Nữ', desc: 'Sơ mi trắng thắt nơ & chân váy' },
+  { id: 'office-male', label: 'Công Sở Nam', desc: 'Sơ mi trắng cà vạt & quần đen dài' },
+];
+
+export const SHOES_OPTIONS: { id: ShoesOption; label: string; desc: string }[] = [
+  { id: 'none', label: 'Giày Cơ Bản', desc: 'Giày mặc định theo nhân vật' },
+  { id: 'office-female', label: 'Giày Công Sở Nữ', desc: 'Giày quai mảnh thanh lịch & tất trắng' },
+  { id: 'office-male', label: 'Giày Công Sở Nam', desc: 'Giày tây đen lịch lãm & tất trắng' },
+];
+
 export const HAT_OPTIONS: { id: HatOption; label: string }[] = [
   { id: 'none', label: 'Không mũ' },
   { id: 'pot-hat', label: 'Mũ Nồi Đất' },
@@ -153,6 +175,7 @@ export const MOUNT_OPTIONS: {
 }[] = [
   { id: 'none', label: 'Đi bộ' },
   { id: 'roller-skates', label: 'Bánh xe patin', tier: 'A' },
+  { id: 'dragon-poke', label: 'Rồng Poke (Cấp 3)', tier: 'A' },
 ];
 
 export const CAMERA_PRESETS: { id: CameraPreset; label: string }[] = [

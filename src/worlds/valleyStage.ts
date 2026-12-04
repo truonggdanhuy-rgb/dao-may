@@ -58,6 +58,7 @@ export interface ValleyStage {
     actorRadius?: number,
     currentY?: number,
     airHeight?: number,
+    isDragonFlying?: boolean,
   ) => { x: number; z: number };
   getSpawnPoint: () => { x: number; y: number; z: number };
   getBalloonAnchor: () => BalloonAnchorInfo;
@@ -2211,9 +2212,16 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     actorRadius = 0.36,
     currentY = 0,
     airHeight = 0,
+    isDragonFlying = false,
   ): { x: number; z: number } => {
     let rx = x;
     let rz = z;
+
+    if (isDragonFlying) {
+      rx = THREE.MathUtils.clamp(rx, -13.4, 15.2);
+      rz = THREE.MathUtils.clamp(rz, -10.8, 10.4);
+      return { x: rx, z: rz };
+    }
 
     for (const col of circleColliders) {
       if (
@@ -2252,7 +2260,7 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     }
 
     const onBridge = getValleyBridgeY(rx, rz) !== null;
-    if (!onBridge) {
+    if (!onBridge && airHeight <= 0.25) {
       const wd = getValleyWaterDist(rx, rz);
       if (wd < 1.04) {
         const cx = valleyBrookCenterX(rz);

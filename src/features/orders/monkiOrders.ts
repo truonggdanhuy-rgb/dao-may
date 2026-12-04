@@ -37,10 +37,9 @@ export interface MonkiOrderSlot {
 }
 
 const FARM_CROP_ITEM_IDS = CROP_CATALOG.map((c) => c.harvestItemId);
+const WILD_FRUIT_ITEM_IDS = ['ing_apple', 'ing_berry', 'ing_coconut'];
 const LIVESTOCK_ITEM_IDS = ['ing_egg', 'ing_milk', 'ing_wool', 'ing_honey'];
-const FARM_ARTISAN_ITEM_IDS = ARTISAN_RECIPES.filter(
-  (a) => a.id !== 'art_apple_juice',
-).map((a) => a.id);
+const FARM_ARTISAN_ITEM_IDS = ARTISAN_RECIPES.map((a) => a.id);
 const KITCHEN_DISH_ITEM_IDS = KITCHEN_RECIPES.map((k) => k.id);
 
 const ORDER_TITLES = [
@@ -67,12 +66,18 @@ export function generateMonkiOrder(): MonkiOrder {
   };
 
   if (roll < 0.34) {
-    // 2-3 Farm Crops / Flowers (qty 1..3)
+    // 2-3 Farm Crops / Flowers / Wild Fruits (qty 1..3)
+    const cropAndFruitPool = [...FARM_CROP_ITEM_IDS, ...WILD_FRUIT_ITEM_IDS];
     const numKinds = Math.random() < 0.55 ? 2 : 3;
     for (let i = 0; i < numKinds; i++) {
-      const id = pickRandom(FARM_CROP_ITEM_IDS);
+      const id = pickRandom(cropAndFruitPool);
       if (!picked.has(id)) {
-        const qty = id === 'ing_pumpkin' ? 1 : 1 + Math.floor(Math.random() * 2);
+        const qty =
+          id === 'ing_pumpkin'
+            ? 1
+            : WILD_FRUIT_ITEM_IDS.includes(id)
+              ? 2 + Math.floor(Math.random() * 2)
+              : 1 + Math.floor(Math.random() * 2);
         addItem(id, qty);
       }
     }
@@ -80,16 +85,24 @@ export function generateMonkiOrder(): MonkiOrder {
       addItem(pickRandom(LIVESTOCK_ITEM_IDS), 1);
     }
   } else if (roll < 0.68) {
-    // 1 Kitchen Dish + 1 Farm Crop / Livestock item
+    // 1 Kitchen Dish + 1 Farm Crop / Wild Fruit / Livestock item
     addItem(pickRandom(KITCHEN_DISH_ITEM_IDS), 1);
-    const secondPool = Math.random() < 0.6 ? FARM_CROP_ITEM_IDS : LIVESTOCK_ITEM_IDS;
+    const secondPool =
+      Math.random() < 0.5
+        ? FARM_CROP_ITEM_IDS
+        : Math.random() < 0.5
+          ? WILD_FRUIT_ITEM_IDS
+          : LIVESTOCK_ITEM_IDS;
     const secondId = pickRandom(secondPool);
     addItem(secondId, secondId === 'ing_pumpkin' ? 1 : 1 + Math.floor(Math.random() * 2));
   } else {
-    // 1 Artisan Good + 1 Farm / Livestock item (or 2 Dishes)
+    // 1 Artisan Good + 1 Farm / Fruit / Livestock item (or 2 Dishes)
     if (Math.random() < 0.72) {
       addItem(pickRandom(FARM_ARTISAN_ITEM_IDS), 1);
-      addItem(pickRandom([...FARM_CROP_ITEM_IDS, ...LIVESTOCK_ITEM_IDS]), 1);
+      addItem(
+        pickRandom([...FARM_CROP_ITEM_IDS, ...WILD_FRUIT_ITEM_IDS, ...LIVESTOCK_ITEM_IDS]),
+        1,
+      );
     } else {
       const d1 = pickRandom(KITCHEN_DISH_ITEM_IDS);
       const d2 = pickRandom(KITCHEN_DISH_ITEM_IDS);

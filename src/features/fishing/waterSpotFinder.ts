@@ -26,9 +26,10 @@ export interface WaterFishingSpot {
   waterX: number;
   waterY: number;
   waterZ: number;
-  plateau: 'lower' | 'upper' | 'valley' | 'cave';
+  plateau: 'lower' | 'upper' | 'valley' | 'cave' | 'coral';
 }
 
+export const CORAL_WATER_Y = 0.0;
 const LOWER_WATER_Y = -0.34;
 
 // Obstacles in lower brook/pond where fish shadow & bobber must NOT overlap
@@ -113,6 +114,17 @@ function isCaveOpenWater(wx: number, wz: number): boolean {
   return nx * nx + nz * nz <= 1.0;
 }
 
+function isCoralOpenWater(wx: number, wz: number): boolean {
+  const r = Math.hypot(wx, wz);
+  // Open lagoon & reef ring outside sandy island shoreline (r ~ 10.2..48.0)
+  if (r < 10.2 || r > 48.0) return false;
+  // Keep clear of wooden pier deck corridor on the East shore (+X, z ~ 0)
+  if (wx >= 7.6 && wx <= 16.4 && Math.abs(wz) <= 1.45) return false;
+  // Keep clear of moored Cloud Boat hull near pier end
+  if (Math.hypot(wx - 17.8, wz + 2.4) < 2.2) return false;
+  return true;
+}
+
 /**
  * Finds a clear open-water fishing spot near the player (preferring forward gaze direction)
  * that has enough unobstructed water area to display a swimming fish shadow.
@@ -123,7 +135,7 @@ export function findWaterFishingSpot(
   py: number,
   pz: number,
   playerYaw: number,
-  mapKind: 'island' | 'valley' = 'island',
+  mapKind: 'island' | 'valley' | 'coral' = 'island',
   inCave = false,
 ): WaterFishingSpot | null {
   if (inCave) {
@@ -143,6 +155,31 @@ export function findWaterFishingSpot(
         const wz = pz + cosD * dist;
         if (isCaveOpenWater(wx, wz)) {
           return { waterX: wx, waterY: CAVE_POND_WATER_Y, waterZ: wz, plateau: 'cave' };
+        }
+      }
+    }
+    return null;
+  }
+
+  if (mapKind === 'coral') {
+    // Only cast while standing on shore, shallow edge, or wooden pier (not while diving deep)
+    if (py < -0.35 || py > 3.5) return null;
+    const onPier = px >= 7.2 && px <= 16.2 && Math.abs(pz) <= 1.5;
+    const r = Math.hypot(px, pz);
+    if (!onPier && (r < 6.2 || r > 11.2)) return null;
+
+    const angleOffsets = [0, 0.35, -0.35, 0.72, -0.72, 1.15, -1.15, 1.6, -1.6];
+    const distSteps = [2.35, 2.95, 1.85, 3.55];
+    for (let a = 0; a < angleOffsets.length; a++) {
+      const dir = playerYaw + angleOffsets[a];
+      const sinD = Math.sin(dir);
+      const cosD = Math.cos(dir);
+      for (let d = 0; d < distSteps.length; d++) {
+        const dist = distSteps[d];
+        const wx = px + sinD * dist;
+        const wz = pz + cosD * dist;
+        if (isCoralOpenWater(wx, wz)) {
+          return { waterX: wx, waterY: CORAL_WATER_Y, waterZ: wz, plateau: 'coral' };
         }
       }
     }
@@ -218,8 +255,9 @@ export function findWaterFishingSpot(
 export function isOpenWaterPoint(
   wx: number,
   wz: number,
-  plateau: 'lower' | 'upper' | 'valley' | 'cave',
+  plateau: 'lower' | 'upper' | 'valley' | 'cave' | 'coral',
 ): boolean {
+  if (plateau === 'coral') return isCoralOpenWater(wx, wz);
   if (plateau === 'cave') return isCaveOpenWater(wx, wz);
   if (plateau === 'valley') return isValleyOpenWater(wx, wz);
   return plateau === 'lower'

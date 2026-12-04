@@ -903,6 +903,119 @@ export function buildFish3DMesh(fishId: string): THREE.Group {
       break;
     }
 
+    case 'jellyfish': {
+      const bellMat = createToonMaterial(def.bodyColor, {
+        transparent: true,
+        opacity: 0.84,
+        ...(def.glowColor ? { emissive: def.glowColor, emissiveIntensity: 0.45 } : {}),
+      });
+      const bell = new THREE.Mesh(
+        new THREE.SphereGeometry(0.165, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
+        bellMat,
+      );
+      bell.scale.set(1.06, 0.88, 1.06);
+      bell.position.y = 0.04;
+      g.add(bell);
+
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), finMat);
+      core.scale.set(1.0, 0.72, 1.0);
+      core.position.y = 0.055;
+      g.add(core);
+
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.016, 7, 22), finMat);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.y = 0.015;
+      g.add(rim);
+
+      for (let t = 0; t < 8; t++) {
+        const ang = (t / 8) * Math.PI * 2;
+        const rad = t % 2 === 0 ? 0.11 : 0.055;
+        const cx = Math.cos(ang) * rad;
+        const cz = Math.sin(ang) * rad;
+        const len = t % 2 === 0 ? 0.24 : 0.30;
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(cx, 0.01, cz),
+          new THREE.Vector3(cx * 1.18, -len * 0.48, cz * 1.18),
+          new THREE.Vector3(cx * 0.76, -len, cz * 0.76),
+        ]);
+        const arm = new THREE.Mesh(
+          new THREE.TubeGeometry(curve, 10, t % 2 === 0 ? 0.011 : 0.016, 6, false),
+          t % 2 === 0 ? bellyMat : finMat,
+        );
+        g.add(arm);
+      }
+      addEyes(0.056, 0.076, 0.142, 0.022, 0.22);
+      break;
+    }
+
+    case 'cuttlefish': {
+      // Plump striped oval cuttlefish mantle + wavy undulating side-skirt fin
+      const mantle = buildTwoToneTorsoMesh(
+        [
+          [0.001, -0.22],
+          [0.075, -0.19],
+          [0.125, -0.07],
+          [0.132, 0.06],
+          [0.088, 0.14],
+          [0.001, 0.155],
+        ],
+        1.05,
+        0.72,
+        1.0,
+        def.bodyColor,
+        def.bellyColor,
+        -0.018,
+        22,
+        def.glowColor,
+      );
+      g.add(mantle);
+
+      // Zebra stripes across dorsal mantle
+      for (const sz of [-0.11, -0.04, 0.03, 0.09]) {
+        const stripe = new THREE.Mesh(
+          new THREE.TorusGeometry(0.086 - Math.abs(sz) * 0.2, 0.011, 6, 16, Math.PI * 0.9),
+          accentMat,
+        );
+        stripe.scale.set(1.06, 0.74, 1);
+        stripe.rotation.z = -Math.PI * 0.45;
+        stripe.position.set(0, 0.02, sz);
+        g.add(stripe);
+      }
+
+      // Wavy continuous side-skirt fin ribbon
+      const skirt = new THREE.Mesh(
+        new THREE.TorusGeometry(0.135, 0.016, 6, 26),
+        finMat,
+      );
+      skirt.rotation.x = Math.PI / 2;
+      skirt.scale.set(1.12, 1.38, 0.42);
+      skirt.position.set(0, 0.0, -0.03);
+      g.add(skirt);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.082, 12, 8), bodyMat);
+      head.scale.set(1.02, 0.76, 0.92);
+      head.position.set(0, 0.0, 0.165);
+      g.add(head);
+
+      // Plump short arms + 2 longer feeding tentacles
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const isLong = i === 1 || i === 4;
+        const armCurve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(Math.cos(a) * 0.04, Math.sin(a) * 0.03, 0.19),
+          new THREE.Vector3(Math.cos(a) * 0.06, Math.sin(a) * 0.04, isLong ? 0.34 : 0.27),
+        ]);
+        g.add(
+          new THREE.Mesh(
+            new THREE.TubeGeometry(armCurve, 8, isLong ? 0.011 : 0.015, 6, false),
+            i % 2 === 0 ? finMat : bodyMat,
+          ),
+        );
+      }
+      addEyes(0.072, 0.022, 0.165, 0.024, 0.34);
+      break;
+    }
+
     case 'puffer': {
       const pufferGeo = new THREE.SphereGeometry(0.158, 22, 16);
       pufferGeo.scale(1.04, 0.96, 1.08);
@@ -1578,4 +1691,126 @@ export function buildBugNetMesh(skinId: BugNetSkinId = 'wood'): THREE.Group {
 
   g.add(headGroup);
   return g;
+}
+
+export interface TongsRigResult {
+  group: THREE.Group;
+  armLeft: THREE.Group;
+  armRight: THREE.Group;
+  setOpenAmount: (openAmount: number) => void;
+}
+
+/**
+ * Builds giant two-handed scissor-tongs ("Kẹp giống kéo nhưng to") anchored between both hands (0,0,0),
+ * pivot rivet at z = +0.24, extending to z = +0.86 with serrated brass-tipped jaws.
+ */
+export function buildTongsMesh(): TongsRigResult {
+  const g = new THREE.Group();
+
+  const steelMat = createToonMaterial('#E2E8F0');
+  const steelDarkMat = createToonMaterial('#94A3B8');
+  const brassMat = createToonMaterial('#F59E0B');
+  const gripWoodMat = createToonMaterial('#C68B56');
+  const rubberMat = createToonMaterial('#EA580C');
+
+  // Center scissor hinge rivet at (0, 0, 0.24)
+  const hingePosZ = 0.24;
+  const rivet = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.036, 0.036, 0.056, 14),
+    brassMat,
+  );
+  rivet.position.set(0, 0, hingePosZ);
+  g.add(rivet);
+
+  const rivetCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.026, 10, 8),
+    steelDarkMat,
+  );
+  rivetCap.scale.set(1, 0.45, 1);
+  rivetCap.position.set(0, 0.028, hingePosZ);
+  g.add(rivetCap);
+
+  const buildCrossedArm = (side: 1 | -1): THREE.Group => {
+    // side = 1: handle sits on -X (character right hand), blade crosses to +X
+    // side = -1: handle sits on +X (character left hand), blade crosses to -X
+    const pivot = new THREE.Group();
+    pivot.position.set(0, side * 0.011, hingePosZ);
+
+    // Handle shaft from pivot back to twin finger loop
+    const handleCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(-side * 0.072, 0, -0.14),
+      new THREE.Vector3(-side * 0.125, 0, -0.27),
+    ]);
+    const handleShaft = new THREE.Mesh(
+      new THREE.TubeGeometry(handleCurve, 12, 0.021, 8, false),
+      gripWoodMat,
+    );
+    pivot.add(handleShaft);
+
+    // Grippable finger-loop ring at end of scissor handle
+    const loopRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.056, 0.017, 10, 18),
+      rubberMat,
+    );
+    loopRing.rotation.x = Math.PI / 2;
+    loopRing.position.set(-side * 0.145, 0, -0.325);
+    pivot.add(loopRing);
+
+    // Flat metallic scissor blade extending forward along +Z and curving slightly inward at claw tip
+    const bladeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(side * 0.048, 0, 0.21),
+      new THREE.Vector3(side * 0.068, 0, 0.42),
+      new THREE.Vector3(side * 0.024, 0, 0.59),
+    ]);
+    const bladeShaft = new THREE.Mesh(
+      new THREE.TubeGeometry(bladeCurve, 16, 0.018, 8, false),
+      steelMat,
+    );
+    bladeShaft.scale.set(1.25, 0.62, 1);
+    pivot.add(bladeShaft);
+
+    // Cupped serrated pincer tip pad at jaw end for grabbing crabs, shells & coral
+    const clawTip = new THREE.Mesh(
+      new THREE.SphereGeometry(0.036, 12, 8),
+      brassMat,
+    );
+    clawTip.scale.set(0.85, 0.65, 1.55);
+    clawTip.position.set(side * 0.018, 0, 0.61);
+    clawTip.rotation.y = -side * 0.28;
+    pivot.add(clawTip);
+
+    // Inner grip serrations along front jaw
+    for (let i = 0; i < 3; i++) {
+      const tooth = new THREE.Mesh(
+        new THREE.ConeGeometry(0.011, 0.024, 5),
+        steelDarkMat,
+      );
+      tooth.rotation.z = side * (Math.PI / 2);
+      tooth.position.set(side * (0.04 - i * 0.008), 0, 0.43 + i * 0.052);
+      pivot.add(tooth);
+    }
+
+    return pivot;
+  };
+
+  const armLeft = buildCrossedArm(1);
+  const armRight = buildCrossedArm(-1);
+  g.add(armLeft, armRight);
+
+  const setOpenAmount = (openAmount: number) => {
+    const t = THREE.MathUtils.clamp(openAmount, 0, 1);
+    const angle = 0.02 + t * 0.42;
+    armLeft.rotation.y = angle;
+    armRight.rotation.y = -angle;
+  };
+  setOpenAmount(0.28);
+
+  return {
+    group: g,
+    armLeft,
+    armRight,
+    setOpenAmount,
+  };
 }

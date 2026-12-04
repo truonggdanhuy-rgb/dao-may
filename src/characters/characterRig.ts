@@ -11,13 +11,24 @@ import {
   buildBugNetMesh,
   buildDetailedFishingRodMesh,
   buildFish3DMesh,
+  buildTongsMesh,
   FishingRodRigResult,
+  TongsRigResult,
 } from '../features/fishing/fishingAssets';
 import { CatchCarryMode } from '../features/fishing/fishingCatalog';
 import { buildBugStaticMesh } from '../features/bugs/bugAssets';
-import { buildMushroom3DMesh } from '../features/mushrooms/mushroomAssets';
+import { buildSeaStaticMesh } from '../features/sea/seaAssets';
+import {
+  buildMushroom3DMesh,
+  buildMushroomSoup3DMesh,
+} from '../features/mushrooms/mushroomAssets';
 import { buildDish3DMesh, buildCropHold3DMesh, buildWateringCanMesh } from '../features/farming/farmingAssets';
 import type { CropMutationVariant } from '../features/farming/farmingCatalog';
+import {
+  animateCreatureModel,
+  buildCreatureStageMesh,
+  CreatureModelHandle,
+} from '../features/creatures/creatureModels';
 
 function disposeGroupChildren(group: THREE.Group) {
   while (group.children.length > 0) {
@@ -67,11 +78,15 @@ export class CritterCharacterRig {
   private readonly legRightOutfitGroup = new THREE.Group();
   private readonly legLeftOutfitGroup = new THREE.Group();
   private readonly hatAnchor = new THREE.Group();
+  private readonly diveGearGroup = new THREE.Group();
   private readonly handAnchorRight = new THREE.Group();
+  private readonly twoHandAnchor = new THREE.Group();
   private readonly backAnchor = new THREE.Group();
   private readonly caughtFishAnchor = new THREE.Group();
   private readonly mountRightGroup = new THREE.Group();
   private readonly mountLeftGroup = new THREE.Group();
+  private readonly dragonMountGroup = new THREE.Group();
+  private dragonMountHandle: CreatureModelHandle | null = null;
   private readonly skateWheels: THREE.Object3D[] = [];
   private mountVisibleCurrent = false;
   private skateWheelSpinAngle = 0;
@@ -80,16 +95,17 @@ export class CritterCharacterRig {
   private umbrellaStemGroup: THREE.Group | null = null;
   private activeToolGroup: THREE.Group | null = null;
   private rodRig: FishingRodRigResult | null = null;
+  private tongsRig: TongsRigResult | null = null;
   private equippedToolId: ToolId | null = null;
   private holdingWorldWateringCan = false;
-  private swingKind: 'chop' | 'chop-mushroom' | 'mine' | 'net-catch' | 'hoe' | 'water' | null = null;
+  private swingKind: 'chop' | 'chop-mushroom' | 'mine' | 'net-catch' | 'tongs-catch' | 'hoe' | 'water' | null = null;
   private swingElapsed = 0;
   private swingDuration = 0.62;
   private fishingPose: 'none' | 'cast' | 'wait' | 'pull' | 'caught' = 'none';
   private fishingPoseElapsed = 0;
   private rodBendTarget = 0;
   private rodBendCurrent = 0;
-  private caughtKind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom' | 'fossil' | null = null;
+  private caughtKind: 'fish' | 'bug' | 'sea' | 'dish' | 'crop' | 'mushroom' | 'fossil' | null = null;
   private caughtFishId: string | null = null;
   private caughtCarryMode: CatchCarryMode = 'hand';
   private caughtMutation: CropMutationVariant = 'normal';
@@ -166,6 +182,9 @@ export class CritterCharacterRig {
     this.handAnchorRight.position.set(-0.015, -0.265, 0.035);
     this.armCharRightPivot.add(this.handAnchorRight);
 
+    this.twoHandAnchor.position.set(0, 0.24, 0.30);
+    this.torsoGroup.add(this.twoHandAnchor);
+
     this.backAnchor.position.set(0, 0.24, -0.23);
     this.torsoGroup.add(this.backAnchor);
 
@@ -184,7 +203,9 @@ export class CritterCharacterRig {
     this.legCharLeftPivot.add(this.legLeftOutfitGroup);
     this.legCharRightPivot.add(this.mountRightGroup);
     this.legCharLeftPivot.add(this.mountLeftGroup);
-    this.headPivot.add(this.hatAnchor);
+    this.root.add(this.dragonMountGroup);
+    this.diveGearGroup.visible = false;
+    this.headPivot.add(this.hatAnchor, this.diveGearGroup);
   }
 
   private buildFlushCuteEye(
@@ -263,6 +284,7 @@ export class CritterCharacterRig {
     disposeGroupChildren(this.earLeftPivot);
     disposeGroupChildren(this.earRightPivot);
     disposeGroupChildren(this.tailPivot);
+    disposeGroupChildren(this.diveGearGroup);
 
     this.clearAnatomyFromPivot(this.legCharRightPivot, this.legRightOutfitGroup);
     this.clearAnatomyFromPivot(this.legCharLeftPivot, this.legLeftOutfitGroup);
@@ -273,9 +295,6 @@ export class CritterCharacterRig {
     const furMat = createToonMaterial(outfit.furColor);
     const secMat = createToonMaterial(outfit.secondaryFurColor);
     const darkInkMat = createToonMaterial('#2A1B14');
-    const shoeMat = createToonMaterial(
-      species === 'dog' ? '#6B442A' : '#CF788C',
-    );
     const blushMat = createToonMaterial(
       species === 'rabbit' ? '#F8A9BC' : '#EEA08A',
     );
@@ -306,25 +325,17 @@ export class CritterCharacterRig {
 
     this.torsoGroup.add(this.bodyGroup);
 
-    // 2. Legs & Single-Piece Soleless Footwear
-    const buildLegAndShoe = (pivot: THREE.Group) => {
+    // 2. Legs (Footwear built dynamically in applyOutfit)
+    const buildLeg = (pivot: THREE.Group) => {
       const legMesh = new THREE.Mesh(
         new THREE.CapsuleGeometry(0.072, 0.13, 8, 14),
         furMat,
       );
       legMesh.position.set(0, -0.145, 0);
       pivot.add(legMesh);
-
-      const shoeMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(0.098, 20, 14),
-        shoeMat,
-      );
-      shoeMesh.scale.set(0.98, 0.78, 1.3);
-      shoeMesh.position.set(0, -0.305, 0.042);
-      pivot.add(shoeMesh);
     };
-    buildLegAndShoe(this.legCharRightPivot);
-    buildLegAndShoe(this.legCharLeftPivot);
+    buildLeg(this.legCharRightPivot);
+    buildLeg(this.legCharLeftPivot);
 
     // 3. Arms & Mitten Paws
     const buildArmAndPaw = (pivot: THREE.Group, isNegativeX: boolean) => {
@@ -432,6 +443,75 @@ export class CritterCharacterRig {
     this.rightEye.group.rotation.set(-0.08, 0.34, 0);
 
     this.headPivot.add(this.leftEye.group, this.rightEye.group);
+
+    // 6b. Cozy Diving Goggles & Snorkel Gear (toggled on automatically underwater)
+    const goggleFrameMat = createToonMaterial('#38BDF8');
+    const goggleStrapMat = createToonMaterial('#0284C7');
+    const goggleLensMat = new THREE.MeshStandardMaterial({
+      color: '#CFFAFE',
+      roughness: 0.14,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.56,
+    });
+    const snorkelTubeMat = createToonMaterial('#FB7185');
+    const snorkelTipMat = createToonMaterial('#FACC15');
+
+    const goggleLensY = eyeY + 0.008;
+    const goggleLensZ = eyeZ + 0.044;
+    const lensRingGeo = new THREE.TorusGeometry(0.082, 0.015, 10, 22);
+    const lensDiscGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.014, 18);
+    lensDiscGeo.rotateX(Math.PI / 2);
+
+    const goggleL = new THREE.Group();
+    goggleL.position.set(-eyeX, goggleLensY, goggleLensZ);
+    goggleL.rotation.set(-0.08, -0.32, 0);
+    goggleL.add(new THREE.Mesh(lensRingGeo, goggleFrameMat));
+    goggleL.add(new THREE.Mesh(lensDiscGeo, goggleLensMat));
+
+    const goggleR = new THREE.Group();
+    goggleR.position.set(eyeX, goggleLensY, goggleLensZ);
+    goggleR.rotation.set(-0.08, 0.32, 0);
+    goggleR.add(new THREE.Mesh(lensRingGeo, goggleFrameMat));
+    goggleR.add(new THREE.Mesh(lensDiscGeo, goggleLensMat));
+
+    const noseBridge = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.012, 0.072, 4, 8),
+      goggleFrameMat,
+    );
+    noseBridge.rotation.z = Math.PI / 2;
+    noseBridge.position.set(0, goggleLensY + 0.008, goggleLensZ + 0.016);
+
+    const strapRadiusX = species === 'rabbit' ? 0.388 : 0.415;
+    const goggleStrap = new THREE.Mesh(
+      new THREE.TorusGeometry(strapRadiusX, 0.016, 8, 30),
+      goggleStrapMat,
+    );
+    goggleStrap.rotation.x = Math.PI / 2;
+    goggleStrap.position.set(0, goggleLensY + 0.01, -0.01);
+    goggleStrap.scale.set(1.0, 0.96, 1.0);
+
+    const snorkelGroup = new THREE.Group();
+    const snorkelPipe = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.02, 0.022, 0.42, 12),
+      snorkelTubeMat,
+    );
+    snorkelPipe.position.set(-strapRadiusX - 0.022, goggleLensY + 0.14, 0.04);
+    snorkelPipe.rotation.z = 0.08;
+    const snorkelMouth = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.016, 0.12, 4, 10),
+      goggleStrapMat,
+    );
+    snorkelMouth.rotation.z = Math.PI / 2.2;
+    snorkelMouth.position.set(-strapRadiusX + 0.04, goggleLensY - 0.06, 0.09);
+    const snorkelTopCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.025, 0.022, 0.055, 12),
+      snorkelTipMat,
+    );
+    snorkelTopCap.position.set(-strapRadiusX - 0.038, goggleLensY + 0.36, 0.04);
+    snorkelGroup.add(snorkelPipe, snorkelMouth, snorkelTopCap);
+
+    this.diveGearGroup.add(goggleL, goggleR, noseBridge, goggleStrap, snorkelGroup);
 
     // 7. Rosy Cheek Blushes
     const blushL = new THREE.Mesh(
@@ -645,6 +725,7 @@ export class CritterCharacterRig {
     for (const child of pivot.children) {
       if (
         child !== keepGroup &&
+        child !== this.diveGearGroup &&
         child !== this.handAnchorRight &&
         child !== this.mountRightGroup &&
         child !== this.mountLeftGroup
@@ -688,13 +769,17 @@ export class CritterCharacterRig {
     disposeGroupChildren(this.legLeftOutfitGroup);
     disposeGroupChildren(this.hatAnchor);
     disposeGroupChildren(this.handAnchorRight);
+    disposeGroupChildren(this.twoHandAnchor);
     disposeGroupChildren(this.backAnchor);
     disposeGroupChildren(this.mountRightGroup);
     disposeGroupChildren(this.mountLeftGroup);
+    disposeGroupChildren(this.dragonMountGroup);
+    this.dragonMountHandle = null;
     this.skateWheels.length = 0;
     this.umbrellaStemGroup = null;
     this.activeToolGroup = null;
     this.rodRig = null;
+    this.tongsRig = null;
 
     const topMat = createToonMaterial(outfit.topColor);
     const shirtUnderMat = createToonMaterial('#FAF5EB');
@@ -731,8 +816,448 @@ export class CritterCharacterRig {
       }
     };
 
-    // --- 1. TOPS ---
-    if (outfit.top === 'explorer-vest') {
+    const activeSet = outfit.set ?? 'none';
+    const activeShoes = outfit.shoes ?? 'none';
+
+    // --- 1. SETS (Áo liền quần) OR MODULAR TOPS + BOTTOMS ---
+    if (activeSet === 'office-female' || activeSet === 'office-male') {
+      const crispWhiteMat = createToonMaterial('#FFFFFF');
+      const collarShadowMat = createToonMaterial('#E2E8F0');
+      const cuffMat = createToonMaterial('#F1F5F9');
+
+      // Tucked crisp white shirt (tapers inward at y=0.068..0.112 so pants/skirt waist sits cleanly outside with zero z-fighting)
+      const officeShirtPts: Array<[number, number]> = [
+        [0.001, 0.068],
+        [0.244, 0.072],
+        [0.258, 0.12],
+        [0.264, 0.235],
+        [0.214, 0.398],
+        [0.144, 0.442],
+        [0.001, 0.448],
+      ];
+      const getOfficeShirtR = (y: number): number => {
+        if (y <= officeShirtPts[1][1]) return officeShirtPts[1][0];
+        for (let i = 1; i < officeShirtPts.length - 1; i++) {
+          const [r0, y0] = officeShirtPts[i];
+          const [r1, y1] = officeShirtPts[i + 1];
+          if (y <= y1) {
+            const t = (y - y0) / Math.max(0.0001, y1 - y0);
+            return r0 + (r1 - r0) * t;
+          }
+        }
+        return officeShirtPts[5][0];
+      };
+      const officeFrontZ = (x: number, y: number): number => {
+        const r = getOfficeShirtR(y);
+        const rx = r * 1.03;
+        const rz = r * 0.95;
+        const nx = Math.min(0.95, Math.abs(x) / Math.max(0.05, rx));
+        return Math.sqrt(Math.max(0, 1 - nx * nx)) * rz;
+      };
+
+      // Builds a closed 3D ribbon prism bent seamlessly onto the curved front torso surface
+      const buildChestContouredPrism = (
+        slices: Array<{ y: number; leftX: number; rightX: number; zOff: number; thickness: number }>,
+        cols = 4,
+      ): THREE.BufferGeometry => {
+        const rowStride = cols + 1;
+        const rows = slices.length;
+        const positions: number[] = [];
+        const indices: number[] = [];
+
+        // Front vertices: [0 .. rows*rowStride - 1]
+        for (let r = 0; r < rows; r++) {
+          const s = slices[r];
+          for (let c = 0; c <= cols; c++) {
+            const u = c / cols;
+            const x = s.leftX + (s.rightX - s.leftX) * u;
+            const z = officeFrontZ(x, s.y) + s.zOff + s.thickness;
+            positions.push(x, s.y, z);
+          }
+        }
+        const backOffset = rows * rowStride;
+        // Back vertices: [backOffset .. 2*rows*rowStride - 1]
+        for (let r = 0; r < rows; r++) {
+          const s = slices[r];
+          for (let c = 0; c <= cols; c++) {
+            const u = c / cols;
+            const x = s.leftX + (s.rightX - s.leftX) * u;
+            const z = officeFrontZ(x, s.y) + s.zOff;
+            positions.push(x, s.y, z);
+          }
+        }
+
+        for (let r = 0; r < rows - 1; r++) {
+          for (let c = 0; c < cols; c++) {
+            const f00 = r * rowStride + c;
+            const f10 = f00 + 1;
+            const f01 = (r + 1) * rowStride + c;
+            const f11 = f01 + 1;
+            // Front (+Z)
+            indices.push(f00, f01, f10, f10, f01, f11);
+
+            const b00 = backOffset + f00;
+            const b10 = backOffset + f10;
+            const b01 = backOffset + f01;
+            const b11 = backOffset + f11;
+            // Back (-Z)
+            indices.push(b00, b10, b01, b10, b11, b01);
+          }
+        }
+        // Left & Right side walls
+        for (let r = 0; r < rows - 1; r++) {
+          const fl0 = r * rowStride;
+          const fl1 = (r + 1) * rowStride;
+          const bl0 = backOffset + fl0;
+          const bl1 = backOffset + fl1;
+          indices.push(fl0, bl0, fl1, fl1, bl0, bl1);
+
+          const fr0 = r * rowStride + cols;
+          const fr1 = (r + 1) * rowStride + cols;
+          const br0 = backOffset + fr0;
+          const br1 = backOffset + fr1;
+          indices.push(fr0, fr1, br0, fr1, br1, br0);
+        }
+        // Top & Bottom caps
+        for (let c = 0; c < cols; c++) {
+          const ft0 = c;
+          const ft1 = c + 1;
+          const bt0 = backOffset + ft0;
+          const bt1 = backOffset + ft1;
+          indices.push(ft0, ft1, bt0, ft1, bt1, bt0);
+
+          const fb0 = (rows - 1) * rowStride + c;
+          const fb1 = fb0 + 1;
+          const bb0 = backOffset + fb0;
+          const bb1 = backOffset + fb1;
+          indices.push(fb0, bb0, fb1, fb1, bb0, bb1);
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        return geo;
+      };
+
+      const shirtLathePts = officeShirtPts.map(([r, y]) => new THREE.Vector2(r, y));
+      const shirtMesh = new THREE.Mesh(
+        new THREE.LatheGeometry(shirtLathePts, 28),
+        crispWhiteMat,
+      );
+      shirtMesh.scale.set(1.03, 1, 0.95);
+      this.torsoOutfitGroup.add(shirtMesh);
+
+      // Tailored neck stand + wrap-around folded collar
+      const collarStand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.145, 0.15, 0.032, 24),
+        crispWhiteMat,
+      );
+      collarStand.position.set(0, 0.436, 0);
+      this.torsoOutfitGroup.add(collarStand);
+
+      const collarWrapPts = [
+        new THREE.Vector2(0.148, 0.448),
+        new THREE.Vector2(0.192, 0.412),
+      ];
+      const collarWrap = new THREE.Mesh(
+        new THREE.LatheGeometry(collarWrapPts, 24, 0.28, Math.PI * 2 - 0.56),
+        createToonMaterial('#FFFFFF', { side: THREE.DoubleSide }),
+      );
+      collarWrap.scale.set(1.03, 1, 0.95);
+      this.torsoOutfitGroup.add(collarWrap);
+
+      // Crisp contoured front collar lapels (left & right) with subtle edge backing
+      for (const side of [-1, 1]) {
+        const innerX = side * 0.012;
+        const midX = side * 0.056;
+        const outerX = side * 0.088;
+        const makeCollarSlices = (zOff: number, thickness: number, pad: number) => [
+          {
+            y: 0.436,
+            leftX: side < 0 ? midX - pad : innerX - pad * 0.3,
+            rightX: side < 0 ? innerX + pad * 0.3 : midX + pad,
+            zOff,
+            thickness,
+          },
+          {
+            y: 0.421,
+            leftX: side < 0 ? outerX - pad : side * 0.018 - pad * 0.3,
+            rightX: side < 0 ? side * 0.018 + pad * 0.3 : outerX + pad,
+            zOff,
+            thickness,
+          },
+          {
+            y: 0.405,
+            leftX: side < 0 ? side * 0.072 - pad : side * 0.032,
+            rightX: side < 0 ? side * 0.032 : side * 0.072 + pad,
+            zOff,
+            thickness,
+          },
+          {
+            y: 0.394,
+            leftX: side < 0 ? side * 0.058 - 0.004 : side * 0.052,
+            rightX: side < 0 ? side * 0.052 : side * 0.058 + 0.004,
+            zOff,
+            thickness,
+          },
+        ];
+        const backing = new THREE.Mesh(
+          buildChestContouredPrism(makeCollarSlices(0.002, 0.003, 0.003), 3),
+          collarShadowMat,
+        );
+        const flap = new THREE.Mesh(
+          buildChestContouredPrism(makeCollarSlices(0.004, 0.007, 0), 3),
+          crispWhiteMat,
+        );
+        this.torsoOutfitGroup.add(backing, flap);
+      }
+
+      // Tailored crisp white long sleeves with clean flat wrist cuffs
+      const buildOfficeSleeve = (pivotOutfit: THREE.Group) => {
+        const shoulderBall = new THREE.Mesh(
+          new THREE.SphereGeometry(0.072, 16, 12),
+          crispWhiteMat,
+        );
+        shoulderBall.scale.set(0.95, 0.92, 0.95);
+        pivotOutfit.add(shoulderBall);
+        const sleeveCyl = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.071, 0.063, 0.175, 16),
+          crispWhiteMat,
+        );
+        sleeveCyl.position.y = -0.0875;
+        pivotOutfit.add(sleeveCyl);
+        const cuff = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.066, 0.066, 0.028, 16),
+          cuffMat,
+        );
+        cuff.position.y = -0.176;
+        pivotOutfit.add(cuff);
+      };
+      buildOfficeSleeve(this.armRightOutfitGroup);
+      buildOfficeSleeve(this.armLeftOutfitGroup);
+
+      if (activeSet === 'office-female') {
+        // Công Sở Nữ: Sơ mi trắng nơ + chân váy công sở
+        const bowMat = createToonMaterial('#E11D48');
+        const bowKnotMat = createToonMaterial('#BE123C');
+        const skirtMat = createToonMaterial('#1E2028');
+        const beltMat = createToonMaterial('#101216');
+        const goldMat = createToonMaterial('#F59E0B');
+
+        // Subtle front shirt placket + pearl buttons flush on chest
+        const placketMesh = new THREE.Mesh(
+          buildChestContouredPrism(
+            [
+              { y: 0.37, leftX: -0.015, rightX: 0.015, zOff: 0.002, thickness: 0.004 },
+              { y: 0.28, leftX: -0.015, rightX: 0.015, zOff: 0.002, thickness: 0.004 },
+              { y: 0.2, leftX: -0.015, rightX: 0.015, zOff: 0.002, thickness: 0.004 },
+              { y: 0.115, leftX: -0.015, rightX: 0.015, zOff: 0.002, thickness: 0.004 },
+            ],
+            2,
+          ),
+          cuffMat,
+        );
+        this.torsoOutfitGroup.add(placketMesh);
+
+        const btnGeo = new THREE.SphereGeometry(0.011, 10, 8);
+        btnGeo.scale(1, 1, 0.55);
+        for (const by of [0.265, 0.185]) {
+          const btn = new THREE.Mesh(btnGeo, collarShadowMat);
+          btn.position.set(0, by, officeFrontZ(0, by) + 0.008);
+          this.torsoOutfitGroup.add(btn);
+        }
+
+        // Cute plump ribbon bow at collar ("nơ") contoured to upper chest
+        const bowY = 0.402;
+        const bowZ = officeFrontZ(0, bowY) + 0.016;
+        const bowGroup = new THREE.Group();
+        bowGroup.position.set(0, bowY, bowZ);
+        bowGroup.rotation.x = -0.34;
+
+        const bowKnot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.022, 14, 12),
+          bowKnotMat,
+        );
+        bowKnot.scale.set(1.05, 0.9, 0.72);
+        bowGroup.add(bowKnot);
+
+        for (const side of [-1, 1]) {
+          const loop = new THREE.Mesh(
+            new THREE.SphereGeometry(0.032, 16, 12),
+            bowMat,
+          );
+          loop.scale.set(1.38, 0.72, 0.52);
+          loop.position.set(side * 0.045, 0.002, -0.003);
+          loop.rotation.y = side * -0.22;
+          loop.rotation.z = side * 0.12;
+          bowGroup.add(loop);
+
+          const crease = new THREE.Mesh(
+            new THREE.SphereGeometry(0.014, 10, 8),
+            bowKnotMat,
+          );
+          crease.scale.set(1.2, 0.34, 0.45);
+          crease.position.set(side * 0.036, 0.002, 0.008);
+          crease.rotation.z = side * 0.12;
+          bowGroup.add(crease);
+        }
+        this.torsoOutfitGroup.add(bowGroup);
+
+        // Two contoured ribbon tails draping smoothly along the shirt
+        for (const side of [-1, 1]) {
+          const tailSlices = [
+            { y: 0.398, leftX: side * 0.004, rightX: side * 0.022, zOff: 0.006, thickness: 0.007 },
+            { y: 0.365, leftX: side * 0.01, rightX: side * 0.032, zOff: 0.006, thickness: 0.007 },
+            { y: 0.33, leftX: side * 0.016, rightX: side * 0.038, zOff: 0.006, thickness: 0.007 },
+          ].map((s) => ({
+            ...s,
+            leftX: Math.min(s.leftX, s.rightX),
+            rightX: Math.max(s.leftX, s.rightX),
+          }));
+          const tailMesh = new THREE.Mesh(
+            buildChestContouredPrism(tailSlices, 2),
+            bowMat,
+          );
+          this.torsoOutfitGroup.add(tailMesh);
+        }
+
+        // High-waisted dark office skirt sitting cleanly OUTSIDE tucked shirt (zero z-fighting)
+        const skirtPts = [
+          new THREE.Vector2(0.246, 0.112),
+          new THREE.Vector2(0.272, 0.109),
+          new THREE.Vector2(0.284, 0.04),
+          new THREE.Vector2(0.312, -0.055),
+          new THREE.Vector2(0.336, -0.12),
+          new THREE.Vector2(0.278, -0.12),
+          new THREE.Vector2(0.236, 0.025),
+        ];
+        const skirt = new THREE.Mesh(
+          new THREE.LatheGeometry(skirtPts, 28),
+          skirtMat,
+        );
+        skirt.scale.set(1.03, 1, 0.96);
+        this.pelvisOutfitGroup.add(skirt);
+
+        const belt = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.278, 0.28, 0.026, 26),
+          beltMat,
+        );
+        belt.scale.set(1.03, 1, 0.96);
+        belt.position.set(0, 0.094, 0);
+        this.pelvisOutfitGroup.add(belt);
+
+        const buckle = new THREE.Mesh(
+          new THREE.BoxGeometry(0.044, 0.026, 0.014),
+          goldMat,
+        );
+        buckle.position.set(0, 0.094, 0.271);
+        this.pelvisOutfitGroup.add(buckle);
+
+        const bloomers = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.21, 0.185, 0.09, 18),
+          crispWhiteMat,
+        );
+        bloomers.position.set(0, -0.045, 0);
+        this.pelvisOutfitGroup.add(bloomers);
+      } else {
+        // Công Sở Nam: Sơ mi trắng cà vạt ĐEN + quần đen dài
+        const tieMat = createToonMaterial('#18181B');
+        const tieKnotMat = createToonMaterial('#111114');
+        const blackPantsMat = createToonMaterial('#1A1B20');
+        const beltMat = createToonMaterial('#0D0E12');
+        const silverMat = createToonMaterial('#CBD5E1');
+
+        // Windsor tie knot snugly seated between crisp white collar flaps
+        const knotMesh = new THREE.Mesh(
+          buildChestContouredPrism(
+            [
+              { y: 0.426, leftX: -0.022, rightX: 0.022, zOff: 0.008, thickness: 0.014 },
+              { y: 0.411, leftX: -0.025, rightX: 0.025, zOff: 0.008, thickness: 0.015 },
+              { y: 0.394, leftX: -0.015, rightX: 0.015, zOff: 0.007, thickness: 0.013 },
+            ],
+            3,
+          ),
+          tieKnotMat,
+        );
+        this.torsoOutfitGroup.add(knotMesh);
+
+        // Curved 12-slice BLACK necktie hugging the entire chest contour without sinking or floating
+        const tieRowSpecs: Array<[number, number]> = [
+          [0.396, 0.014],
+          [0.37, 0.018],
+          [0.34, 0.022],
+          [0.305, 0.026],
+          [0.27, 0.029],
+          [0.235, 0.032],
+          [0.2, 0.035],
+          [0.172, 0.037],
+          [0.15, 0.021],
+          [0.132, 0.002],
+        ];
+        const tieBlade = new THREE.Mesh(
+          buildChestContouredPrism(
+            tieRowSpecs.map(([y, hw]) => ({
+              y,
+              leftX: -hw,
+              rightX: hw,
+              zOff: 0.005,
+              thickness: 0.01,
+            })),
+            4,
+          ),
+          tieMat,
+        );
+        this.torsoOutfitGroup.add(tieBlade);
+
+        // Subtle silver tie clip flush across tie blade
+        const clipY = 0.27;
+        const tieClip = new THREE.Mesh(
+          new THREE.BoxGeometry(0.044, 0.008, 0.009),
+          silverMat,
+        );
+        tieClip.position.set(0.006, clipY, officeFrontZ(0, clipY) + 0.017);
+        this.torsoOutfitGroup.add(tieClip);
+
+        // High-waisted black dress trousers sitting cleanly OUTSIDE tucked shirt (zero z-fighting)
+        const pantsWaistPts = [
+          new THREE.Vector2(0.246, 0.112),
+          new THREE.Vector2(0.272, 0.109),
+          new THREE.Vector2(0.27, 0.02),
+          new THREE.Vector2(0.258, -0.03),
+          new THREE.Vector2(0.001, -0.032),
+        ];
+        const hipBand = new THREE.Mesh(
+          new THREE.LatheGeometry(pantsWaistPts, 26),
+          blackPantsMat,
+        );
+        hipBand.scale.set(1.03, 1, 0.95);
+        this.pelvisOutfitGroup.add(hipBand);
+
+        const belt = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.278, 0.278, 0.026, 26),
+          beltMat,
+        );
+        belt.scale.set(1.03, 1, 0.95);
+        belt.position.set(0, 0.094, 0);
+        this.pelvisOutfitGroup.add(belt);
+
+        const buckle = new THREE.Mesh(
+          new THREE.BoxGeometry(0.044, 0.026, 0.014),
+          silverMat,
+        );
+        buckle.position.set(0, 0.094, 0.268);
+        this.pelvisOutfitGroup.add(buckle);
+
+        const pantLegGeo = new THREE.CylinderGeometry(0.098, 0.088, 0.228, 18);
+        const legR = new THREE.Mesh(pantLegGeo, blackPantsMat);
+        legR.position.set(0, -0.114, 0);
+        this.legRightOutfitGroup.add(legR);
+        this.legLeftOutfitGroup.add(legR.clone());
+      }
+    } else {
+      // --- 1. MODULAR TOPS ---
+      if (outfit.top === 'explorer-vest') {
       // Base cream long-sleeve shirt
       const shirtPts = [
         new THREE.Vector2(0.001, 0.025),
@@ -1050,7 +1575,97 @@ export class CritterCharacterRig {
       legL.position.set(0, -0.108, 0);
       this.legRightOutfitGroup.add(legL);
       this.legLeftOutfitGroup.add(legL.clone());
+      }
     }
+
+    // --- 2B. SHOES (Giày mặc định / Giày công sở nam & nữ — form tròn mượt, không đế vuông đệm dưới) ---
+    const buildShoeOnLeg = (legGroup: THREE.Group, isRightLeg: boolean) => {
+      if (activeShoes === 'office-male') {
+        const sockMat = createToonMaterial('#FFFFFF');
+        const leatherMat = createToonMaterial('#1C1D22');
+        const collarMat = createToonMaterial('#2A2C34');
+        const laceMat = createToonMaterial('#64748B');
+
+        const sock = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.074, 0.073, 0.052, 16),
+          sockMat,
+        );
+        sock.position.set(0, -0.245, 0);
+        legGroup.add(sock);
+
+        const shoe = new THREE.Mesh(
+          new THREE.SphereGeometry(0.098, 22, 16),
+          leatherMat,
+        );
+        shoe.scale.set(0.94, 0.76, 1.34);
+        shoe.position.set(0, -0.306, 0.045);
+        legGroup.add(shoe);
+
+        const collarRim = new THREE.Mesh(
+          new THREE.TorusGeometry(0.075, 0.008, 8, 18),
+          collarMat,
+        );
+        collarRim.rotation.x = Math.PI / 2 - 0.1;
+        collarRim.position.set(0, -0.244, 0.008);
+        legGroup.add(collarRim);
+
+        const laceGeo = new THREE.CapsuleGeometry(0.005, 0.036, 4, 8);
+        laceGeo.rotateZ(Math.PI / 2);
+        const lace1 = new THREE.Mesh(laceGeo, laceMat);
+        lace1.position.set(0, -0.231, 0.068);
+        const lace2 = new THREE.Mesh(laceGeo.clone(), laceMat);
+        lace2.position.set(0, -0.236, 0.095);
+        legGroup.add(lace1, lace2);
+      } else if (activeShoes === 'office-female') {
+        const sockMat = createToonMaterial('#FFFFFF');
+        const pumpMat = createToonMaterial('#1E1B1D');
+        const buckleMat = createToonMaterial('#F59E0B');
+
+        const sock = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.074, 0.072, 0.052, 16),
+          sockMat,
+        );
+        sock.position.set(0, -0.245, 0);
+        legGroup.add(sock);
+
+        const shoe = new THREE.Mesh(
+          new THREE.SphereGeometry(0.096, 22, 16),
+          pumpMat,
+        );
+        shoe.scale.set(0.92, 0.75, 1.28);
+        shoe.position.set(0, -0.307, 0.042);
+        legGroup.add(shoe);
+
+        const strap = new THREE.Mesh(
+          new THREE.TorusGeometry(0.084, 0.0085, 8, 20, Math.PI),
+          pumpMat,
+        );
+        strap.scale.set(1.04, 0.68, 1.0);
+        strap.position.set(0, -0.282, 0.035);
+        legGroup.add(strap);
+
+        const buckle = new THREE.Mesh(
+          new THREE.SphereGeometry(0.011, 10, 8),
+          buckleMat,
+        );
+        buckle.scale.set(0.5, 0.9, 1.0);
+        buckle.position.set(isRightLeg ? -0.084 : 0.084, -0.266, 0.035);
+        legGroup.add(buckle);
+      } else {
+        const defaultShoeMat = createToonMaterial(
+          this.species === 'dog' ? '#6B442A' : '#CF788C',
+        );
+        const shoeMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.098, 20, 14),
+          defaultShoeMat,
+        );
+        shoeMesh.scale.set(0.98, 0.78, 1.3);
+        shoeMesh.position.set(0, -0.305, 0.042);
+        legGroup.add(shoeMesh);
+      }
+    };
+    buildShoeOnLeg(this.legRightOutfitGroup, true);
+    buildShoeOnLeg(this.legLeftOutfitGroup, false);
 
     // --- 3. HATS (Straw hat & Pot hat genuinely COVER/WRAP the head crown!) ---
     const isRabbit = this.species === 'rabbit';
@@ -1188,6 +1803,13 @@ export class CritterCharacterRig {
       netGroup.rotation.set(-0.18, 0.06, 0.24);
       this.activeToolGroup = netGroup;
       this.handAnchorRight.add(netGroup);
+    } else if (this.equippedToolId === 'tool_tongs_wood') {
+      const tongsResult = buildTongsMesh();
+      tongsResult.group.position.set(0, 0, 0);
+      tongsResult.setOpenAmount(0.28);
+      this.tongsRig = tongsResult;
+      this.activeToolGroup = tongsResult.group;
+      this.twoHandAnchor.add(tongsResult.group);
     } else if (this.equippedToolId) {
       const toolGroup = buildTool3DMesh(this.equippedToolId);
       toolGroup.position.set(-0.02, -0.01, 0.035);
@@ -1738,6 +2360,13 @@ export class CritterCharacterRig {
   }
 
   private buildMountAttachments(mount: OutfitConfig['mount']) {
+    if (mount === 'dragon-poke') {
+      const handle = buildCreatureStageMesh('egg_dragon_poke', 3);
+      handle.root.position.set(0, 0, 0);
+      this.dragonMountGroup.add(handle.root);
+      this.dragonMountHandle = handle;
+      return;
+    }
     if (mount !== 'roller-skates') return;
 
     const whitePlateMat = createToonMaterial('#F8FAFC');
@@ -1870,7 +2499,12 @@ export class CritterCharacterRig {
         this.setCaughtCritter(null, null);
       }
     }
-    if (toolId !== 'tool_net_wood' && this.caughtKind === 'bug' && !this.caughtIsShowcase) {
+    if (
+      toolId !== 'tool_net_wood' &&
+      toolId !== 'tool_tongs_wood' &&
+      (this.caughtKind === 'bug' || this.caughtKind === 'sea') &&
+      !this.caughtIsShowcase
+    ) {
       this.setCaughtCritter(null, null);
     }
     this.applyOutfit(this.outfit);
@@ -1878,7 +2512,9 @@ export class CritterCharacterRig {
       this.activeToolGroup &&
       this.caughtKind &&
       (this.caughtIsShowcase ||
-        ((this.caughtKind === 'fish' || this.caughtKind === 'crop') &&
+        ((this.caughtKind === 'fish' ||
+          this.caughtKind === 'sea' ||
+          this.caughtKind === 'crop') &&
           this.caughtCarryMode === 'hug'))
     ) {
       this.activeToolGroup.visible = false;
@@ -1894,6 +2530,12 @@ export class CritterCharacterRig {
   public triggerNetCatch() {
     this.swingKind = 'net-catch';
     this.swingDuration = 0.68;
+    this.swingElapsed = 0;
+  }
+
+  public triggerTongsCatch() {
+    this.swingKind = 'tongs-catch';
+    this.swingDuration = 0.62;
     this.swingElapsed = 0;
   }
 
@@ -1918,7 +2560,7 @@ export class CritterCharacterRig {
   }
 
   public setCaughtCritter(
-    kind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom' | 'fossil' | null,
+    kind: 'fish' | 'bug' | 'sea' | 'dish' | 'crop' | 'mushroom' | 'fossil' | null,
     critterId: string | null,
     carryMode: CatchCarryMode = 'hand',
     isShowcase = false,
@@ -1943,16 +2585,20 @@ export class CritterCharacterRig {
     if (kind && critterId) {
       const mesh =
         kind === 'dish'
-          ? buildDish3DMesh(critterId)
+          ? critterId.startsWith('soup_')
+            ? buildMushroomSoup3DMesh(critterId)
+            : buildDish3DMesh(critterId)
           : kind === 'bug'
             ? buildBugStaticMesh(critterId)
-            : kind === 'mushroom'
-              ? buildMushroom3DMesh(critterId)
-              : kind === 'fossil'
-                ? buildFossilHold3DMesh(critterId)
-                : kind === 'crop'
-                  ? buildCropHold3DMesh(critterId, mutation)
-                  : buildFish3DMesh(critterId);
+            : kind === 'sea'
+              ? buildSeaStaticMesh(critterId)
+              : kind === 'mushroom'
+                ? buildMushroom3DMesh(critterId)
+                : kind === 'fossil'
+                  ? buildFossilHold3DMesh(critterId)
+                  : kind === 'crop'
+                    ? buildCropHold3DMesh(critterId, mutation)
+                    : buildFish3DMesh(critterId);
 
       if (kind === 'dish') {
         mesh.rotation.set(0.14, 0.25, 0);
@@ -1962,6 +2608,30 @@ export class CritterCharacterRig {
         mesh.rotation.set(0.28, -Math.PI * 0.18, 0);
         mesh.scale.multiplyScalar(1.25);
         this.caughtFishAnchor.position.set(0, 0.34, 0.42);
+      } else if (kind === 'sea') {
+        if (carryMode === 'hug') {
+          const isGiantWhale =
+            critterId === 'sea_blue_whale' || critterId === 'sea_sperm_whale';
+          const isWhaleShark = critterId === 'sea_whale_shark';
+          mesh.rotation.set(0.05, Math.PI * 0.44, 0.06);
+          if (isGiantWhale) {
+            mesh.scale.multiplyScalar(1.85);
+            this.caughtFishAnchor.position.set(0, 0.35, 0.56);
+          } else if (isWhaleShark) {
+            mesh.scale.multiplyScalar(1.52);
+            this.caughtFishAnchor.position.set(0, 0.32, 0.48);
+          } else if (critterId === 'sea_dolphin_ocean') {
+            mesh.scale.multiplyScalar(1.22);
+            this.caughtFishAnchor.position.set(0, 0.28, 0.4);
+          } else {
+            mesh.scale.multiplyScalar(1.0);
+            this.caughtFishAnchor.position.set(0, 0.25, 0.35);
+          }
+        } else {
+          mesh.rotation.set(0.18, 0.25, 0.08);
+          mesh.scale.multiplyScalar(1.22);
+          this.caughtFishAnchor.position.set(0, 0.31, 0.44);
+        }
       } else if (kind === 'mushroom') {
         mesh.rotation.set(0.14, 0.22, 0);
         mesh.scale.multiplyScalar(1.36);
@@ -1995,7 +2665,7 @@ export class CritterCharacterRig {
         this.activeToolGroup.visible = !(
           isShowcase ||
           kind === 'dish' ||
-          ((kind === 'fish' || kind === 'crop') && carryMode === 'hug')
+          ((kind === 'fish' || kind === 'sea' || kind === 'crop') && carryMode === 'hug')
         );
       }
       this.caughtFishAnchor.add(mesh);
@@ -2017,6 +2687,13 @@ export class CritterCharacterRig {
 
   public setCaughtBug(bugId: string | null) {
     this.setCaughtCritter(bugId ? 'bug' : null, bugId, 'hand');
+  }
+
+  public setCaughtSea(
+    seaId: string | null,
+    carryMode: CatchCarryMode = 'hand',
+  ) {
+    this.setCaughtCritter(seaId ? 'sea' : null, seaId, carryMode);
   }
 
   public getRodTipWorldPosition(out: THREE.Vector3): THREE.Vector3 {
@@ -2044,6 +2721,10 @@ export class CritterCharacterRig {
     return this.mountVisibleCurrent && this.outfit.mount === 'roller-skates';
   }
 
+  public isDragonMountActive(): boolean {
+    return this.mountVisibleCurrent && this.outfit.mount === 'dragon-poke';
+  }
+
   public setRidingSpringHorse(active: boolean) {
     this.ridingSpringHorse = active;
   }
@@ -2053,6 +2734,7 @@ export class CritterCharacterRig {
   }
 
   public getMountSpeedMultiplier(): number {
+    if (this.isDragonMountActive()) return 1.85;
     return this.isSkateActive() ? 1.48 : 1.0;
   }
 
@@ -2069,21 +2751,14 @@ export class CritterCharacterRig {
     isSneaking = false,
     housePose: 'sit' | 'sleep' | 'bath' | null = null,
     isLaborLocked = false,
+    bankingRoll = 0,
+    isDiving = false,
   ) {
     const dt = Math.min(delta, 0.05);
     this.fishingPoseElapsed += dt;
 
-    const effectiveAction: ActionType = isAirborne
-      ? 'jump'
-      : forceSit || housePose === 'sit'
-        ? 'sit'
-        : moveSpeedNormalized > 0.62
-          ? 'run'
-          : moveSpeedNormalized > 0.04
-            ? 'walk'
-            : this.currentAction;
-
     const hasMount = (this.outfit.mount ?? 'none') !== 'none';
+    const isDragonMount = this.outfit.mount === 'dragon-poke';
     const isEmoteAction =
       !isAirborne &&
       (this.currentAction === 'wave' ||
@@ -2092,6 +2767,7 @@ export class CritterCharacterRig {
         this.currentAction === 'jump');
     const mountSuppressed =
       isClimbing ||
+      isDiving ||
       forceSit ||
       housePose !== null ||
       this.swingKind !== null ||
@@ -2100,9 +2776,24 @@ export class CritterCharacterRig {
       (this.caughtKind !== null && !this.caughtIsShowcase) ||
       isEmoteAction;
     const showMount = hasMount && !mountSuppressed;
+    const dragonActiveNow = showMount && isDragonMount;
+    this.diveGearGroup.visible = isDiving && !dragonActiveNow;
+
+    const effectiveAction: ActionType =
+      isAirborne && !dragonActiveNow
+        ? 'jump'
+        : forceSit || housePose === 'sit'
+          ? 'sit'
+          : moveSpeedNormalized > 0.62
+            ? 'run'
+            : moveSpeedNormalized > 0.04
+              ? 'walk'
+              : this.currentAction;
+
     this.mountVisibleCurrent = showMount;
-    this.mountRightGroup.visible = showMount;
-    this.mountLeftGroup.visible = showMount;
+    this.mountRightGroup.visible = showMount && this.outfit.mount === 'roller-skates';
+    this.mountLeftGroup.visible = showMount && this.outfit.mount === 'roller-skates';
+    this.dragonMountGroup.visible = dragonActiveNow;
     const targetMountLift =
       showMount && this.outfit.mount === 'roller-skates' ? 0.113 : 0;
 
@@ -2128,6 +2819,7 @@ export class CritterCharacterRig {
         this.outfit.prop === 'star-lantern');
 
     let pelvisY = 0.36;
+    let pelvisZ = 0;
     let pelvisPitch = 0;
     let torsoPitch = 0;
     let torsoYaw = 0;
@@ -2163,6 +2855,7 @@ export class CritterCharacterRig {
 
     const holdingRod = !this.holdingWorldWateringCan && this.equippedToolId === 'tool_rod_wood';
     const holdingNet = !this.holdingWorldWateringCan && this.equippedToolId === 'tool_net_wood';
+    const holdingTongs = !this.holdingWorldWateringCan && this.equippedToolId === 'tool_tongs_wood';
     const holdingWaterCan = this.holdingWorldWateringCan;
 
     if (housePose === 'sleep') {
@@ -2209,6 +2902,73 @@ export class CritterCharacterRig {
       legRX = -0.62 - climbOsc * 0.56;
       legLX = -0.62 + climbOsc * 0.56;
       tailYaw = Math.sin(elapsed * 5.5) * 0.18;
+    } else if (dragonActiveNow) {
+      // Bareback dragon-rider pose: seated directly on the dragon's back, leaning forward hugging/holding neck!
+      const flying = isAirborne;
+      const breath = Math.sin(elapsed * 2.6);
+      const wingFollowBob = flying
+        ? -Math.sin(elapsed * (6.6 + moveSpeedNormalized * 2.2)) * 0.058 * 1.38
+        : moveSpeedNormalized > 0.04
+          ? Math.abs(Math.cos(elapsed * (6.0 + moveSpeedNormalized * 3.8))) * 0.044 * 1.38
+          : breath * 0.015 * 1.38;
+      pelvisY = 2.04 + wingFollowBob;
+      pelvisZ = -0.19;
+      pelvisPitch = 0.13 + (flying ? 0.08 * moveSpeedNormalized : 0);
+      torsoPitch = 0.36 + (flying ? 0.1 * moveSpeedNormalized : 0);
+      torsoRoll = -bankingRoll * 0.55;
+      headPitch = -0.22;
+      headRoll = -bankingRoll * 0.25;
+      legRX = -0.78;
+      legLX = -0.78;
+      armCharRightX = -1.62;
+      armCharLeftX = -1.62;
+      armCharRightZ = -0.1;
+      armCharLeftZ = 0.1;
+      tailPitch = 0.34;
+      tailYaw = Math.sin(elapsed * 5.2) * 0.22;
+      isSmiling = flying || moveSpeedNormalized > 0.5;
+    } else if (isDiving) {
+      if (moveSpeedNormalized > 0.05) {
+        const swimOsc = Math.sin(elapsed * 8.5);
+        const kickOsc = Math.sin(elapsed * 13.5);
+        pelvisY = 0.36 + Math.sin(elapsed * 4.2) * 0.025;
+        pelvisPitch = 0.08;
+        torsoPitch = 0.14;
+        torsoRoll = swimOsc * 0.09;
+        headPitch = holdingTongs ? -0.34 : -0.58;
+        if (holdingTongs) {
+          armCharRightX = -1.08 + swimOsc * 0.05;
+          armCharLeftX = -1.08 + swimOsc * 0.05;
+          armCharRightZ = 0.38;
+          armCharLeftZ = -0.38;
+        } else {
+          armCharRightX = -1.75 + swimOsc * 0.85;
+          armCharLeftX = -1.75 - swimOsc * 0.85;
+          armCharRightZ = -0.28;
+          armCharLeftZ = 0.28;
+        }
+        legRX = 0.25 + kickOsc * 0.55;
+        legLX = 0.25 - kickOsc * 0.55;
+        tailYaw = Math.sin(elapsed * 12) * 0.38;
+        isSmiling = true;
+      } else {
+        pelvisY = 0.36 + Math.sin(elapsed * 2.4) * 0.045;
+        headPitch = -0.18 + Math.sin(elapsed * 2.1) * 0.04;
+        if (holdingTongs) {
+          armCharRightX = -1.05;
+          armCharLeftX = -1.05;
+          armCharRightZ = 0.36;
+          armCharLeftZ = -0.36;
+        } else {
+          armCharRightX = -0.55 + Math.sin(elapsed * 3.0) * 0.28;
+          armCharLeftX = -0.55 + Math.sin(elapsed * 3.0) * 0.28;
+          armCharRightZ = -0.52 - Math.cos(elapsed * 3.0) * 0.2;
+          armCharLeftZ = 0.52 + Math.cos(elapsed * 3.0) * 0.2;
+        }
+        legRX = Math.sin(elapsed * 5.2) * 0.32;
+        legLX = -Math.sin(elapsed * 5.2) * 0.32;
+        tailYaw = Math.sin(elapsed * 4.2) * 0.22;
+      }
     } else if (isSneaking && effectiveAction === 'walk') {
       // Super-slow careful bug-catching tiptoe creep!
       const creepFreq = 4.6 + moveSpeedNormalized * 3.8;
@@ -2426,11 +3186,31 @@ export class CritterCharacterRig {
       ? Math.PI * 0.28
       : holdingNet
         ? -0.18
-        : holdingWaterCan
-          ? 0.08
-          : Math.PI * 0.42;
-    let toolTargetRotY = holdingRod ? -0.14 : holdingNet ? 0.06 : holdingWaterCan ? 0.06 : 0.16;
-    let toolTargetRotZ = holdingRod ? 0.68 : holdingNet ? 0.24 : holdingWaterCan ? 0.08 : -0.1;
+        : holdingTongs
+          ? isDiving
+            ? 0.06
+            : 0.12
+          : holdingWaterCan
+            ? 0.08
+            : Math.PI * 0.42;
+    let toolTargetRotY = holdingRod
+      ? -0.14
+      : holdingNet
+        ? 0.06
+        : holdingTongs
+          ? 0
+          : holdingWaterCan
+            ? 0.06
+            : 0.16;
+    let toolTargetRotZ = holdingRod
+      ? 0.68
+      : holdingNet
+        ? 0.24
+        : holdingTongs
+          ? 0
+          : holdingWaterCan
+            ? 0.08
+            : -0.1;
 
     if (this.fishingPose !== 'none' && holdingRod && !isClimbing) {
       if (this.fishingPose === 'cast') {
@@ -2520,7 +3300,9 @@ export class CritterCharacterRig {
         isSmiling = true;
       }
       if (
-        (this.caughtKind === 'fish' || this.caughtKind === 'crop') &&
+        (this.caughtKind === 'fish' ||
+          this.caughtKind === 'sea' ||
+          this.caughtKind === 'crop') &&
         this.caughtCarryMode === 'hug'
       ) {
         armCharRightX = -1.16;
@@ -2595,6 +3377,47 @@ export class CritterCharacterRig {
           toolTargetRotX = THREE.MathUtils.lerp(Math.PI * 0.46, -0.18, t);
           toolTargetRotY = THREE.MathUtils.lerp(0, 0.06, t);
           toolTargetRotZ = THREE.MathUtils.lerp(0.08, 0.24, t);
+        }
+      } else if (this.swingKind === 'tongs-catch') {
+        // Two-handed scissor-tongs: spread wide on wind-up -> lunge forward & SNAP jaws shut -> smooth reset
+        if (p < 0.32) {
+          const t = p / 0.32;
+          const ease = t * t;
+          pelvisY = THREE.MathUtils.lerp(0.36, 0.33, ease);
+          torsoPitch = -0.1 * ease;
+          armCharRightX = THREE.MathUtils.lerp(-1.05, -0.84, ease);
+          armCharLeftX = THREE.MathUtils.lerp(-1.05, -0.84, ease);
+          armCharRightZ = THREE.MathUtils.lerp(0.36, 0.08, ease);
+          armCharLeftZ = THREE.MathUtils.lerp(-0.36, -0.08, ease);
+          toolTargetRotX = THREE.MathUtils.lerp(0.12, -0.08, ease);
+          this.tongsRig?.setOpenAmount(THREE.MathUtils.lerp(0.28, 0.98, ease));
+        } else if (p < 0.68) {
+          const t = (p - 0.32) / 0.36;
+          const snap = Math.min(1, t * 2.6);
+          const settle = 1 - Math.pow(1 - snap, 3);
+          pelvisY = THREE.MathUtils.lerp(0.33, 0.28, settle);
+          torsoPitch = THREE.MathUtils.lerp(-0.1, 0.36, settle);
+          headPitch = 0.16 * settle;
+          armCharRightX = THREE.MathUtils.lerp(-0.84, -1.26, settle);
+          armCharLeftX = THREE.MathUtils.lerp(-0.84, -1.26, settle);
+          armCharRightZ = THREE.MathUtils.lerp(0.08, 0.48, settle);
+          armCharLeftZ = THREE.MathUtils.lerp(-0.08, -0.48, settle);
+          toolTargetRotX = THREE.MathUtils.lerp(-0.08, 0.32, settle);
+          this.tongsRig?.setOpenAmount(THREE.MathUtils.lerp(0.98, 0.02, settle));
+          squashY = 0.93;
+          squashX = 1.04;
+          isSmiling = true;
+        } else {
+          const t = (p - 0.68) / 0.32;
+          pelvisY = THREE.MathUtils.lerp(0.28, 0.36, t);
+          torsoPitch = THREE.MathUtils.lerp(0.36, 0, t);
+          headPitch = THREE.MathUtils.lerp(0.16, 0, t);
+          armCharRightX = THREE.MathUtils.lerp(-1.26, -1.05, t);
+          armCharLeftX = THREE.MathUtils.lerp(-1.26, -1.05, t);
+          armCharRightZ = THREE.MathUtils.lerp(0.48, 0.36, t);
+          armCharLeftZ = THREE.MathUtils.lerp(-0.48, -0.36, t);
+          toolTargetRotX = THREE.MathUtils.lerp(0.32, 0.12, t);
+          this.tongsRig?.setOpenAmount(THREE.MathUtils.lerp(0.02, 0.28, t));
         }
       } else if (this.swingKind === 'chop') {
         // Horizontal wood-chopping arc ("bổ ngang"), sweeping cleanly in front below head height
@@ -2786,6 +3609,17 @@ export class CritterCharacterRig {
           : 0;
       armCharRightX = -1.16 + walkBob;
       armCharRightZ = -0.22;
+    } else if (holdingTongs && effectiveAction !== 'jump' && !isClimbing) {
+      // Two-handed chest-level carry of giant scissor-tongs on beach & seabed
+      const walkBob =
+        effectiveAction === 'walk' || effectiveAction === 'run'
+          ? Math.sin(elapsed * 9) * 0.04
+          : Math.sin(elapsed * 2.4) * 0.018;
+      armCharRightX = -1.05 + walkBob;
+      armCharLeftX = -1.05 + walkBob;
+      armCharRightZ = 0.36;
+      armCharLeftZ = -0.36;
+      this.tongsRig?.setOpenAmount(0.28 + Math.sin(elapsed * 3.1) * 0.05);
     } else if (holdingWaterCan && effectiveAction !== 'jump' && !isClimbing) {
       const walkBob =
         effectiveAction === 'walk' || effectiveAction === 'run'
@@ -2814,6 +3648,7 @@ export class CritterCharacterRig {
       THREE.MathUtils.damp(curr, target, dampK, dt);
 
     this.pelvisGroup.position.y = damp(this.pelvisGroup.position.y, pelvisY);
+    this.pelvisGroup.position.z = damp(this.pelvisGroup.position.z, pelvisZ);
     this.pelvisGroup.rotation.x = damp(this.pelvisGroup.rotation.x, pelvisPitch);
     this.torsoGroup.rotation.x = damp(this.torsoGroup.rotation.x, torsoPitch);
     this.torsoGroup.rotation.y = damp(this.torsoGroup.rotation.y, torsoYaw);
@@ -2830,7 +3665,20 @@ export class CritterCharacterRig {
       this.legCharLeftPivot.rotation.x,
       legLX,
     );
-    const targetLegStraddle = this.ridingSpringHorse && effectiveAction === 'sit' ? 0.24 : 0;
+    const targetLegStraddle = dragonActiveNow
+      ? 1.02
+      : this.ridingSpringHorse && effectiveAction === 'sit'
+        ? 0.24
+        : 0;
+    const targetLegHipX = dragonActiveNow ? 0.205 : 0.135;
+    this.legCharRightPivot.position.x = damp(
+      this.legCharRightPivot.position.x,
+      -targetLegHipX,
+    );
+    this.legCharLeftPivot.position.x = damp(
+      this.legCharLeftPivot.position.x,
+      targetLegHipX,
+    );
     this.legCharRightPivot.rotation.z = damp(
       this.legCharRightPivot.rotation.z,
       -targetLegStraddle,
@@ -2839,6 +3687,7 @@ export class CritterCharacterRig {
       this.legCharLeftPivot.rotation.z,
       targetLegStraddle,
     );
+    this.shadowMesh.scale.setScalar(dragonActiveNow ? 2.55 : 1.0);
     this.shadowMesh.visible = !(
       (this.ridingSpringHorse || this.hideSeatShadow) &&
       effectiveAction === 'sit'
@@ -2934,6 +3783,17 @@ export class CritterCharacterRig {
       22,
       dt,
     );
+    if (dragonActiveNow && this.dragonMountHandle) {
+      animateCreatureModel(
+        this.dragonMountHandle,
+        isAirborne ? 'fly' : moveSpeedNormalized > 0.04 ? 'walk' : 'idle',
+        elapsed,
+        dt,
+        moveSpeedNormalized,
+        bankingRoll,
+        isAirborne,
+      );
+    }
     if (showMount && this.skateWheels.length > 0 && moveSpeedNormalized > 0.04 && !isClimbing && !isAirborne) {
       this.skateWheelSpinAngle += dt * (effectiveAction === 'run' ? 24 : 14);
       for (let i = 0; i < this.skateWheels.length; i++) {
@@ -2941,9 +3801,15 @@ export class CritterCharacterRig {
       }
     }
 
+    const targetDivePitch =
+      isDiving && !dragonActiveNow && this.caughtKind === null
+        ? moveSpeedNormalized > 0.08
+          ? 0.72
+          : 0.18
+        : 0;
     this.characterGroup.rotation.x = damp(
       this.characterGroup.rotation.x,
-      housePose === 'sleep' ? -Math.PI / 2 : 0,
+      housePose === 'sleep' ? -Math.PI / 2 : targetDivePitch,
     );
     this.characterGroup.scale.x = damp(this.characterGroup.scale.x, squashX);
     this.characterGroup.scale.y = damp(this.characterGroup.scale.y, squashY);
@@ -3023,20 +3889,20 @@ export class CritterCharacterRig {
       );
     }
 
-    this.shadowMesh.visible = !isClimbing && housePose !== 'sleep' && housePose !== 'bath';
+    this.shadowMesh.visible =
+      !isClimbing && !isDiving && housePose !== 'sleep' && housePose !== 'bath';
     const heightAboveGround =
-      Math.max(0, this.pelvisGroup.position.y - 0.36) +
+      Math.max(0, (dragonActiveNow ? 0 : this.pelvisGroup.position.y - 0.36)) +
       Math.max(0, this.characterGroup.position.y) +
       Math.max(0, airHeight);
     this.shadowMesh.position.y = 0.024 - Math.max(0, airHeight);
-    const shadowScale = THREE.MathUtils.clamp(
-      1 - heightAboveGround * 0.36,
-      0.42,
-      1.05,
-    );
+    const baseShadowMult = dragonActiveNow ? 1.55 : 1.0;
+    const shadowScale =
+      THREE.MathUtils.clamp(1 - heightAboveGround * 0.08, 0.55, 1.05) *
+      baseShadowMult;
     this.shadowMesh.scale.setScalar(shadowScale);
     (this.shadowMesh.material as THREE.MeshBasicMaterial).opacity =
-      THREE.MathUtils.clamp(0.92 - heightAboveGround * 0.42, 0.25, 0.92);
+      THREE.MathUtils.clamp(0.92 - heightAboveGround * 0.06, 0.25, 0.92);
 
     const updateEye = (eye: Eye3DAssembly | null) => {
       if (!eye) return;

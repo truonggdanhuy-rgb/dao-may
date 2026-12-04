@@ -117,8 +117,8 @@ const DAILY_QUEST_TEMPLATES: DailyQuestTemplate[] = [
   {
     kind: 'cook_dish',
     category: 'valley',
-    title: (n) => `Nấu ${n} món ăn tại Bếp`,
-    desc: 'Nấu bất kỳ món bánh, súp hay đồ tráng miệng nào ở Thung Lũng',
+    title: (n) => `Nấu ${n} món ăn hoặc Súp Nấm`,
+    desc: 'Nấu món tại Bếp Thung Lũng hoặc nấu Súp Nấm ở Lửa Trại',
     targets: [2, 3],
     rewardXu: 30,
   },
@@ -157,8 +157,8 @@ const DAILY_QUEST_TEMPLATES: DailyQuestTemplate[] = [
   {
     kind: 'pet_care',
     category: 'town',
-    title: (n) => `Chơi & chăm thú cưng ${n} lần`,
-    desc: 'Đùa với pet, cho ăn Bánh Thưởng hoặc vuốt ve ở tiệm Ollie',
+    title: (n) => `Cho pet ăn hoặc chăm thú cưng ${n} lần`,
+    desc: 'Cho pet ăn Bánh Thưởng (1 Xu), cho sinh vật ăn Súp Nấm hoặc đùa cùng pet',
     targets: [2, 3],
     rewardXu: 22,
   },

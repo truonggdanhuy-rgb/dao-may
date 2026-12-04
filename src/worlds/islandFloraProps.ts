@@ -4,7 +4,7 @@ import { createToonMaterial } from '../engine/materials';
 import { buildMushroom3DMesh } from '../features/mushrooms/mushroomAssets';
 import { RARE_MUSHROOM_IDS } from '../features/mushrooms/mushroomCatalog';
 
-export type TreeFruitKind = 'none' | 'apple' | 'berry';
+export type TreeFruitKind = 'none' | 'apple' | 'berry' | 'coconut';
 
 export interface CircleCollider {
   x: number;
@@ -34,7 +34,7 @@ export interface HarvestNodeHandle extends HarvestNodeInfo {
 
 export interface FruitTreeInfo {
   id: string;
-  fruitKind: 'apple' | 'berry';
+  fruitKind: 'apple' | 'berry' | 'coconut';
   x: number;
   y: number;
   z: number;

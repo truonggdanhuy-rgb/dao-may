@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Apple,
   Armchair,
+  ArrowDown,
   ArrowUp,
   Axe,
   Backpack,
@@ -36,6 +37,7 @@ import {
   Sprout,
   Store,
   UtensilsCrossed,
+  Waves,
   Wheat,
   Wrench,
   X,
@@ -92,6 +94,7 @@ import {
 import {
   CaughtBugEntry,
   CaughtFishEntry,
+  CaughtSeaEntry,
   MAX_WILD_FRUIT_STACK,
   PET_CATALOG,
   PET_FOOD_PACK,
@@ -121,7 +124,25 @@ import {
 } from './utils/soundEffects';
 import { getFishDef } from './features/fishing/fishingCatalog';
 import { getBugDef } from './features/bugs/bugCatalog';
+import { getSeaDef } from './features/sea/seaCatalog';
 import { getMushroomDef } from './features/mushrooms/mushroomCatalog';
+import {
+  MUSHROOM_SOUP_CATALOG,
+  getMushroomSoupDef,
+} from './features/mushrooms/mushroomSoupCatalog';
+import { SoupPotModal } from './features/mushrooms/SoupPotModal';
+import {
+  CREATURE_CATALOG,
+  CreatureStageIndex,
+  EGG_ELIXIR_ITEM,
+  OwnedEggProgress,
+  applyCreatureElixir,
+  applyCreatureFeed,
+  applyCreaturePlay,
+  getCreatureDef,
+  getCreatureStageDef,
+  syncCreatureProgress,
+} from './features/creatures/creatureCatalog';
 import {
   ANIMAL_SICK_CHANCE,
   AnimalGroupKey,
@@ -226,10 +247,17 @@ export default function App() {
   const [resetPoseSignal, setResetPoseSignal] = useState(0);
   const [jumpSignal, setJumpSignal] = useState(0);
   const [nearBalloon, setNearBalloon] = useState(false);
+  const [nearCloudBoat, setNearCloudBoat] = useState(false);
   const [inCave, setInCave] = useState(false);
-  const [worldMap, setWorldMap] = useState<'island' | 'valley'>('island');
+  const [worldMap, setWorldMap] = useState<'island' | 'valley' | 'coral'>('island');
+  const worldMapRef = useRef<'island' | 'valley' | 'coral'>(worldMap);
+  worldMapRef.current = worldMap;
   const [travelMsg, setTravelMsg] = useState<string | null>(null);
   const [valleyModalOpen, setValleyModalOpen] = useState(false);
+  const [cloudBoatModalOpen, setCloudBoatModalOpen] = useState(false);
+  const [selectedCloudBoatDest, setSelectedCloudBoatDest] = useState<
+    'coral' | 'temple' | 'snow' | null
+  >(null);
   const [homeSleepOpen, setHomeSleepOpen] = useState(false);
   const [sleepingCurtain, setSleepingCurtain] = useState(false);
   const [kitchenModalOpen, setKitchenModalOpen] = useState(false);
@@ -275,9 +303,9 @@ export default function App() {
   const [jacobOpen, setJacobOpen] = useState(false);
   const [jacobWaveSignal, setJacobWaveSignal] = useState(0);
   const [jacobMessage, setJacobMessage] = useState(
-    'Chào bạn nhỏ! Chú là Jacob. Chú thu mua cá và côn trùng theo độ hiếm, cân nặng và khu vực bắt nhé!',
+    'Chào bạn nhỏ! Chú là Jacob. Chú thu mua cá, côn trùng và sinh vật biển theo độ hiếm, cân nặng nhé!',
   );
-  const [jacobCritterTab, setJacobCritterTab] = useState<'all' | 'fish' | 'bug'>('all');
+  const [jacobCritterTab, setJacobCritterTab] = useState<'all' | 'fish' | 'bug' | 'sea'>('all');
   const [nearQuestBoard, setNearQuestBoard] = useState(false);
   const [questBoardOpen, setQuestBoardOpen] = useState(false);
   const [nearMonki, setNearMonki] = useState(false);
@@ -337,22 +365,28 @@ export default function App() {
   const [fishingPhase, setFishingPhase] = useState<FishingPhase>('idle');
   const [caughtFish, setCaughtFish] = useState<CaughtFishEntry | null>(null);
   const [caughtBug, setCaughtBug] = useState<CaughtBugEntry | null>(null);
+  const [caughtSea, setCaughtSea] = useState<CaughtSeaEntry | null>(null);
   const [caughtIsNewRecord, setCaughtIsNewRecord] = useState(false);
   const [fishingActionSignal, setFishingActionSignal] = useState(0);
   const [fishingDismissSignal, setFishingDismissSignal] = useState(0);
   const [netCatchSignal, setNetCatchSignal] = useState(0);
+  const [tongsCatchSignal, setTongsCatchSignal] = useState(0);
   const [bugDismissSignal, setBugDismissSignal] = useState(0);
+  const [seaDismissSignal, setSeaDismissSignal] = useState(0);
   const [netCooldownRemaining, setNetCooldownRemaining] = useState(0);
   const netCooldownUntilRef = useRef(0);
+  const [tongsCooldownRemaining, setTongsCooldownRemaining] = useState(0);
+  const tongsCooldownUntilRef = useRef(0);
+  const [nearbyDockGuide, setNearbyDockGuide] = useState(false);
   const [repairPromptToolId, setRepairPromptToolId] = useState<ToolId | null>(null);
   const [heldShowcaseCritter, setHeldShowcaseCritter] = useState<{
-    kind: 'fish' | 'bug' | 'dish' | 'crop' | 'mushroom' | 'fossil';
+    kind: 'fish' | 'bug' | 'sea' | 'dish' | 'crop' | 'mushroom' | 'fossil';
     id: string;
     carryMode: 'hand' | 'hug';
     mutation?: CropMutationVariant;
   } | null>(null);
   const [requestedPhoneScreen, setRequestedPhoneScreen] = useState<{
-    screen: 'encyclopedia' | 'wardrobe';
+    screen: 'encyclopedia' | 'wardrobe' | 'eggs' | 'mounts';
     seq: number;
   } | null>(null);
   const [inHouse, setInHouse] = useState(false);
@@ -372,9 +406,14 @@ export default function App() {
   const [houseStandSignal, setHouseStandSignal] = useState(0);
   const homeSpotRef = useRef({ x: -1.8, z: 4.8 });
   const returnToFurnitureModalRef = useRef(false);
-  const [petMenuOpen, setPetMenuOpen] = useState(false);
+  const [petMenuTarget, setPetMenuTarget] = useState<'pet' | 'egg' | null>(null);
   const [petJoySignal, setPetJoySignal] = useState(0);
   const [petWhistleSignal, setPetWhistleSignal] = useState(0);
+  const [eggPetJoySignal, setEggPetJoySignal] = useState(0);
+  const [eggPetWhistleSignal, setEggPetWhistleSignal] = useState(0);
+  const flyVerticalRef = useRef<-1 | 0 | 1>(0);
+  const diveVerticalRef = useRef<-1 | 0 | 1>(0);
+  const [divingState, setDivingState] = useState({ inWater: false, isDiving: false });
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const cheerTimerRef = useRef<number | null>(null);
@@ -382,6 +421,7 @@ export default function App() {
   const arrivalDateLabel = useMemo(() => getOrInitArrivalDate(), []);
   const moveInputRef = useRef({ x: 0, y: 0 });
   const balloonLabelRef = useRef<HTMLDivElement | null>(null);
+  const cloudBoatLabelRef = useRef<HTMLDivElement | null>(null);
   const jacobLabelRef = useRef<HTMLDivElement | null>(null);
   const monkiLabelRef = useRef<HTMLDivElement | null>(null);
   const questBoardLabelRef = useRef<HTMLDivElement | null>(null);
@@ -413,10 +453,12 @@ export default function App() {
   const sweptPlotsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    if (!townState.activePetId) {
-      setPetMenuOpen(false);
-    }
-  }, [townState.activePetId]);
+    setPetMenuTarget((cur) => {
+      if (cur === 'pet' && !townState.activePetId) return null;
+      if (cur === 'egg' && !townState.activeEggPet) return null;
+      return cur;
+    });
+  }, [townState.activePetId, townState.activeEggPet]);
 
   useEffect(() => {
     saveTownPlayerState(townState);
@@ -646,10 +688,14 @@ export default function App() {
   caughtFishRef.current = caughtFish;
   const caughtBugRef = useRef<CaughtBugEntry | null>(null);
   caughtBugRef.current = caughtBug;
+  const caughtSeaRef = useRef<CaughtSeaEntry | null>(null);
+  caughtSeaRef.current = caughtSea;
   const fishRecordsRef = useRef<Record<string, number>>(townState.fishRecords);
   fishRecordsRef.current = townState.fishRecords;
   const bugRecordsRef = useRef<Record<string, number>>(townState.bugRecords);
   bugRecordsRef.current = townState.bugRecords;
+  const seaRecordsRef = useRef<Record<string, number>>(townState.seaRecords);
+  seaRecordsRef.current = townState.seaRecords;
   const nearbyFruitTreeRef = useRef<FruitTreeInfo | null>(null);
   nearbyFruitTreeRef.current = nearbyFruitTree;
   const nearbyHarvestNodeRef = useRef<HarvestNodeInfo | null>(null);
@@ -871,6 +917,26 @@ export default function App() {
     setNetCatchSignal((n) => n + 1);
   }, [showToast]);
 
+  const triggerTongsCatchAction = useCallback(() => {
+    if (energyRef.current <= 0) {
+      showToast(
+        'Bạn đã kiệt sức (0% Thể lực)! Hãy ăn món ngon, ăn trái cây hoặc ngủ trên giường để hồi sức.',
+      );
+      return;
+    }
+    const tongsStack = townStateRef.current.toolStacks.tool_tongs_wood;
+    if (!tongsStack || tongsStack.count <= 0 || tongsStack.currentDurability <= 0) {
+      setRepairPromptToolId('tool_tongs_wood');
+      return;
+    }
+    const now = Date.now();
+    if (now < tongsCooldownUntilRef.current) return;
+    setHeldShowcaseCritter(null);
+    tongsCooldownUntilRef.current = now + 1600;
+    setTongsCooldownRemaining(2);
+    setTongsCatchSignal((n) => n + 1);
+  }, [showToast]);
+
   const triggerFishingAction = useCallback(() => {
     if (fishingPhaseRef.current === 'idle') {
       if (energyRef.current <= 0) {
@@ -907,7 +973,11 @@ export default function App() {
     const tree = nearbyFruitTreeRef.current;
     if (tree) {
       const fruitItemId =
-        tree.fruitKind === 'berry' ? 'ing_berry' : 'ing_apple';
+        tree.fruitKind === 'coconut'
+          ? 'ing_coconut'
+          : tree.fruitKind === 'berry'
+            ? 'ing_berry'
+            : 'ing_apple';
       if (
         (townStateRef.current.inventory[fruitItemId] ?? 0) >=
         MAX_WILD_FRUIT_STACK
@@ -932,6 +1002,18 @@ export default function App() {
     }, 200);
     return () => window.clearInterval(id);
   }, [netCooldownRemaining]);
+
+  useEffect(() => {
+    if (tongsCooldownRemaining <= 0) return;
+    const id = window.setInterval(() => {
+      const rem = Math.max(
+        0,
+        Math.ceil((tongsCooldownUntilRef.current - Date.now()) / 1000),
+      );
+      setTongsCooldownRemaining(rem);
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [tongsCooldownRemaining]);
 
   const handleRepairTool = useCallback(
     (toolId: ToolId) => {
@@ -1071,12 +1153,12 @@ export default function App() {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === 'h' || e.key === 'H') {
-        setPetMenuOpen(false);
+        setPetMenuTarget(null);
         setBackpackOpen(false);
         setValleyModalOpen(false);
         setPhoneOpen((prev) => !prev);
       } else if (e.key === 'b' || e.key === 'B' || e.key === 'i' || e.key === 'I') {
-        setPetMenuOpen(false);
+        setPetMenuTarget(null);
         setPhoneOpen(false);
         setValleyModalOpen(false);
         setBackpackOpen((prev) => !prev);
@@ -1091,8 +1173,18 @@ export default function App() {
           setCaughtIsNewRecord(false);
           setBugDismissSignal((n) => n + 1);
           consumeActiveToolDurability('tool_net_wood');
+        } else if (caughtSeaRef.current) {
+          const caughtMethod = getSeaDef(caughtSeaRef.current.seaId).catchMethod;
+          setCaughtSea(null);
+          setCaughtIsNewRecord(false);
+          setSeaDismissSignal((n) => n + 1);
+          consumeActiveToolDurability(
+            caughtMethod === 'tongs' ? 'tool_tongs_wood' : 'tool_rod_wood',
+          );
         } else if (equippedToolIdRef.current === 'tool_rod_wood') {
           triggerFishingAction();
+        } else if (equippedToolIdRef.current === 'tool_tongs_wood') {
+          triggerTongsCatchAction();
         } else if (equippedToolIdRef.current === 'tool_net_wood') {
           triggerNetCatchAction();
         } else if (nearbyHarvestNodeRef.current) {
@@ -1113,6 +1205,7 @@ export default function App() {
     consumeActiveToolDurability,
     triggerFishingAction,
     triggerNetCatchAction,
+    triggerTongsCatchAction,
     tryTriggerHarvestNode,
     tryTriggerPickFruit,
   ]);
@@ -1133,6 +1226,14 @@ export default function App() {
     }
     return counts;
   }, [townState.bugBasket]);
+
+  const seaBasketCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const item of townState.seaBasket) {
+      counts[item.seaId] = (counts[item.seaId] ?? 0) + 1;
+    }
+    return counts;
+  }, [townState.seaBasket]);
 
   const activePetLabel = useMemo(() => {
     if (!townState.activePetId) return null;
@@ -1169,12 +1270,475 @@ export default function App() {
       showToast('Vui vẻ đang ở 0%! Hãy hồi phục Vui vẻ trước khi cưỡi thú cưỡi.');
       return;
     }
+    const creatureForMount = CREATURE_CATALOG.find((c) => c.mountId === nextMount);
+    if (creatureForMount) {
+      setTownState((prev) =>
+        prev.activeEggPet?.id === creatureForMount.id
+          ? { ...prev, activeEggPet: null }
+          : prev,
+      );
+    } else {
+      flyVerticalRef.current = 0;
+    }
     setOutfitsBySpecies((prev) => ({
       ...prev,
       [species]: nextOutfit,
     }));
     setHappiness((h) => Math.min(100, h + 1));
   };
+
+  const handleSelectSpecies = useCallback((nextSpecies: CharacterSpecies) => {
+    const activeEgg = townStateRef.current.activeEggPet;
+    if (activeEgg) {
+      const def = getCreatureDef(activeEgg.id);
+      if (def) {
+        setOutfitsBySpecies((prev) =>
+          prev[nextSpecies]?.mount === def.mountId
+            ? {
+                ...prev,
+                [nextSpecies]: { ...prev[nextSpecies], mount: 'none' },
+              }
+            : prev,
+        );
+      }
+    }
+    setSpecies(nextSpecies);
+  }, []);
+
+  const handleRedeemCode = (rawCode: string): { ok: boolean; message: string } => {
+    const code = rawCode.trim().toLowerCase();
+    if (!code) {
+      return { ok: false, message: 'Vui lòng nhập mã code trước khi xác nhận!' };
+    }
+    if (code !== 'huyhuy03') {
+      return { ok: false, message: `Mã "${rawCode.trim()}" không hợp lệ!` };
+    }
+    const alreadyRedeemed = (townStateRef.current.redeemedCodes ?? []).includes('huyhuy03');
+    if (alreadyRedeemed) {
+      return { ok: false, message: 'Mã huyhuy03 đã được sử dụng trước đó!' };
+    }
+    const rewardMaterialIds = [
+      'mat_wood',
+      'mat_stone',
+      'ore_iron',
+      'ore_gold',
+      'mat_diamond',
+      'mat_fossil_shell',
+      'mat_fossil_clam',
+    ] as const;
+    setTownState((prev) => {
+      if ((prev.redeemedCodes ?? []).includes('huyhuy03')) return prev;
+      const nextInventory = { ...prev.inventory };
+      for (const id of rewardMaterialIds) {
+        nextInventory[id] = (nextInventory[id] ?? 0) + 100;
+      }
+      return {
+        ...prev,
+        xuMay: prev.xuMay + 90000,
+        inventory: nextInventory,
+        redeemedCodes: [...(prev.redeemedCodes ?? []), 'huyhuy03'],
+      };
+    });
+    soundFX.sparkle();
+    showToast('Nhận mã huyhuy03: +90.000 Xu & +100 mỗi nguyên liệu chặt/cuốc!');
+    return {
+      ok: true,
+      message: 'Nhận thành công +90.000 Xu & +100 mỗi nguyên liệu chặt/cuốc!',
+    };
+  };
+
+  useEffect(() => {
+    const syncOwnedEggs = () => {
+      const eggs = townStateRef.current.ownedEggs;
+      if (!eggs || Object.keys(eggs).length === 0) return;
+      const now = Date.now();
+      setTownState((prev) => {
+        if (!prev.ownedEggs || Object.keys(prev.ownedEggs).length === 0) return prev;
+        const nextEggs: Record<string, OwnedEggProgress> = {};
+        let changed = false;
+        for (const [id, entry] of Object.entries(prev.ownedEggs)) {
+          const synced = syncCreatureProgress(entry, now);
+          nextEggs[id] = synced;
+          if (
+            Math.abs(synced.hunger - entry.hunger) > 0.05 ||
+            Math.abs(synced.happiness - entry.happiness) > 0.05 ||
+            synced.unlockedMaxStage !== entry.unlockedMaxStage
+          ) {
+            changed = true;
+          }
+        }
+        return changed ? { ...prev, ownedEggs: nextEggs } : prev;
+      });
+    };
+    if (phoneOpen) syncOwnedEggs();
+    const timer = window.setInterval(syncOwnedEggs, 5000);
+    return () => window.clearInterval(timer);
+  }, [phoneOpen]);
+
+  const handleFeedEggCreature = useCallback(
+    (eggId: string) => {
+      const def = getCreatureDef(eggId);
+      const entry = townStateRef.current.ownedEggs?.[eggId];
+      if (!def || !entry) return;
+      const ownedSoup = MUSHROOM_SOUP_CATALOG.find(
+        (s) => (townStateRef.current.dishInventory[s.id] ?? 0) > 0,
+      );
+      if (!ownedSoup) {
+        showToast(
+          'Bé Trứng/Rồng chỉ ăn Súp Nấm! Hãy hái nấm và nấu tại Nồi Súp Lửa Trại.',
+        );
+        return;
+      }
+      const now = Date.now();
+      const check = applyCreatureFeed(entry, ownedSoup.petHappinessGain, now);
+      if (!check.ok) {
+        setTownState((prev) => {
+          const cur = prev.ownedEggs?.[eggId];
+          if (!cur) return prev;
+          return {
+            ...prev,
+            ownedEggs: {
+              ...prev.ownedEggs,
+              [eggId]: syncCreatureProgress(cur, now),
+            },
+          };
+        });
+        showToast(check.reason ?? 'Bé vẫn đang no!');
+        return;
+      }
+
+      let evolvedStage: CreatureStageIndex | null = null;
+      let xpAdded = 0;
+      let applied = false;
+      const wasFollowingEgg = townStateRef.current.activeEggPet?.id === eggId;
+      setTownState((prev) => {
+        const curSoup = prev.dishInventory[ownedSoup.id] ?? 0;
+        const curEntry = prev.ownedEggs?.[eggId];
+        if (curSoup <= 0 || !curEntry) return prev;
+        const res = applyCreatureFeed(curEntry, ownedSoup.petHappinessGain, now);
+        if (!res.ok) return prev;
+        applied = true;
+        evolvedStage = res.evolvedToStage;
+        xpAdded = res.xpAdded;
+        const nextMounts =
+          res.nextEntry.unlockedMaxStage >= 3 &&
+          !(prev.unlockedMounts ?? ['none']).includes(def.mountId)
+            ? Array.from(new Set([...(prev.unlockedMounts ?? ['none']), def.mountId]))
+            : prev.unlockedMounts;
+        const nextActiveEggPet =
+          res.evolvedToStage !== null && prev.activeEggPet?.id === eggId
+            ? res.evolvedToStage <= 2
+              ? { id: eggId, stage: res.evolvedToStage as 0 | 1 | 2 }
+              : happinessRef.current > 0
+                ? null
+                : prev.activeEggPet
+            : prev.activeEggPet;
+        const next: TownPlayerState = {
+          ...prev,
+          dishInventory: {
+            ...prev.dishInventory,
+            [ownedSoup.id]: curSoup - 1,
+          },
+          ownedEggs: {
+            ...prev.ownedEggs,
+            [eggId]: res.nextEntry,
+          },
+          unlockedMounts: nextMounts,
+          activeEggPet: nextActiveEggPet,
+        };
+        return applyDailyQuestProgress(next, 'pet_care', 1);
+      });
+
+      if (!applied) return;
+      if (evolvedStage === 3 && wasFollowingEgg && happinessRef.current > 0) {
+        setOutfitsBySpecies((prev) => ({
+          ...prev,
+          [species]: { ...prev[species], mount: def.mountId },
+        }));
+      }
+      setEggPetJoySignal((n) => n + 1);
+      setHappiness((h) => Math.min(100, h + ownedSoup.petHappinessGain));
+      if (evolvedStage !== null) {
+        soundFX.sparkle();
+        const stDef = getCreatureStageDef(eggId, evolvedStage);
+        showToast(
+          evolvedStage === 3
+            ? `Chúc mừng! ${def.creatureName} đã tiến hóa lên Cấp 3 (${stDef.name}) — Mở khóa Thú cưỡi bay!`
+            : `Tuyệt vời! ${def.creatureName} đã tiến hóa lên ${stDef.shortLabel} (${stDef.name})!`,
+        );
+      } else {
+        playCraftSound();
+        showToast(
+          xpAdded > 0
+            ? `Bé xì xụp ${ownedSoup.name}! (+${xpAdded} Tăng trưởng)`
+            : `Bé xì xụp ${ownedSoup.name}!`,
+        );
+      }
+    },
+    [showToast, species],
+  );
+
+  const handlePlayEggCreature = useCallback(
+    (eggId: string) => {
+      const def = getCreatureDef(eggId);
+      const entry = townStateRef.current.ownedEggs?.[eggId];
+      if (!def || !entry) return;
+      const now = Date.now();
+      const check = applyCreaturePlay(entry, now);
+      if (!check.ok) {
+        setTownState((prev) => {
+          const cur = prev.ownedEggs?.[eggId];
+          if (!cur) return prev;
+          return {
+            ...prev,
+            ownedEggs: {
+              ...prev.ownedEggs,
+              [eggId]: syncCreatureProgress(cur, now),
+            },
+          };
+        });
+        // Giống như Pet thường: dù độ vui > 75% hoặc đã max cấp, bấm vui đùa vẫn phải nhảy mừng & ăn mừng cùng nhân vật!
+        startTimedCheer();
+        setEggPetJoySignal((n) => n + 1);
+        setHappiness((h) => Math.min(100, h + 3));
+        playCraftSound();
+        showToast(
+          entry.unlockedMaxStage >= 3
+            ? 'Bé thích thú nhảy nhót đùa giỡn cùng bạn!'
+            : 'Bé thích thú nhảy nhót cùng bạn! (Độ vui > 75% nên chưa cộng thêm XP)',
+        );
+        return;
+      }
+
+      let evolvedStage: CreatureStageIndex | null = null;
+      let xpAdded = 0;
+      let applied = false;
+      const wasFollowingEgg = townStateRef.current.activeEggPet?.id === eggId;
+      setTownState((prev) => {
+        const curEntry = prev.ownedEggs?.[eggId];
+        if (!curEntry) return prev;
+        const res = applyCreaturePlay(curEntry, now);
+        if (!res.ok) return prev;
+        applied = true;
+        evolvedStage = res.evolvedToStage;
+        xpAdded = res.xpAdded;
+        const nextMounts =
+          res.nextEntry.unlockedMaxStage >= 3 &&
+          !(prev.unlockedMounts ?? ['none']).includes(def.mountId)
+            ? Array.from(new Set([...(prev.unlockedMounts ?? ['none']), def.mountId]))
+            : prev.unlockedMounts;
+        const nextActiveEggPet =
+          res.evolvedToStage !== null && prev.activeEggPet?.id === eggId
+            ? res.evolvedToStage <= 2
+              ? { id: eggId, stage: res.evolvedToStage as 0 | 1 | 2 }
+              : happinessRef.current > 0
+                ? null
+                : prev.activeEggPet
+            : prev.activeEggPet;
+        const next: TownPlayerState = {
+          ...prev,
+          ownedEggs: {
+            ...prev.ownedEggs,
+            [eggId]: res.nextEntry,
+          },
+          unlockedMounts: nextMounts,
+          activeEggPet: nextActiveEggPet,
+        };
+        return applyDailyQuestProgress(next, 'pet_care', 1);
+      });
+
+      if (!applied) return;
+      if (evolvedStage === 3 && wasFollowingEgg && happinessRef.current > 0) {
+        setOutfitsBySpecies((prev) => ({
+          ...prev,
+          [species]: { ...prev[species], mount: def.mountId },
+        }));
+      }
+      startTimedCheer();
+      setEggPetJoySignal((n) => n + 1);
+      setHappiness((h) => Math.min(100, h + 3));
+      if (evolvedStage !== null) {
+        soundFX.sparkle();
+        const stDef = getCreatureStageDef(eggId, evolvedStage);
+        showToast(
+          evolvedStage === 3
+            ? `Chúc mừng! ${def.creatureName} đã đạt Cấp 3 (${stDef.name}) — Mở khóa Thú cưỡi bay!`
+            : `Tuyệt vời! ${def.creatureName} đã tiến hóa lên ${stDef.shortLabel} (${stDef.name})!`,
+        );
+      } else {
+        playCraftSound();
+        showToast(
+          xpAdded > 0
+            ? `Bé thích thú đùa giỡn cùng bạn! (+${xpAdded} Tăng trưởng)`
+            : 'Bé thích thú đùa giỡn cùng bạn!',
+        );
+      }
+    },
+    [showToast, species, startTimedCheer],
+  );
+
+  const handleUseEggElixir = useCallback(
+    (eggId: string) => {
+      const def = getCreatureDef(eggId);
+      const entry = townStateRef.current.ownedEggs?.[eggId];
+      if (!def || !entry) return;
+      const qty = townStateRef.current.inventory[EGG_ELIXIR_ITEM.id] ?? 0;
+      if (qty <= 0) {
+        showToast(
+          `Chưa có ${EGG_ELIXIR_ITEM.name}! Ghé Tiệm Tạp Hóa Pip → Thuốc đảo mây (${EGG_ELIXIR_ITEM.priceXu} Xu) để mua.`,
+        );
+        return;
+      }
+      const now = Date.now();
+      const check = applyCreatureElixir(entry, now);
+      if (!check.ok) {
+        showToast(check.reason ?? 'Sinh vật đã đạt cấp tối đa!');
+        return;
+      }
+
+      let evolvedStage: CreatureStageIndex | null = null;
+      let xpAdded = 0;
+      let applied = false;
+      const wasFollowingEgg = townStateRef.current.activeEggPet?.id === eggId;
+      setTownState((prev) => {
+        const curQty = prev.inventory[EGG_ELIXIR_ITEM.id] ?? 0;
+        const curEntry = prev.ownedEggs?.[eggId];
+        if (curQty <= 0 || !curEntry) return prev;
+        const res = applyCreatureElixir(curEntry, now);
+        if (!res.ok) return prev;
+        applied = true;
+        evolvedStage = res.evolvedToStage;
+        xpAdded = res.xpAdded;
+        const nextMounts =
+          res.nextEntry.unlockedMaxStage >= 3 &&
+          !(prev.unlockedMounts ?? ['none']).includes(def.mountId)
+            ? Array.from(new Set([...(prev.unlockedMounts ?? ['none']), def.mountId]))
+            : prev.unlockedMounts;
+        const nextActiveEggPet =
+          res.evolvedToStage !== null && prev.activeEggPet?.id === eggId
+            ? res.evolvedToStage <= 2
+              ? { id: eggId, stage: res.evolvedToStage as 0 | 1 | 2 }
+              : happinessRef.current > 0
+                ? null
+                : prev.activeEggPet
+            : prev.activeEggPet;
+        return {
+          ...prev,
+          inventory: {
+            ...prev.inventory,
+            [EGG_ELIXIR_ITEM.id]: curQty - 1,
+          },
+          ownedEggs: {
+            ...prev.ownedEggs,
+            [eggId]: res.nextEntry,
+          },
+          unlockedMounts: nextMounts,
+          activeEggPet: nextActiveEggPet,
+        };
+      });
+
+      if (!applied) return;
+      if (evolvedStage === 3 && wasFollowingEgg && happinessRef.current > 0) {
+        setOutfitsBySpecies((prev) => ({
+          ...prev,
+          [species]: { ...prev[species], mount: def.mountId },
+        }));
+      }
+      setEggPetJoySignal((n) => n + 1);
+      soundFX.sparkle();
+      if (evolvedStage !== null) {
+        const stDef = getCreatureStageDef(eggId, evolvedStage);
+        showToast(
+          evolvedStage === 3
+            ? `Bùng nổ tăng trưởng! ${def.creatureName} lên thẳng Cấp 3 (${stDef.name}) — Mở khóa Thú cưỡi bay!`
+            : `${EGG_ELIXIR_ITEM.name} phát huy tác dụng! ${def.creatureName} tiến hóa lên ${stDef.shortLabel}!`,
+        );
+      } else {
+        showToast(
+          `Đã dùng ${EGG_ELIXIR_ITEM.name}! (+${EGG_ELIXIR_ITEM.growthBoostPct}% cấp hiện tại • +${xpAdded} XP)`,
+        );
+      }
+    },
+    [showToast, species],
+  );
+
+  const handleSelectEggState = useCallback(
+    (eggId: string, stage: CreatureStageIndex) => {
+      const def = getCreatureDef(eggId);
+      const rawEntry = townStateRef.current.ownedEggs?.[eggId];
+      if (!def || !rawEntry) return;
+      const synced = syncCreatureProgress(rawEntry, Date.now());
+      if (stage > synced.unlockedMaxStage) {
+        showToast(
+          `Chưa mở khóa ${getCreatureStageDef(eggId, stage).shortLabel}! Hãy cho ăn Súp Nấm, chơi đùa hoặc dùng Dung dịch để nâng cấp.`,
+        );
+        return;
+      }
+
+      if (stage === 3) {
+        const curOutfit = outfitsBySpecies[species];
+        const riding = curOutfit.mount === def.mountId;
+        if (riding) {
+          flyVerticalRef.current = 0;
+          setOutfitsBySpecies((prev) => ({
+            ...prev,
+            [species]: { ...prev[species], mount: 'none' },
+          }));
+          showToast(`Đã cất ${def.creatureName} Cấp 3.`);
+          return;
+        }
+        if (happinessRef.current <= 0) {
+          showToast('Vui vẻ đang ở 0%! Hãy hồi phục Vui vẻ trước khi cưỡi thú cưỡi.');
+          return;
+        }
+        // Chọn Cấp 3 -> cất hoàn toàn pet cấp 0/1/2 (không xuất hiện cùng lúc) và mặc định cưỡi thú Cấp 3
+        setTownState((prev) =>
+          prev.activeEggPet?.id === eggId ? { ...prev, activeEggPet: null } : prev,
+        );
+        setOutfitsBySpecies((prev) => ({
+          ...prev,
+          [species]: { ...prev[species], mount: def.mountId },
+        }));
+        playCraftSound();
+        showToast(
+          `Đang cưỡi ${def.stages[3].name}! Dùng nút Bay lên / Hạ xuống + Joystick để bay lượn!`,
+        );
+        return;
+      }
+
+      const stageDef = getCreatureStageDef(eggId, stage);
+      const isSameActive =
+        townStateRef.current.activeEggPet?.id === eggId &&
+        townStateRef.current.activeEggPet?.stage === stage;
+
+      if (isSameActive) {
+        setTownState((prev) => ({ ...prev, activeEggPet: null }));
+        showToast(`Đã cất ${stageDef.name} vào túi.`);
+        return;
+      }
+
+      // Chọn cấp 0/1/2 -> cất hoàn toàn thú cưỡi Cấp 3 (cả 2 loài) để không bao giờ dùng cùng lúc 2 cấp
+      flyVerticalRef.current = 0;
+      setOutfitsBySpecies((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        (['dog', 'rabbit'] as const).forEach((sp) => {
+          if (next[sp]?.mount === def.mountId) {
+            next[sp] = { ...next[sp], mount: 'none' };
+            changed = true;
+          }
+        });
+        return changed ? next : prev;
+      });
+      setTownState((prev) => ({
+        ...prev,
+        activeEggPet: { id: eggId, stage },
+      }));
+      playCraftSound();
+      showToast(`${stageDef.name} đang đi song song cùng bạn!`);
+    },
+    [outfitsBySpecies, species, showToast],
+  );
 
   useEffect(() => {
     if (happiness > 0) return;
@@ -1230,6 +1794,12 @@ export default function App() {
   const handleSelectAction = (nextAction: ActionType) => {
     if (nextAction === 'cheer') {
       startTimedCheer();
+      if (townStateRef.current.activePetId) {
+        setPetJoySignal((n) => n + 1);
+      }
+      if (townStateRef.current.activeEggPet) {
+        setEggPetJoySignal((n) => n + 1);
+      }
       setHappiness((h) => Math.min(100, h + 2));
       return;
     }
@@ -1264,6 +1834,15 @@ export default function App() {
       setCaughtIsNewRecord(false);
       setBugDismissSignal((n) => n + 1);
     }
+    if (
+      toolId !== 'tool_rod_wood' &&
+      toolId !== 'tool_tongs_wood' &&
+      caughtSea
+    ) {
+      setCaughtSea(null);
+      setCaughtIsNewRecord(false);
+      setSeaDismissSignal((n) => n + 1);
+    }
     setTownState((prev) => ({
       ...prev,
       equippedToolId: toolId,
@@ -1275,10 +1854,19 @@ export default function App() {
       } else {
         showToast('Lại vùng nước thoáng rồi bấm Câu cá nhé!');
       }
+    } else if (toolId === 'tool_tongs_wood') {
+      const curDur = townStateRef.current.toolStacks.tool_tongs_wood?.currentDurability ?? 0;
+      if (curDur <= 0) {
+        setRepairPromptToolId('tool_tongs_wood');
+      } else {
+        showToast('Cầm Kẹp biển trên bãi cát hoặc lặn xuống đáy biển để bắt cua, ghẹ, sò, san hô!');
+      }
     } else if (toolId === 'tool_net_wood') {
       const curDur = townStateRef.current.toolStacks.tool_net_wood?.currentDurability ?? 0;
       if (curDur <= 0) {
         setRepairPromptToolId('tool_net_wood');
+      } else if (worldMapRef.current === 'coral') {
+        showToast('Ở Đảo San Hô hãy dùng Kẹp biển để bắt sinh vật bò & san hô, hoặc Cần câu để câu cá biển nhé!');
       } else {
         showToast('Đi chậm rón rén tiếp cận chính diện bọ/ếch rồi bấm Bắt (3s)!');
       }
@@ -1340,6 +1928,7 @@ export default function App() {
     const prevBest = bugRecordsRef.current[caught.bugId] ?? 0;
     setCaughtIsNewRecord(caught.weightKg > prevBest);
     setCaughtFish(null);
+    setCaughtSea(null);
     setCaughtBug(caught);
     setTownState((prev) => {
       const next: TownPlayerState = {
@@ -1361,8 +1950,36 @@ export default function App() {
     });
   }, [consumeEnergyWork]);
 
+  const handleSeaCaught = useCallback((caught: CaughtSeaEntry) => {
+    consumeEnergyWork(1.25);
+    if (caught.rarity === 'rare') {
+      setHappiness((h) => Math.min(100, h + 2));
+    }
+    setHeldShowcaseCritter(null);
+    const prevBest = seaRecordsRef.current[caught.seaId] ?? 0;
+    setCaughtIsNewRecord(caught.weightKg > prevBest);
+    setCaughtFish(null);
+    setCaughtBug(null);
+    setCaughtSea(caught);
+    setTownState((prev) => ({
+      ...prev,
+      seaBasket: [...prev.seaBasket, caught],
+      seaRecords: {
+        ...prev.seaRecords,
+        [caught.seaId]: Math.max(
+          prev.seaRecords[caught.seaId] ?? 0,
+          caught.weightKg,
+        ),
+      },
+      seaCatchCounts: {
+        ...prev.seaCatchCounts,
+        [caught.seaId]: (prev.seaCatchCounts[caught.seaId] ?? 0) + 1,
+      },
+    }));
+  }, [consumeEnergyWork]);
+
   const handleSelectHoldCritter = useCallback(
-    (kind: 'fish' | 'bug' | 'crop' | 'mushroom', id: string) => {
+    (kind: 'fish' | 'bug' | 'sea' | 'crop' | 'mushroom', id: string) => {
       if (
         heldShowcaseCritter &&
         heldShowcaseCritter.kind === kind &&
@@ -1396,6 +2013,12 @@ export default function App() {
         showToast(`Đang cầm ${mDef.name} trên tay!`);
         return;
       }
+      if (kind === 'sea') {
+        const sDef = getSeaDef(id);
+        setHeldShowcaseCritter({ kind: 'sea', id, carryMode: sDef.carryMode });
+        showToast(`Đang cầm ${sDef.name} trên tay!`);
+        return;
+      }
       const carryMode = kind === 'fish' ? getFishDef(id).carryMode : 'hand';
       const label = kind === 'fish' ? getFishDef(id).name : getBugDef(id).name;
       setHeldShowcaseCritter({ kind, id, carryMode });
@@ -1416,6 +2039,17 @@ export default function App() {
     setCaughtIsNewRecord(false);
     setBugDismissSignal((n) => n + 1);
     consumeActiveToolDurability('tool_net_wood');
+  }, [consumeActiveToolDurability]);
+
+  const handleDismissCaughtSea = useCallback(() => {
+    const caught = caughtSeaRef.current;
+    const method = caught ? getSeaDef(caught.seaId).catchMethod : 'rod';
+    setCaughtSea(null);
+    setCaughtIsNewRecord(false);
+    setSeaDismissSignal((n) => n + 1);
+    consumeActiveToolDurability(
+      method === 'tongs' ? 'tool_tongs_wood' : 'tool_rod_wood',
+    );
   }, [consumeActiveToolDurability]);
 
   const handleHarvestImpact = useCallback(
@@ -1452,6 +2086,10 @@ export default function App() {
         if (isMushroomYield) {
           nextPrev = {
             ...prev,
+            inventory: {
+              ...prev.inventory,
+              [yieldedItemId]: (prev.inventory[yieldedItemId] ?? 0) + 1,
+            },
             mushroomCounts: {
               ...prev.mushroomCounts,
               [yieldedItemId]: (prev.mushroomCounts[yieldedItemId] ?? 0) + 1,
@@ -1536,8 +2174,12 @@ export default function App() {
       }
       if (breakNotice) {
         showToast(breakNotice);
-      } else if (mushroomDef && mushroomDef.rarity === 'rare') {
-        showToast(`Hái được ${mushroomDef.name} quý hiếm! (${rolledMushroomKg.toFixed(2)} kg)`);
+      } else if (mushroomDef) {
+        showToast(
+          mushroomDef.rarity === 'rare'
+            ? `Hái được ${mushroomDef.name} quý hiếm! (${rolledMushroomKg.toFixed(2)} kg)`
+            : `+1 ${mushroomDef.name} (có thể nấu súp ở Lửa trại!)`,
+        );
       } else if (bonusItems && bonusItems.length > 0) {
         if (bonusItems.includes('mat_diamond')) {
           showToast('Tuyệt vời! Bạn vừa đào trúng Kim Cương lấp lánh!');
@@ -1560,7 +2202,10 @@ export default function App() {
 
   const handleCollectDropItem = useCallback(
     (itemId: string) => {
-      const isWildFruit = itemId === 'ing_apple' || itemId === 'ing_berry';
+      const isWildFruit =
+        itemId === 'ing_apple' ||
+        itemId === 'ing_berry' ||
+        itemId === 'ing_coconut';
       if (isWildFruit) {
         const curQty = townStateRef.current.inventory[itemId] ?? 0;
         if (curQty >= MAX_WILD_FRUIT_STACK) {
@@ -1591,7 +2236,8 @@ export default function App() {
   );
 
   const handleTravelToMap = useCallback(
-    (dest: 'island' | 'valley') => {
+    (dest: 'island' | 'valley' | 'coral') => {
+      const originMap = worldMapRef.current;
       setInCave(false);
       setInHouse(false);
       setEditFurnitureMode(false);
@@ -1609,10 +2255,8 @@ export default function App() {
       setKitchenModalOpen(false);
       setFarmerModalOpen(false);
       setActiveAnimalModal(null);
-      setKitchenModalOpen(false);
       setArtisanModalOpen(false);
       setFeedMillModalOpen(false);
-      setFarmerModalOpen(false);
       setHoldingWateringCan(false);
       setNearWellCan(false);
       setFarmTrayMode(null);
@@ -1627,17 +2271,31 @@ export default function App() {
       setSoupPotOpen(false);
       setFossilCenterModalOpen(false);
       setCloudGalleryModalOpen(false);
-      setPetMenuOpen(false);
+      setPetMenuTarget(null);
       setNearBalloon(false);
+      setNearCloudBoat(false);
+      setNearbyDockGuide(false);
+      setCloudBoatModalOpen(false);
+      setSelectedCloudBoatDest(null);
       setNearbyHarvestNode(null);
       setNearbyFruitTree(null);
       setCanFish(false);
+      setCaughtFish(null);
+      setCaughtBug(null);
+      setCaughtSea(null);
+      setCaughtIsNewRecord(false);
       setNearbyFarmPlot(null);
+      diveVerticalRef.current = 0;
+      setDivingState({ inWater: false, isDiving: false });
       playBalloonWhooshSound();
       setTravelMsg(
-        dest === 'valley'
-          ? 'Đang bay khinh khí cầu sang Thung Lũng Nông Trại...'
-          : 'Đang bay khinh khí cầu trở về Đảo Mây...',
+        dest === 'coral'
+          ? 'Đang căng buồm Thuyền Mây đến Đảo San Hô...'
+          : dest === 'valley'
+            ? 'Đang bay khinh khí cầu sang Thung Lũng Nông Trại...'
+            : originMap === 'coral'
+              ? 'Đang dong buồm Thuyền Mây trở về Đảo Mây...'
+              : 'Đang bay khinh khí cầu trở về Đảo Mây...',
       );
       window.setTimeout(() => {
         setWorldMap(dest);
@@ -1645,9 +2303,11 @@ export default function App() {
       window.setTimeout(() => {
         setTravelMsg(null);
         showToast(
-          dest === 'valley'
-            ? 'Chào mừng đến Thung Lũng Nông Trại!'
-            : 'Đã trở về Đảo Mây!',
+          dest === 'coral'
+            ? 'Chào mừng đến Đảo San Hô! Dùng Cần câu câu cá biển & Kẹp biển bắt cua, ghẹ, sò, san hô nhé!'
+            : dest === 'valley'
+              ? 'Chào mừng đến Thung Lũng Nông Trại!'
+              : 'Đã trở về Đảo Mây!',
         );
       }, 1050);
     },
@@ -2265,7 +2925,7 @@ export default function App() {
 
   const handleHoldDish = useCallback(
     (dishId: string) => {
-      const recipe = getKitchenRecipe(dishId);
+      const recipe = getKitchenRecipe(dishId) ?? getMushroomSoupDef(dishId);
       setKitchenModalOpen(false);
       setBackpackOpen(false);
       setPhoneOpen(false);
@@ -2317,9 +2977,9 @@ export default function App() {
 
       const count = townStateRef.current.dishInventory[dishId] ?? 0;
       if (count <= 0) return;
-      const recipe = getKitchenRecipe(dishId);
+      const recipe = getKitchenRecipe(dishId) ?? getMushroomSoupDef(dishId);
       const eGain = recipe?.energyGain ?? 18;
-      const hGain = recipe?.happinessGain ?? 18;
+      const hGain = recipe?.happinessGain ?? 12;
       setTownState((prev) => {
         const cur = prev.dishInventory[dishId] ?? 0;
         if (cur <= 0) return prev;
@@ -2343,10 +3003,41 @@ export default function App() {
       setHappiness((h) => Math.min(100, h + hGain));
       playCraftSound();
       showToast(
-        `Thưởng thức ${recipe?.name ?? getItemDisplayName(dishId)} thật ngon!`,
+        `Thưởng thức ${recipe?.name ?? getItemDisplayName(dishId)} thật ngon! (+${eGain}% Thể lực)`,
       );
     },
     [heldShowcaseCritter, recordQuest, showToast],
+  );
+
+  const handleCookMushroomSoup = useCallback(
+    (soupId: string) => {
+      const soup = getMushroomSoupDef(soupId);
+      if (!soup) return;
+      const have = townStateRef.current.inventory[soup.mushroomId] ?? 0;
+      if (have < soup.mushroomQty) {
+        showToast(`Chưa đủ nấm để nấu ${soup.name}!`);
+        return;
+      }
+      setTownState((prev) => {
+        const cur = prev.inventory[soup.mushroomId] ?? 0;
+        if (cur < soup.mushroomQty) return prev;
+        const next: TownPlayerState = {
+          ...prev,
+          inventory: {
+            ...prev.inventory,
+            [soup.mushroomId]: cur - soup.mushroomQty,
+          },
+          dishInventory: {
+            ...prev.dishInventory,
+            [soup.id]: (prev.dishInventory[soup.id] ?? 0) + 1,
+          },
+        };
+        return applyDailyQuestProgress(next, 'cook_dish', 1);
+      });
+      playCookSizzleSound();
+      showToast(`Đã nấu xong 1 ${soup.name}! (Cất trong Túi đồ → Thành phẩm)`);
+    },
+    [showToast],
   );
 
   useEffect(() => {
@@ -2992,7 +3683,12 @@ export default function App() {
 
   const handleEatFruit = useCallback(
     (itemId: string) => {
-      if (itemId !== 'ing_apple' && itemId !== 'ing_berry') return;
+      if (
+        itemId !== 'ing_apple' &&
+        itemId !== 'ing_berry' &&
+        itemId !== 'ing_coconut'
+      )
+        return;
       const count = townStateRef.current.inventory[itemId] ?? 0;
       if (count <= 0) return;
       setTownState((prev) => {
@@ -3016,7 +3712,7 @@ export default function App() {
   );
 
   const handleEnterHouse = useCallback(() => {
-    setPetMenuOpen(false);
+    setPetMenuTarget(null);
     setHomeSleepOpen(false);
     setKitchenModalOpen(false);
     setFarmerModalOpen(false);
@@ -3295,7 +3991,7 @@ export default function App() {
   );
 
   const handleOpenWardrobe = useCallback(() => {
-    setPetMenuOpen(false);
+    setPetMenuTarget(null);
     setBackpackOpen(false);
     setFurnitureModalOpen(false);
     setActiveDisplayFurnitureId(null);
@@ -3363,6 +4059,7 @@ export default function App() {
         resetPoseSignal={resetPoseSignal}
         jumpSignal={jumpSignal}
         balloonLabelRef={balloonLabelRef}
+        cloudBoatLabelRef={cloudBoatLabelRef}
         jacobLabelRef={jacobLabelRef}
         monkiLabelRef={monkiLabelRef}
         questBoardLabelRef={questBoardLabelRef}
@@ -3397,6 +4094,7 @@ export default function App() {
           setCloudGalleryModalOpen(false);
           if (entered) {
             setValleyModalOpen(false);
+            setCloudBoatModalOpen(false);
             setJacobOpen(false);
             setMonkiOpen(false);
             setQuestBoardOpen(false);
@@ -3406,6 +4104,21 @@ export default function App() {
         onBalloonProximityChange={(near) => {
           setNearBalloon(near);
           if (!near) setValleyModalOpen(false);
+        }}
+        onCloudBoatProximityChange={(near) => {
+          setNearCloudBoat(near);
+          if (!near) {
+            setCloudBoatModalOpen(false);
+            setSelectedCloudBoatDest(null);
+          }
+        }}
+        onInteractCloudBoat={() => {
+          setPetMenuTarget(null);
+          setPhoneOpen(false);
+          setBackpackOpen(false);
+          setValleyModalOpen(false);
+          setSelectedCloudBoatDest(null);
+          setCloudBoatModalOpen(true);
         }}
         onJacobProximityChange={(near) => {
           setNearJacob(near);
@@ -3422,7 +4135,7 @@ export default function App() {
           if (!near) setMonkiOpen(false);
         }}
         onInteractMonki={() => {
-          setPetMenuOpen(false);
+          setPetMenuTarget(null);
           setPhoneOpen(false);
           setQuestBoardOpen(false);
           setActiveTownNpcId(null);
@@ -3442,7 +4155,7 @@ export default function App() {
           if (!near) setCaveGuideOpen(false);
         }}
         onInteractCaveSign={() => {
-          setPetMenuOpen(false);
+          setPetMenuTarget(null);
           setPhoneOpen(false);
           setBackpackOpen(false);
           setCaveGuideOpen(true);
@@ -3452,7 +4165,7 @@ export default function App() {
           if (!near) setSoupPotOpen(false);
         }}
         onInteractSoupPot={() => {
-          setPetMenuOpen(false);
+          setPetMenuTarget(null);
           setPhoneOpen(false);
           setBackpackOpen(false);
           setSoupPotOpen(true);
@@ -3463,13 +4176,13 @@ export default function App() {
           if (!next.nearCloudGallery) setCloudGalleryModalOpen(false);
         }}
         onInteractFossilCenter={() => {
-          setPetMenuOpen(false);
+          setPetMenuTarget(null);
           setPhoneOpen(false);
           setBackpackOpen(false);
           setFossilCenterModalOpen(true);
         }}
         onInteractCloudGallery={() => {
-          setPetMenuOpen(false);
+          setPetMenuTarget(null);
           setPhoneOpen(false);
           setBackpackOpen(false);
           setCloudGalleryModalOpen(true);
@@ -3484,7 +4197,7 @@ export default function App() {
           if (!spec) setActiveTownNpcId(null);
         }}
         onInteractTownNpc={(id) => {
-          setPetMenuOpen(false);
+          setPetMenuTarget(null);
           setPhoneOpen(false);
           setQuestBoardOpen(false);
           setActiveTownNpcId(id);
@@ -3506,22 +4219,47 @@ export default function App() {
         petJoySignal={petJoySignal}
         petWhistleSignal={petWhistleSignal}
         petMenuOpen={
-          petMenuOpen && !phoneOpen && !backpackOpen && !activeTownNpcId && !jacobOpen
+          petMenuTarget === 'pet' &&
+          !phoneOpen &&
+          !backpackOpen &&
+          !activeTownNpcId &&
+          !jacobOpen
         }
         petMenuAnchorRef={petMenuAnchorRef}
         onInteractPet={() => {
           if (!townState.activePetId) return;
-          setPetMenuOpen((prev) => !prev);
+          setPetMenuTarget((prev) => (prev === 'pet' ? null : 'pet'));
         }}
-        onClosePetMenu={() => setPetMenuOpen(false)}
+        onClosePetMenu={() => setPetMenuTarget(null)}
+        activeEggPet={townState.activeEggPet}
+        eggPetJoySignal={eggPetJoySignal}
+        eggPetWhistleSignal={eggPetWhistleSignal}
+        eggPetMenuOpen={
+          petMenuTarget === 'egg' &&
+          !phoneOpen &&
+          !backpackOpen &&
+          !activeTownNpcId &&
+          !jacobOpen
+        }
+        onInteractEggPet={() => {
+          if (!townState.activeEggPet) return;
+          setPetMenuTarget((prev) => (prev === 'egg' ? null : 'egg'));
+        }}
+        flyVerticalRef={flyVerticalRef}
+        diveVerticalRef={diveVerticalRef}
+        onDivingChange={setDivingState}
         fishingActionSignal={fishingActionSignal}
         fishingDismissSignal={fishingDismissSignal}
         onCanFishChange={setCanFish}
         onFishingStateChange={handleFishingStateChange}
         netCatchSignal={netCatchSignal}
+        tongsCatchSignal={tongsCatchSignal}
         bugDismissSignal={bugDismissSignal}
         onBugCaught={handleBugCaught}
+        seaDismissSignal={seaDismissSignal}
+        onSeaCaught={handleSeaCaught}
         onBugAlert={showToast}
+        onDockGuideProximityChange={setNearbyDockGuide}
         heldShowcaseCritter={heldShowcaseCritter}
         farmPlots={townState.farmPlots}
         farmActionSignal={farmActionSignal}
@@ -3579,7 +4317,7 @@ export default function App() {
         onHousePoseChange={setHousePose}
         houseStandSignal={houseStandSignal}
         onInteractKitchen={() => {
-          setPetMenuOpen(false);
+          setPetMenuTarget(null);
           setHomeSleepOpen(false);
           setFarmerModalOpen(false);
           setArtisanModalOpen(false);
@@ -3589,7 +4327,7 @@ export default function App() {
           setKitchenModalOpen(true);
         }}
         onInteractFarmer={() => {
-          setPetMenuOpen(false);
+          setPetMenuTarget(null);
           setKitchenModalOpen(false);
           setArtisanModalOpen(false);
           setFeedMillModalOpen(false);
@@ -3598,27 +4336,27 @@ export default function App() {
           setFarmerModalOpen(true);
         }}
         onInteractCow={() => {
-          setPetMenuOpen(false);
+          setPetMenuTarget(null);
           setFarmTrayMode(null);
           setActiveAnimalModal('cow');
         }}
         onInteractCoop={() => {
-          setPetMenuOpen(false);
+          setPetMenuTarget(null);
           setFarmTrayMode(null);
           setActiveAnimalModal('coop');
         }}
         onInteractSheep={() => {
-          setPetMenuOpen(false);
+          setPetMenuTarget(null);
           setFarmTrayMode(null);
           setActiveAnimalModal('sheep');
         }}
         onInteractHive={() => {
-          setPetMenuOpen(false);
+          setPetMenuTarget(null);
           setFarmTrayMode(null);
           setActiveAnimalModal('hive');
         }}
         onInteractArtisan={() => {
-          setPetMenuOpen(false);
+          setPetMenuTarget(null);
           setKitchenModalOpen(false);
           setFeedMillModalOpen(false);
           setFarmerModalOpen(false);
@@ -3627,7 +4365,7 @@ export default function App() {
           setArtisanModalOpen(true);
         }}
         onInteractFeedMill={() => {
-          setPetMenuOpen(false);
+          setPetMenuTarget(null);
           setKitchenModalOpen(false);
           setArtisanModalOpen(false);
           setFarmerModalOpen(false);
@@ -3637,14 +4375,14 @@ export default function App() {
         }}
       />
 
-      {/* Radial 3-Button Fan Menu above Pet (strictly circular icons only, zero text) */}
+      {/* Radial 3-Button Fan Menu above Pet or Egg Creature (strictly circular icons only, zero text) */}
       <div
         ref={petMenuAnchorRef}
         style={{
           visibility: 'hidden',
           pointerEvents:
-            petMenuOpen &&
-            Boolean(townState.activePetId) &&
+            ((petMenuTarget === 'pet' && Boolean(townState.activePetId)) ||
+              (petMenuTarget === 'egg' && Boolean(townState.activeEggPet))) &&
             !phoneOpen &&
             !backpackOpen &&
             !activeTownNpcId &&
@@ -3655,17 +4393,23 @@ export default function App() {
         className="fixed left-0 top-0 z-20"
       >
         <div className="relative h-0 w-0">
-          {/* Play with Pet (Smile icon -> character cheer + pet joy bounce) */}
+          {/* Play with Pet / Egg Creature */}
           <button
             type="button"
-            aria-label="Đùa với pet"
+            aria-label={petMenuTarget === 'egg' ? 'Đùa với sinh vật trứng' : 'Đùa với pet'}
             onPointerDown={(e) => {
               e.stopPropagation();
+              if (petMenuTarget === 'egg') {
+                const activeId = townStateRef.current.activeEggPet?.id;
+                if (activeId) handlePlayEggCreature(activeId);
+                setPetMenuTarget(null);
+                return;
+              }
               startTimedCheer();
               setPetJoySignal((n) => n + 1);
               setHappiness((h) => Math.min(100, h + 3));
               recordQuest('pet_care', 1);
-              setPetMenuOpen(false);
+              setPetMenuTarget(null);
             }}
             style={{ transform: 'translate(calc(-50% - 46px), calc(-50% - 22px))' }}
             className="absolute left-0 top-0 flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#F4729B] bg-[#FFFDF8] text-[#E11D62] shadow-md transition-transform hover:scale-110 active:scale-95"
@@ -3673,15 +4417,22 @@ export default function App() {
             <Smile className="h-5 w-5" />
           </button>
 
-          {/* Whistle Recall (Còi -> call pet back from anywhere) */}
+          {/* Whistle Recall */}
           <button
             type="button"
-            aria-label="Huýt sáo gọi pet"
+            aria-label={
+              petMenuTarget === 'egg' ? 'Huýt sáo gọi sinh vật trứng' : 'Huýt sáo gọi pet'
+            }
             onPointerDown={(e) => {
               e.stopPropagation();
-              setPetWhistleSignal((n) => n + 1);
-              showToast('Huýt sáo gọi bé chạy lại!');
-              setPetMenuOpen(false);
+              if (petMenuTarget === 'egg') {
+                setEggPetWhistleSignal((n) => n + 1);
+                showToast('Huýt sáo gọi bé sinh vật chạy lại!');
+              } else {
+                setPetWhistleSignal((n) => n + 1);
+                showToast('Huýt sáo gọi bé chạy lại!');
+              }
+              setPetMenuTarget(null);
             }}
             style={{ transform: 'translate(-50%, calc(-50% - 50px))' }}
             className="absolute left-0 top-0 flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#38BDF8] bg-[#FFFDF8] text-[#0284C7] shadow-md transition-transform hover:scale-110 active:scale-95"
@@ -3701,18 +4452,25 @@ export default function App() {
             </svg>
           </button>
 
-          {/* Pet Food Bag (Bánh Thưởng Pet -> feed companion pet) */}
+          {/* Feed: Pet eats Bánh Thưởng Pet | Egg/Dragon eats ONLY Mushroom Soup */}
           <button
             type="button"
-            aria-label="Cho pet ăn"
+            aria-label={petMenuTarget === 'egg' ? 'Cho ăn Súp Nấm' : 'Cho pet ăn'}
             onPointerDown={(e) => {
               e.stopPropagation();
+              if (petMenuTarget === 'egg') {
+                const activeId = townStateRef.current.activeEggPet?.id;
+                if (activeId) handleFeedEggCreature(activeId);
+                setPetMenuTarget(null);
+                return;
+              }
+
               const petFoodCount = townStateRef.current.inventory.item_pet_food ?? 0;
               if (petFoodCount <= 0) {
                 showToast(
                   `Hết Bánh Thưởng Pet! Ghé tiệm thú cưng Ollie để mua (${PET_FOOD_PACK.priceXu} Xu).`,
                 );
-                setPetMenuOpen(false);
+                setPetMenuTarget(null);
                 return;
               }
               setTownState((prev) => {
@@ -3731,26 +4489,41 @@ export default function App() {
               setHappiness((h) => Math.min(100, h + 5));
               playCraftSound();
               showToast('Bé cưng ăn ngon lành! (-1 Bánh Thưởng Pet)');
-              setPetMenuOpen(false);
+              setPetMenuTarget(null);
             }}
             style={{ transform: 'translate(calc(-50% + 46px), calc(-50% - 22px))' }}
             className="absolute left-0 top-0 flex h-10 w-10 items-center justify-center rounded-full border-2 border-[#F59E0B] bg-[#FFFDF8] text-[#D97706] shadow-md transition-transform hover:scale-110 active:scale-95"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.1"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="h-5 w-5"
-            >
-              <path d="M6 8h12l1 12a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20L6 8Z" />
-              <path d="M7.5 8 6.5 4.5h11L16.5 8" />
-              <circle cx="12" cy="15" r="1.6" />
-              <circle cx="9.6" cy="12.8" r="0.8" fill="currentColor" stroke="none" />
-              <circle cx="14.4" cy="12.8" r="0.8" fill="currentColor" stroke="none" />
-            </svg>
+            {petMenuTarget === 'egg' ? (
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-5 w-5"
+              >
+                <path d="M4 12h16a8 8 0 0 1-16 0Z" />
+                <path d="M8 7c0-1 .8-1.5.8-2.5M12 7c0-1 .8-1.5.8-2.5M16 7c0-1 .8-1.5.8-2.5" />
+              </svg>
+            ) : (
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.1"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="h-5 w-5"
+              >
+                <path d="M6 8h12l1 12a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 20L6 8Z" />
+                <path d="M7.5 8 6.5 4.5h11L16.5 8" />
+                <circle cx="12" cy="15" r="1.6" />
+                <circle cx="9.6" cy="12.8" r="0.8" fill="currentColor" stroke="none" />
+                <circle cx="14.4" cy="12.8" r="0.8" fill="currentColor" stroke="none" />
+              </svg>
+            )}
           </button>
         </div>
       </div>
@@ -3769,7 +4542,7 @@ export default function App() {
           type="button"
           onPointerDown={(e) => {
             e.stopPropagation();
-            setPetMenuOpen(false);
+            setPetMenuTarget(null);
             setValleyModalOpen(true);
           }}
           className="flex items-center gap-1.5 rounded-xl border-2 border-[#E07A42] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
@@ -3777,6 +4550,48 @@ export default function App() {
           <Navigation className="h-3.5 w-3.5 text-[#D95B2B]" />
           <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
             {worldMap === 'valley' ? 'Về Đảo Mây' : 'Sang Thung lũng'}
+          </span>
+        </button>
+      </div>
+
+      {/* Floating 3D-projected Cloud Boat Action ("Thuyền Mây") */}
+      <div
+        ref={cloudBoatLabelRef}
+        style={{
+          opacity:
+            nearCloudBoat &&
+            (worldMap === 'island' || worldMap === 'coral') &&
+            !inCave &&
+            !phoneOpen &&
+            !backpackOpen &&
+            !cloudBoatModalOpen
+              ? 1
+              : 0,
+          pointerEvents:
+            nearCloudBoat &&
+            (worldMap === 'island' || worldMap === 'coral') &&
+            !inCave &&
+            !phoneOpen &&
+            !backpackOpen &&
+            !cloudBoatModalOpen
+              ? 'auto'
+              : 'none',
+        }}
+        className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+      >
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            setPetMenuTarget(null);
+            setSelectedCloudBoatDest(null);
+            setCloudBoatModalOpen(true);
+          }}
+          className="flex items-center gap-1.5 rounded-xl border-2 border-[#38BDF8] bg-[#FFFDF7] px-3 py-1.5 shadow-md active:scale-95"
+        >
+          <Cloud className="h-3.5 w-3.5 text-[#0284C7]" />
+          <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
+            {worldMap === 'coral' ? 'Về Đảo Mây' : 'Thuyền Mây'}
           </span>
         </button>
       </div>
@@ -4246,7 +5061,7 @@ export default function App() {
           type="button"
           onPointerDown={(e) => {
             e.stopPropagation();
-            setPetMenuOpen(false);
+            setPetMenuTarget(null);
             setQuestBoardOpen(false);
             setActiveTownNpcId(null);
             setTownState((prev) => ensureMonkiDailyState(prev));
@@ -4299,7 +5114,7 @@ export default function App() {
           type="button"
           onPointerDown={(e) => {
             e.stopPropagation();
-            setPetMenuOpen(false);
+            setPetMenuTarget(null);
             setBackpackOpen(false);
             setCaveGuideOpen(true);
           }}
@@ -4329,7 +5144,7 @@ export default function App() {
           type="button"
           onPointerDown={(e) => {
             e.stopPropagation();
-            setPetMenuOpen(false);
+            setPetMenuTarget(null);
             setBackpackOpen(false);
             setSoupPotOpen(true);
           }}
@@ -4367,7 +5182,7 @@ export default function App() {
           type="button"
           onPointerDown={(e) => {
             e.stopPropagation();
-            setPetMenuOpen(false);
+            setPetMenuTarget(null);
             setBackpackOpen(false);
             setFossilCenterModalOpen(true);
           }}
@@ -4404,7 +5219,7 @@ export default function App() {
           type="button"
           onPointerDown={(e) => {
             e.stopPropagation();
-            setPetMenuOpen(false);
+            setPetMenuTarget(null);
             setBackpackOpen(false);
             setCloudGalleryModalOpen(true);
           }}
@@ -4449,7 +5264,7 @@ export default function App() {
           type="button"
           onPointerDown={(e) => {
             e.stopPropagation();
-            setPetMenuOpen(false);
+            setPetMenuTarget(null);
             setBackpackOpen(false);
             setElevatorRideSignal((n) => n + 1);
           }}
@@ -4512,7 +5327,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => {
-                setPetMenuOpen(false);
+                setPetMenuTarget(null);
                 setActiveTownNpcId(null);
                 setPhoneOpen(false);
                 setBackpackOpen(true);
@@ -4529,13 +5344,13 @@ export default function App() {
             open={phoneOpen}
             inlineTrigger={true}
             onToggleOpen={() => {
-              setPetMenuOpen(false);
+              setPetMenuTarget(null);
               setActiveTownNpcId(null);
               setBackpackOpen(false);
               setPhoneOpen((prev) => !prev);
             }}
             species={species}
-            onSelectSpecies={setSpecies}
+            onSelectSpecies={handleSelectSpecies}
             characterName={customNames[species]}
             customNames={customNames}
             onChangeCharacterName={(nextName) => {
@@ -4588,18 +5403,40 @@ export default function App() {
             }}
             fishRecords={townState.fishRecords}
             bugRecords={townState.bugRecords}
+            seaRecords={townState.seaRecords}
             mushroomRecords={townState.mushroomRecords}
             cropRecords={townState.cropRecords}
             fishBasketCounts={fishBasketCounts}
             bugBasketCounts={bugBasketCounts}
+            seaBasketCounts={seaBasketCounts}
             fishCatchCounts={townState.fishCatchCounts}
             bugCatchCounts={townState.bugCatchCounts}
+            seaCatchCounts={townState.seaCatchCounts}
             mushroomCounts={townState.mushroomCounts}
             unlockedTops={townState.unlockedTops}
             unlockedBottoms={townState.unlockedBottoms}
+            unlockedSets={townState.unlockedSets}
+            unlockedShoes={townState.unlockedShoes}
             unlockedHats={townState.unlockedHats}
             unlockedProps={townState.unlockedProps}
             unlockedMounts={townState.unlockedMounts}
+            onRedeemCode={handleRedeemCode}
+            ownedEggs={townState.ownedEggs}
+            activeEggPet={townState.activeEggPet}
+            mushroomSoupCount={MUSHROOM_SOUP_CATALOG.reduce(
+              (sum, s) => sum + (townState.dishInventory[s.id] ?? 0),
+              0,
+            )}
+            eggElixirCount={townState.inventory[EGG_ELIXIR_ITEM.id] ?? 0}
+            onSelectEggState={handleSelectEggState}
+            onWhistleEggPet={() => {
+              setEggPetWhistleSignal((n) => n + 1);
+              setPhoneOpen(false);
+              showToast('Huýt sáo gọi bé chạy lại!');
+            }}
+            onFeedEgg={handleFeedEggCreature}
+            onPlayEgg={handlePlayEggCreature}
+            onUseEggElixir={handleUseEggElixir}
             heldShowcaseCritter={
               heldShowcaseCritter &&
               heldShowcaseCritter.kind !== 'dish' &&
@@ -4918,18 +5755,21 @@ export default function App() {
         !activeTownNpcId &&
         !caughtFish &&
         !caughtBug &&
+        !caughtSea &&
         !repairPromptToolId &&
         (() => {
           const isDish = heldShowcaseCritter.kind === 'dish';
           const isCrop = heldShowcaseCritter.kind === 'crop';
           const isMushroom = heldShowcaseCritter.kind === 'mushroom';
           const isFossil = heldShowcaseCritter.kind === 'fossil';
+          const isSea = heldShowcaseCritter.kind === 'sea';
           const cocoMeal = isDish
             ? getRestaurantMealById(heldShowcaseCritter.id)
             : undefined;
           const heldName = isDish
             ? cocoMeal?.name ??
               getKitchenRecipe(heldShowcaseCritter.id)?.name ??
+              getMushroomSoupDef(heldShowcaseCritter.id)?.name ??
               getItemDisplayName(heldShowcaseCritter.id)
             : isFossil
               ? getItemDisplayName(heldShowcaseCritter.id)
@@ -4938,9 +5778,11 @@ export default function App() {
                   heldShowcaseCritter.id
                 : isMushroom
                   ? getMushroomDef(heldShowcaseCritter.id).name
-                  : heldShowcaseCritter.kind === 'fish'
-                    ? getFishDef(heldShowcaseCritter.id).name
-                    : getBugDef(heldShowcaseCritter.id).name;
+                  : isSea
+                    ? getSeaDef(heldShowcaseCritter.id).name
+                    : heldShowcaseCritter.kind === 'fish'
+                      ? getFishDef(heldShowcaseCritter.id).name
+                      : getBugDef(heldShowcaseCritter.id).name;
           return (
             <div className="fixed bottom-24 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-2xl border-2 border-[#7CC79D] bg-[#FFFDF7]/95 px-3 py-1.5 shadow-lg sm:bottom-6">
               <span className="flex items-center gap-1.5 whitespace-nowrap text-xs font-extrabold text-[#2D2620]">
@@ -4952,6 +5794,8 @@ export default function App() {
                   <Sprout className="h-3.5 w-3.5 text-[#4E9653]" />
                 ) : isMushroom ? (
                   <Sparkles className="h-3.5 w-3.5 text-[#D9534F]" />
+                ) : isSea ? (
+                  <Waves className="h-3.5 w-3.5 text-[#0E7490]" />
                 ) : heldShowcaseCritter.kind === 'fish' ? (
                   <Fish className="h-3.5 w-3.5 text-[#2B82A6]" />
                 ) : (
@@ -4989,7 +5833,7 @@ export default function App() {
       <div className="fixed bottom-5 left-4 z-10 sm:left-6">
         <TouchJoystick
           moveInputRef={moveInputRef}
-          visible={fishingPhase !== 'caught' && !caughtFish && !caughtBug}
+          visible={fishingPhase !== 'caught' && !caughtFish && !caughtBug && !caughtSea}
         />
       </div>
 
@@ -5053,12 +5897,15 @@ export default function App() {
       {jacobOpen && nearJacob && !phoneOpen && (() => {
         const fishCount = townState.fishBasket.length;
         const bugCount = townState.bugBasket.length;
-        const totalCritters = fishCount + bugCount;
+        const seaCount = townState.seaBasket.length;
+        const totalCritters = fishCount + bugCount + seaCount;
         const fishList = [...townState.fishBasket].reverse();
         const bugList = [...townState.bugBasket].reverse();
+        const seaList = [...townState.seaBasket].reverse();
         const totalFishXu = townState.fishBasket.reduce((s, f) => s + (f.xuValue || 1), 0);
         const totalBugXu = townState.bugBasket.reduce((s, b) => s + (b.xuValue || 1), 0);
-        const totalCritterXu = totalFishXu + totalBugXu;
+        const totalSeaXu = townState.seaBasket.reduce((s, item) => s + (item.xuValue || 1), 0);
+        const totalCritterXu = totalFishXu + totalBugXu + totalSeaXu;
 
         const handleSellOneFish = (entry: CaughtFishEntry) => {
           const price = entry.xuValue || 1;
@@ -5114,6 +5961,33 @@ export default function App() {
           );
         };
 
+        const handleSellOneSea = (entry: CaughtSeaEntry) => {
+          const price = entry.xuValue || 1;
+          const remainingSame = townState.seaBasket.filter(
+            (item) => item.uid !== entry.uid && item.seaId === entry.seaId,
+          ).length;
+          setTownState((prev) => {
+            const next: TownPlayerState = {
+              ...prev,
+              xuMay: prev.xuMay + price,
+              seaBasket: prev.seaBasket.filter((item) => item.uid !== entry.uid),
+            };
+            return applyDailyQuestProgress(next, 'earn_xu', price);
+          });
+          if (
+            remainingSame === 0 &&
+            heldShowcaseCritter?.kind === 'sea' &&
+            heldShowcaseCritter.id === entry.seaId
+          ) {
+            setHeldShowcaseCritter(null);
+          }
+          soundFX.tap();
+          setJacobWaveSignal((n) => n + 1);
+          setJacobMessage(
+            `Cảm ơn bạn đã bán ${getSeaDef(entry.seaId).name}! Chú gửi bạn +${price} Xu nhé.`,
+          );
+        };
+
         const handleSellAllCritters = () => {
           if (totalCritters <= 0) return;
           const countSold = totalCritters;
@@ -5124,12 +5998,15 @@ export default function App() {
               xuMay: prev.xuMay + earn,
               fishBasket: [],
               bugBasket: [],
+              seaBasket: [],
             };
             return applyDailyQuestProgress(next, 'earn_xu', earn);
           });
           if (
             heldShowcaseCritter &&
-            (heldShowcaseCritter.kind === 'fish' || heldShowcaseCritter.kind === 'bug')
+            (heldShowcaseCritter.kind === 'fish' ||
+              heldShowcaseCritter.kind === 'bug' ||
+              heldShowcaseCritter.kind === 'sea')
           ) {
             setHeldShowcaseCritter(null);
           }
@@ -5152,7 +6029,7 @@ export default function App() {
                 </span>
                 <div>
                   <h2 className="font-display text-xs font-extrabold leading-tight text-[#2D2620]">
-                    Jacob • Thu mua Cá &amp; Bọ
+                    Jacob • Thu mua Cá, Bọ &amp; Biển
                   </h2>
                   <p className="text-[10px] font-semibold text-[#7A6350]">
                     Gấu nâu tuần đảo • Giá theo độ hiếm &amp; cân nặng
@@ -5180,12 +6057,13 @@ export default function App() {
             </p>
 
             <div className="mb-2 flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-t border-[#ECE1CE] pt-2">
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 {(
                   [
                     ['all', `Tất cả (${totalCritters})`],
                     ['fish', `Cá (${fishCount})`],
                     ['bug', `Bọ (${bugCount})`],
+                    ['sea', `Biển (${seaCount})`],
                   ] as const
                 ).map(([tabKey, label]) => (
                   <button
@@ -5218,23 +6096,27 @@ export default function App() {
             <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
               {(jacobCritterTab === 'all' && totalCritters === 0) ||
               (jacobCritterTab === 'fish' && fishCount === 0) ||
-              (jacobCritterTab === 'bug' && bugCount === 0) ? (
+              (jacobCritterTab === 'bug' && bugCount === 0) ||
+              (jacobCritterTab === 'sea' && seaCount === 0) ? (
                 <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#E2D4BE] bg-[#FAF5EB] px-3 py-5 text-center">
                   <div className="mb-1 flex items-center gap-1.5 text-[#9C866E]">
                     <Fish className="h-4 w-4" />
                     <Bug className="h-4 w-4" />
+                    <Waves className="h-4 w-4" />
                   </div>
                   <p className="text-[11px] font-bold text-[#7A6350]">
                     {jacobCritterTab === 'fish'
                       ? 'Trong giỏ chưa có cá để bán.'
                       : jacobCritterTab === 'bug'
                         ? 'Trong giỏ chưa có côn trùng để bán.'
-                        : 'Giỏ sinh vật đang trống. Hãy đi câu cá hoặc bắt côn trùng quanh đảo nhé!'}
+                        : jacobCritterTab === 'sea'
+                          ? 'Chưa có sinh vật biển nào. Hãy lên Thuyền Mây sang Đảo San Hô lặn bắt nhé!'
+                          : 'Giỏ sinh vật đang trống. Hãy đi câu cá, bắt côn trùng hoặc lặn biển nhé!'}
                   </p>
                 </div>
               ) : (
                 <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
-                  {jacobCritterTab !== 'bug' &&
+                  {(jacobCritterTab === 'all' || jacobCritterTab === 'fish') &&
                     fishList.map((entry) => {
                       const def = getFishDef(entry.fishId);
                       const price = entry.xuValue || 1;
@@ -5268,7 +6150,7 @@ export default function App() {
                       );
                     })}
 
-                  {jacobCritterTab !== 'fish' &&
+                  {(jacobCritterTab === 'all' || jacobCritterTab === 'bug') &&
                     bugList.map((entry) => {
                       const def = getBugDef(entry.bugId);
                       const price = entry.xuValue || 1;
@@ -5295,6 +6177,40 @@ export default function App() {
                             type="button"
                             onClick={() => handleSellOneBug(entry)}
                             className="mt-1 w-full rounded-md bg-[#2B7A57] py-0.5 text-[9.5px] font-extrabold text-white active:scale-95"
+                          >
+                            Bán +{price} Xu
+                          </button>
+                        </div>
+                      );
+                    })}
+
+                  {(jacobCritterTab === 'all' || jacobCritterTab === 'sea') &&
+                    seaList.map((entry) => {
+                      const def = getSeaDef(entry.seaId);
+                      const price = entry.xuValue || 1;
+                      return (
+                        <div
+                          key={entry.uid}
+                          className="relative flex flex-col items-center justify-between rounded-xl border border-[#BAE6FD] bg-[#F0F9FF] p-1.5 text-center"
+                        >
+                          {def.rarity === 'rare' && (
+                            <span className="absolute right-1 top-1 rounded bg-[#D97706] px-1 py-[1px] text-[8px] font-black text-white">
+                              Hiếm
+                            </span>
+                          )}
+                          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-white/90">
+                            <Item3DIcon itemId={entry.seaId} className="h-8 w-8" />
+                          </div>
+                          <span className="mt-1 line-clamp-1 w-full text-[10px] font-extrabold text-[#155E75]">
+                            {def.name}
+                          </span>
+                          <span className="text-[9px] font-semibold text-[#0E7490] tabular-nums">
+                            {entry.weightKg.toFixed(2)} kg
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleSellOneSea(entry)}
+                            className="mt-1 w-full rounded-md bg-[#0E7490] py-0.5 text-[9.5px] font-extrabold text-white active:scale-95"
                           >
                             Bán +{price} Xu
                           </button>
@@ -5526,78 +6442,68 @@ export default function App() {
         </div>
       )}
 
-      {/* Campfire Soup Pot Modal */}
-      {soupPotOpen && nearSoupPot && !inCave && worldMap === 'island' && !phoneOpen && (
-        <div
-          className="fixed inset-0 z-30 flex items-center justify-center bg-[#2D1E14]/40 p-4"
-          onPointerDown={() => setSoupPotOpen(false)}
-        >
-          <section
-            aria-label="Nồi súp lửa trại Đảo Mây"
-            onPointerDown={(e) => e.stopPropagation()}
-            className="w-full max-w-[340px] overflow-hidden rounded-3xl border-[3px] border-[#EA580C] bg-[#FFFDF7] shadow-2xl"
-          >
-            <div className="flex items-center justify-between border-b border-[#FED7AA] bg-[#FFF7ED] px-4 py-3">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#EA580C] text-white">
-                  <UtensilsCrossed className="h-4.5 w-4.5" />
+      {/* Coral Island Dock Guide Signpost Card (auto-shows only when walking near the wooden signboard) */}
+      {worldMap === 'coral' &&
+        nearbyDockGuide &&
+        !divingState.isDiving &&
+        !phoneOpen &&
+        !backpackOpen &&
+        !cloudBoatModalOpen &&
+        !caughtFish &&
+        !caughtBug &&
+        !caughtSea && (
+          <div className="pointer-events-none fixed left-1/2 top-16 z-20 w-[92vw] max-w-[332px] -translate-x-1/2 sm:top-20">
+            <div className="rounded-2xl border-2 border-[#0891B2] bg-[#FFFDF7] px-3.5 py-2.5 shadow-xl">
+              <div className="flex items-center gap-2 border-b border-[#E5DAC7] pb-1.5">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#0E7490] text-white">
+                  <Waves className="h-3.5 w-3.5" />
                 </span>
                 <div>
-                  <h2 className="font-display text-sm font-extrabold leading-tight text-[#431407]">
-                    Nồi Súp Nấm Ấm Áp
-                  </h2>
-                  <p className="text-[11px] font-semibold text-[#9A3412]">
-                    Đang sôi ùng ục bên bếp lửa trại
+                  <p className="font-display text-xs font-extrabold leading-tight text-[#155E75]">
+                    Bảng Hướng Dẫn Đảo San Hô
+                  </p>
+                  <p className="text-[10px] font-semibold text-[#5C4E41]">
+                    Dùng đúng dụng cụ cho từng loài nhé!
                   </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setSoupPotOpen(false)}
-                aria-label="Đóng nồi súp"
-                className="flex h-7 w-7 items-center justify-center rounded-full bg-[#FFEDD5] text-[#7C2D12] hover:bg-[#FED7AA] active:scale-95"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3 p-4">
-              <p className="rounded-2xl bg-[#FFF7ED] px-3 py-2.5 text-xs font-medium leading-relaxed text-[#5C3A21]">
-                Hương súp nấm thảo mộc thơm lừng tỏa ra ấm cả góc đảo! Múc một chén súp nóng để hồi lại sức lực và tinh thần ngay nhé.
-              </p>
-
-              <div className="flex items-center justify-center gap-2 text-[11px] font-extrabold">
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#ECFDF5] px-2.5 py-1 text-[#047857]">
-                  <Zap className="h-3.5 w-3.5" />
-                  +15% Thể lực
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF2F2] px-2.5 py-1 text-[#BE123C]">
-                  <Smile className="h-3.5 w-3.5" />
-                  +5% Vui vẻ
-                </span>
+              <div className="mt-2 space-y-1.5 text-[11px] leading-snug text-[#3B3128]">
+                <div className="flex items-start gap-1.5">
+                  <Fish className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0284C7]" />
+                  <p>
+                    <span className="font-extrabold text-[#0369A1]">Cần câu:</span> Đứng trên bãi cát hoặc cầu gỗ để câu cá hề, sứa biển, bạch tuộc, mực, cá heo, cá voi.
+                  </p>
+                </div>
+                <div className="flex items-start gap-1.5">
+                  <Scissors className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0F766E]" />
+                  <p>
+                    <span className="font-extrabold text-[#0F766E]">Kẹp biển:</span> Bắt còng, dã tràng, nghêu, ghẹ, tôm tít, nhum, sao biển &amp; san hô trên bãi cát và đáy biển (đi nhẹ tránh giật mình!).
+                  </p>
+                </div>
+                <div className="flex items-start gap-1.5">
+                  <ArrowDown className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#0E7490]" />
+                  <p>
+                    <span className="font-extrabold text-[#155E75]">Lặn biển &amp; Dừa:</span> Đi xuống nước rồi bấm <span className="font-bold">Lặn xuống</span> để ngắm Long Cung, hoặc lại gần cây dừa hái trái dừa tươi!
+                  </p>
+                </div>
               </div>
-
-              <button
-                type="button"
-                disabled={soupCooldownRemaining > 0}
-                onClick={handleDrinkCampfireSoup}
-                className={`flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-extrabold shadow-md transition-transform ${
-                  soupCooldownRemaining > 0
-                    ? 'cursor-not-allowed bg-[#E7E0D5] text-[#78716C]'
-                    : 'bg-[#EA580C] text-white hover:bg-[#C2410C] active:scale-95'
-                }`}
-              >
-                <UtensilsCrossed className="h-4 w-4" />
-                <span>
-                  {soupCooldownRemaining > 0
-                    ? `Đang ninh súp mới (${soupCooldownRemaining}s)...`
-                    : 'Múc 1 chén súp nóng ăn ngay'}
-                </span>
-              </button>
             </div>
-          </section>
-        </div>
-      )}
+          </div>
+        )}
+
+      {/* Campfire Soup Pot Modal (Free soup + 7 Mushroom Soup Recipes) */}
+      <SoupPotModal
+        open={soupPotOpen && nearSoupPot && !inCave && worldMap === 'island' && !phoneOpen}
+        onClose={() => setSoupPotOpen(false)}
+        inventory={townState.inventory}
+        dishInventory={townState.dishInventory}
+        soupCooldownLeftSec={soupCooldownRemaining}
+        energy={energy}
+        happiness={happiness}
+        onDrinkCampfireSoup={handleDrinkCampfireSoup}
+        onCookMushroomSoup={handleCookMushroomSoup}
+        onEatMushroomSoup={handleEatDish}
+      />
 
       {/* West Park: Fossil Appraisal Center Modal (Coming Soon Gift Exchange) */}
       {fossilCenterModalOpen &&
@@ -5750,6 +6656,7 @@ export default function App() {
         <ShopNpcModal
           buildingId={activeTownNpcId}
           townState={townState}
+          species={species}
           outfit={currentOutfit}
           happiness={happiness}
           onUpdateTownState={(updater) => setTownState((prev) => updater(prev))}
@@ -5761,6 +6668,13 @@ export default function App() {
           }
           onCraftSuccess={() => recordQuest('craft_or_process', 1)}
           onPetCareSuccess={() => recordQuest('pet_care', 1)}
+          onOpenEggsPhone={() => {
+            setRequestedPhoneScreen((prev) => ({
+              screen: 'eggs',
+              seq: (prev?.seq ?? 0) + 1,
+            }));
+            setPhoneOpen(true);
+          }}
           onClose={() => setActiveTownNpcId(null)}
         />
       )}
@@ -6180,6 +7094,286 @@ export default function App() {
         </div>
       )}
 
+      {/* Cloud Boat Sky Voyage Modal (Styled like Hot Air Balloon Travel Modal) */}
+      {cloudBoatModalOpen && (worldMap === 'island' || worldMap === 'coral') && !inCave && (
+        <div
+          onPointerDown={() => setCloudBoatModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#2A2218]/45 p-4"
+        >
+          <section
+            aria-label="Bến Thuyền Mây"
+            onPointerDown={(e) => e.stopPropagation()}
+            className="w-full max-w-[395px] overflow-hidden rounded-3xl border-[3px] border-[#38BDF8] bg-[#FFFDF7] shadow-2xl"
+          >
+            {/* Illustrated Sky & Cloud Boat Header */}
+            <div
+              className="relative overflow-hidden px-4 pt-4 pb-3"
+              style={{
+                background: 'linear-gradient(180deg, #BAE6FD 0%, #E0F7FA 100%)',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setCloudBoatModalOpen(false)}
+                aria-label="Đóng"
+                className="absolute top-3 right-3 z-10 flex h-7 w-7 items-center justify-center rounded-full bg-white/85 text-[#5A4E43] shadow-xs hover:bg-white active:scale-95"
+              >
+                <X className="h-4 w-4" />
+              </button>
+
+              <div className="flex items-center gap-3.5">
+                {/* Inline Cozy Cloud Boat + Oars SVG */}
+                <div className="animate-balloon-sway flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 border-white/85 bg-white/80 shadow-sm">
+                  <svg viewBox="0 0 64 64" className="h-12 w-12" aria-hidden="true">
+                    {/* Oar */}
+                    <line
+                      x1="44"
+                      y1="20"
+                      x2="26"
+                      y2="52"
+                      stroke="#A86E42"
+                      strokeWidth="2.6"
+                      strokeLinecap="round"
+                    />
+                    <ellipse
+                      cx="24"
+                      cy="53"
+                      rx="4.2"
+                      ry="7"
+                      transform="rotate(28 24 53)"
+                      fill="#38BDF8"
+                      stroke="#EAC053"
+                      strokeWidth="1.4"
+                    />
+                    {/* Cloud boat hull */}
+                    <path
+                      d="M10 34c-2-7 5-12 10-8 2-6 10-7 13-2 4-4 12-3 14 3 5-3 10 3 7 9-3 6-11 9-22 9-12 0-19-4-22-11z"
+                      fill="#FFFFFF"
+                      stroke="#7DD3FC"
+                      strokeWidth="2"
+                    />
+                    {/* Gold rail & turquoise cushion */}
+                    <ellipse cx="32" cy="31" rx="13" ry="3.6" fill="#41B3C9" />
+                    <path
+                      d="M16 32c5 4 27 4 32 0"
+                      fill="none"
+                      stroke="#EAC053"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                    />
+                    {/* Bow lantern */}
+                    <circle cx="53" cy="24" r="3.2" fill="#FDE047" stroke="#C89235" strokeWidth="1.3" />
+                  </svg>
+                </div>
+
+                <div className="min-w-0 pr-6">
+                  <span className="inline-block rounded-full bg-white/85 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide text-[#0284C7] shadow-2xs">
+                    {worldMap === 'coral' ? 'BẾN THUYỀN ĐẢO SAN HÔ' : 'BẾN THUYỀN MÂY'}
+                  </span>
+                  <h2 className="mt-1 font-display text-lg font-extrabold leading-tight text-[#1E3A5F]">
+                    {worldMap === 'coral'
+                      ? 'Trở Về Đảo Mây Thị Trấn'
+                      : 'Hải Trình Vùng Đất Mới'}
+                  </h2>
+                  <p className="mt-0.5 text-[11px] font-bold text-[#486581]">
+                    {worldMap === 'coral'
+                      ? 'Dong buồm mang chiến lợi phẩm về quảng trường'
+                      : 'Chọn bến dừng trên tầng mây & biển khơi'}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {worldMap === 'coral' ? (
+              <div className="space-y-3 p-4">
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#BAE6FD] bg-[#F0F9FF] px-3 py-2 text-[11px] font-extrabold text-[#1E3A5F]">
+                  <span className="rounded-lg bg-white px-2.5 py-1 shadow-2xs">Đảo San Hô</span>
+                  <span className="flex items-center gap-1 text-[#0284C7]">
+                    <span className="h-0.5 w-4 rounded-full bg-[#7DD3FC]" />
+                    <Navigation className="h-3.5 w-3.5 rotate-45" />
+                    <span className="h-0.5 w-4 rounded-full bg-[#7DD3FC]" />
+                  </span>
+                  <span className="rounded-lg bg-[#E0F2FE] px-2.5 py-1 text-[#0369A1] shadow-2xs">
+                    Đảo Mây
+                  </span>
+                </div>
+
+                <p className="rounded-xl bg-[#F7F1E8] px-3 py-2 text-[11.5px] font-semibold leading-relaxed text-[#5C4B3B]">
+                  Quảng trường 9 cửa hàng, Jacob thu mua sinh vật biển giá cao và xưởng rèn Bruno đang chờ bạn trở về.
+                </p>
+
+                <div className="flex items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => handleTravelToMap('island')}
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#0284C7] py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#0369A1] active:scale-95"
+                  >
+                    <Navigation className="h-3.5 w-3.5" />
+                    <span>Dong buồm về Đảo Mây</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCloudBoatModalOpen(false)}
+                    className="rounded-2xl border border-[#DFD2BD] bg-[#FAF4E8] px-4 py-2.5 text-xs font-bold text-[#5A4E43] hover:bg-[#F1E8D8] active:scale-95"
+                  >
+                    Ở lại
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5 p-4">
+                {(
+                  [
+                    {
+                      id: 'coral',
+                      title: 'Đảo San Hô',
+                      subtitle:
+                        'Rạn san hô rực rỡ, lặn biển bắt 14 loài sinh vật biển & câu cá đại dương',
+                      accentBorder: '#0EA5E9',
+                      accentBg: '#E0F2FE',
+                      badgeText: '#FFFFFF',
+                      available: true,
+                    },
+                    {
+                      id: 'temple',
+                      title: 'Di Tích Đền Mây',
+                      subtitle:
+                        'Đền cổ trên tầng mây, giải đố công tắc đá & săn cổ vật huyền thoại',
+                      accentBorder: '#F59E0B',
+                      accentBg: '#FFFBEB',
+                      badgeText: '#B45309',
+                      available: false,
+                    },
+                    {
+                      id: 'snow',
+                      title: 'Thung Lũng Tuyết',
+                      subtitle:
+                        'Đỉnh thông phủ tuyết trắng, hồ băng trượt patin & câu cá lỗ băng',
+                      accentBorder: '#818CF8',
+                      accentBg: '#EEF2FF',
+                      badgeText: '#4338CA',
+                      available: false,
+                    },
+                  ] as const
+                ).map((dest) => {
+                  const picked = selectedCloudBoatDest === dest.id;
+                  return (
+                    <button
+                      key={dest.id}
+                      type="button"
+                      onClick={() => {
+                        if (dest.available) {
+                          handleTravelToMap('coral');
+                          return;
+                        }
+                        setSelectedCloudBoatDest(dest.id);
+                        soundFX.sparkle();
+                        showToast(
+                          `${dest.title} đang hoàn thiện bến thuyền (Coming Soon) — Sẽ sớm ra mắt!`,
+                        );
+                      }}
+                      style={{
+                        borderColor: dest.available
+                          ? '#0EA5E9'
+                          : picked
+                            ? dest.accentBorder
+                            : '#E6DAC6',
+                        backgroundColor: dest.available
+                          ? '#F0F9FF'
+                          : picked
+                            ? dest.accentBg
+                            : '#FAF4E8',
+                      }}
+                      className="flex w-full items-center gap-3 rounded-2xl border-2 p-2.5 text-left transition-colors hover:brightness-[0.99] active:scale-[0.99]"
+                    >
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/80 bg-white shadow-2xs">
+                        {dest.id === 'coral' && (
+                          <svg viewBox="0 0 36 36" className="h-7 w-7" aria-hidden="true">
+                            <path
+                              d="M18 30V18m0 0c-3-4-7-5-8-10m8 10c3-4 7-5 8-10m-8 4c-2-3-2-6-1-9m1 9c2-3 4-5 6-7"
+                              fill="none"
+                              stroke="#F43F5E"
+                              strokeWidth="2.8"
+                              strokeLinecap="round"
+                            />
+                            <path
+                              d="M6 29c4-2 8-2 12 0 4-2 8-2 12 0"
+                              fill="none"
+                              stroke="#0EA5E9"
+                              strokeWidth="2.4"
+                              strokeLinecap="round"
+                            />
+                          </svg>
+                        )}
+                        {dest.id === 'temple' && (
+                          <svg viewBox="0 0 36 36" className="h-7 w-7" aria-hidden="true">
+                            <path
+                              d="M7 14h22L18 7 7 14zm3 3v10m5-10v10m6-10v10m5-10v10M6 29h24"
+                              fill="none"
+                              stroke="#D97706"
+                              strokeWidth="2.3"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        )}
+                        {dest.id === 'snow' && (
+                          <svg viewBox="0 0 36 36" className="h-7 w-7" aria-hidden="true">
+                            <path
+                              d="M18 6v24M7.6 12l20.8 12M28.4 12L7.6 24M15 8l3 3 3-3M15 28l3-3 3 3"
+                              fill="none"
+                              stroke="#4F46E5"
+                              strokeWidth="2.2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-extrabold text-[#1E3A5F]">
+                            {dest.title}
+                          </span>
+                          {dest.available ? (
+                            <span className="shrink-0 rounded-full bg-[#0284C7] px-2 py-0.5 text-[9px] font-black uppercase tracking-wide text-white shadow-2xs">
+                              Khám phá ngay
+                            </span>
+                          ) : (
+                            <span
+                              style={{ color: dest.badgeText }}
+                              className="shrink-0 rounded-full border border-current/25 bg-white px-2 py-0.5 text-[9px] font-black uppercase tracking-wide"
+                            >
+                              Coming Soon
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[10.5px] font-medium leading-snug text-[#486581]">
+                          {dest.subtitle}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+
+                <div className="rounded-xl border border-dashed border-[#BAE6FD] bg-[#F0F9FF] px-3 py-2 text-center text-[10.5px] font-bold text-[#0369A1]">
+                  Chọn Đảo San Hô để căng buồm ra khơi ngay! Các bến còn lại sẽ mở ở bản cập nhật tới.
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setCloudBoatModalOpen(false)}
+                  className="w-full rounded-2xl border border-[#DFD2BD] bg-[#FAF4E8] py-2.5 text-xs font-extrabold text-[#5A4E43] hover:bg-[#F1E8D8] active:scale-95"
+                >
+                  Ở lại Đảo Mây
+                </button>
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
       {/* Valley Targeted Farm Plot Status Pill */}
       {worldMap === 'valley' &&
         !inHouse &&
@@ -6469,16 +7663,22 @@ export default function App() {
         </div>
       )}
 
-      {/* Close-up Caught Fish / Bug Banner */}
+      {/* Close-up Caught Fish / Bug / Sea Creature Banner */}
       <FishingCatchBanner
-        caught={caughtFish ?? caughtBug}
-        kind={caughtBug ? 'bug' : 'fish'}
+        caught={caughtFish ?? caughtBug ?? caughtSea}
+        kind={caughtSea ? 'sea' : caughtBug ? 'bug' : 'fish'}
         isNewRecord={caughtIsNewRecord}
-        onConfirm={caughtBug ? handleDismissCaughtBug : handleDismissCaughtFish}
+        onConfirm={
+          caughtSea
+            ? handleDismissCaughtSea
+            : caughtBug
+              ? handleDismissCaughtBug
+              : handleDismissCaughtFish
+        }
       />
 
-      {/* Mobile / Touch Action + Jump Buttons (bottom-right corner) */}
-      {!caughtFish && !caughtBug && fishingPhase !== 'caught' && (
+      {/* Mobile / Touch Action + Jump / Dive Buttons (bottom-right corner) */}
+      {!caughtFish && !caughtBug && !caughtSea && fishingPhase !== 'caught' && (
         <div className="fixed bottom-5 right-4 z-10 flex flex-col items-end gap-2.5 sm:right-6">
           {/* Valley Hoe Single Tile + Hoe ALL Tiles ("Cuốc mọi ô") */}
           {worldMap === 'valley' &&
@@ -6593,8 +7793,9 @@ export default function App() {
               </button>
             )}
 
-          {(worldMap === 'island' || worldMap === 'valley') &&
+          {(worldMap === 'island' || worldMap === 'valley' || worldMap === 'coral') &&
             !inHouse &&
+            !divingState.isDiving &&
             equippedDef?.id === 'tool_rod_wood' &&
             (canFish || fishingPhase !== 'idle') &&
             !phoneOpen &&
@@ -6658,8 +7859,41 @@ export default function App() {
                 }`}
               >
                 <Bug className="h-5 w-5" />
-                <span className="mt-0.5 text-[9.5px] font-extrabold tabular-nums leading-none">
+                <span className="mt-0.5 text-[9px] font-extrabold tabular-nums leading-none">
                   {netCooldownRemaining > 0 ? `${netCooldownRemaining}s` : 'Bắt'}
+                </span>
+              </button>
+            )}
+
+          {worldMap === 'coral' &&
+            !inHouse &&
+            equippedDef?.id === 'tool_tongs_wood' &&
+            !phoneOpen &&
+            !backpackOpen &&
+            !kitchenModalOpen &&
+            !artisanModalOpen &&
+            !feedMillModalOpen &&
+            !farmerModalOpen &&
+            !activeAnimalModal &&
+            !activeTownNpcId &&
+            !jacobOpen && (
+              <button
+                type="button"
+                disabled={tongsCooldownRemaining > 0}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  triggerTongsCatchAction();
+                }}
+                aria-label="Dùng Kẹp biển"
+                className={`flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 shadow-md transition-transform ${
+                  tongsCooldownRemaining > 0
+                    ? 'border-[#B8DCE0] bg-[#ECF7F8] text-[#6A8E93]'
+                    : 'border-[#0E7490] bg-[#ECFEFF] text-[#155E75] active:scale-95 active:bg-[#0E7490] active:text-white'
+                }`}
+              >
+                <Scissors className="h-5 w-5" />
+                <span className="mt-0.5 text-[9px] font-extrabold tabular-nums leading-none">
+                  {tongsCooldownRemaining > 0 ? `${tongsCooldownRemaining}s` : 'Kẹp'}
                 </span>
               </button>
             )}
@@ -6711,7 +7945,7 @@ export default function App() {
               </button>
             )}
 
-          {worldMap === 'island' &&
+          {(worldMap === 'island' || worldMap === 'coral') &&
             !inCave &&
             nearbyFruitTree &&
             !phoneOpen &&
@@ -6725,23 +7959,31 @@ export default function App() {
                   tryTriggerPickFruit();
                 }}
                 aria-label={
-                  nearbyFruitTree.fruitKind === 'berry'
-                    ? 'Hái quả mọng'
-                    : 'Hái táo'
+                  nearbyFruitTree.fruitKind === 'coconut'
+                    ? 'Hái dừa'
+                    : nearbyFruitTree.fruitKind === 'berry'
+                      ? 'Hái quả mọng'
+                      : 'Hái táo'
                 }
                 className={`flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 px-1 text-center shadow-md active:scale-95 ${
-                  nearbyFruitTree.fruitKind === 'berry'
-                    ? 'border-[#6366F1] bg-[#EEF2FF] text-[#3730A3] active:bg-[#6366F1] active:text-white'
-                    : 'border-[#E11D48] bg-[#FFF1F2] text-[#9F1239] active:bg-[#E11D48] active:text-white'
+                  nearbyFruitTree.fruitKind === 'coconut'
+                    ? 'border-[#65A30D] bg-[#F7FEE7] text-[#3F6212] active:bg-[#65A30D] active:text-white'
+                    : nearbyFruitTree.fruitKind === 'berry'
+                      ? 'border-[#6366F1] bg-[#EEF2FF] text-[#3730A3] active:bg-[#6366F1] active:text-white'
+                      : 'border-[#E11D48] bg-[#FFF1F2] text-[#9F1239] active:bg-[#E11D48] active:text-white'
                 }`}
               >
-                {nearbyFruitTree.fruitKind === 'berry' ? (
+                {nearbyFruitTree.fruitKind === 'coconut' ? (
+                  <Sparkles className="h-5 w-5" />
+                ) : nearbyFruitTree.fruitKind === 'berry' ? (
                   <Cherry className="h-5 w-5" />
                 ) : (
                   <Apple className="h-5 w-5" />
                 )}
                 <span className="mt-0.5 text-[8px] font-extrabold leading-[1.05]">
-                  {nearbyFruitTree.fruitKind === 'berry' ? (
+                  {nearbyFruitTree.fruitKind === 'coconut' ? (
+                    'Hái dừa'
+                  ) : nearbyFruitTree.fruitKind === 'berry' ? (
                     <>
                       Hái quả
                       <br />
@@ -6754,18 +7996,110 @@ export default function App() {
               </button>
             )}
 
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              setJumpSignal((n) => n + 1);
-            }}
-            aria-label="Nhảy"
-            className="flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 border-[#D9CCB8] bg-[#FFFDF7]/90 text-[#4B3F35] shadow-sm active:scale-95 active:bg-[#E07A42] active:text-white"
-          >
-            <ArrowUp className="h-5 w-5" />
-            <span className="text-[10px] font-bold leading-none">Nhảy</span>
-          </button>
+          {currentOutfit.mount === 'dragon-poke' && !inHouse ? (
+            <div className="flex flex-col gap-1.5">
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  flyVerticalRef.current = 1;
+                }}
+                onPointerUp={() => {
+                  if (flyVerticalRef.current === 1) flyVerticalRef.current = 0;
+                }}
+                onPointerLeave={() => {
+                  if (flyVerticalRef.current === 1) flyVerticalRef.current = 0;
+                }}
+                onPointerCancel={() => {
+                  if (flyVerticalRef.current === 1) flyVerticalRef.current = 0;
+                }}
+                aria-label="Bay lên"
+                className="flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 border-[#0D9488] bg-[#E6FFFA]/95 text-[#0F766E] shadow-md active:scale-95 active:bg-[#0D9488] active:text-white"
+              >
+                <ArrowUp className="h-5 w-5" />
+                <span className="text-[9.5px] font-extrabold leading-none">Bay lên</span>
+              </button>
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  flyVerticalRef.current = -1;
+                }}
+                onPointerUp={() => {
+                  if (flyVerticalRef.current === -1) flyVerticalRef.current = 0;
+                }}
+                onPointerLeave={() => {
+                  if (flyVerticalRef.current === -1) flyVerticalRef.current = 0;
+                }}
+                onPointerCancel={() => {
+                  if (flyVerticalRef.current === -1) flyVerticalRef.current = 0;
+                }}
+                aria-label="Hạ xuống"
+                className="flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 border-[#EA580C] bg-[#FFF7ED]/95 text-[#9A3412] shadow-md active:scale-95 active:bg-[#EA580C] active:text-white"
+              >
+                <ArrowDown className="h-5 w-5" />
+                <span className="text-[9.5px] font-extrabold leading-none">Hạ xuống</span>
+              </button>
+            </div>
+          ) : worldMap === 'coral' && !inHouse && (divingState.inWater || divingState.isDiving) ? (
+            <div className="flex flex-col gap-1.5">
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  diveVerticalRef.current = 1;
+                }}
+                onPointerUp={() => {
+                  if (diveVerticalRef.current === 1) diveVerticalRef.current = 0;
+                }}
+                onPointerLeave={() => {
+                  if (diveVerticalRef.current === 1) diveVerticalRef.current = 0;
+                }}
+                onPointerCancel={() => {
+                  if (diveVerticalRef.current === 1) diveVerticalRef.current = 0;
+                }}
+                aria-label="Ngoi lên"
+                className="flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 border-[#0284C7] bg-[#E0F2FE]/95 text-[#0369A1] shadow-md active:scale-95 active:bg-[#0284C7] active:text-white"
+              >
+                <ArrowUp className="h-5 w-5" />
+                <span className="text-[9.5px] font-extrabold leading-none">Ngoi lên</span>
+              </button>
+              <button
+                type="button"
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  diveVerticalRef.current = -1;
+                }}
+                onPointerUp={() => {
+                  if (diveVerticalRef.current === -1) diveVerticalRef.current = 0;
+                }}
+                onPointerLeave={() => {
+                  if (diveVerticalRef.current === -1) diveVerticalRef.current = 0;
+                }}
+                onPointerCancel={() => {
+                  if (diveVerticalRef.current === -1) diveVerticalRef.current = 0;
+                }}
+                aria-label="Lặn xuống"
+                className="flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 border-[#0E7490] bg-[#ECFEFF]/95 text-[#155E75] shadow-md active:scale-95 active:bg-[#0E7490] active:text-white"
+              >
+                <ArrowDown className="h-5 w-5" />
+                <span className="text-[9.5px] font-extrabold leading-none">Lặn xuống</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                setJumpSignal((n) => n + 1);
+              }}
+              aria-label="Nhảy"
+              className="flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 border-[#D9CCB8] bg-[#FFFDF7]/90 text-[#4B3F35] shadow-sm active:scale-95 active:bg-[#E07A42] active:text-white"
+            >
+              <ArrowUp className="h-5 w-5" />
+              <span className="text-[10px] font-bold leading-none">Nhảy</span>
+            </button>
+          )}
         </div>
       )}
 

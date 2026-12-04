@@ -41,6 +41,8 @@ import {
 } from './islandFloraProps';
 import {
   BalloonAnchorInfo,
+  CloudBoatAnchorInfo,
+  buildCloudBoat,
   buildHotAirBalloon,
   buildNatureSceneryProps,
   buildWaterwheel,
@@ -67,6 +69,7 @@ import {
 export type {
   BalloonAnchorInfo,
   CircleCollider,
+  CloudBoatAnchorInfo,
   FruitTreeInfo,
   HarvestNodeInfo,
   ObservatoryElevatorInfo,
@@ -121,10 +124,13 @@ export interface SkyIslandStage {
     actorRadius?: number,
     currentY?: number,
     airHeight?: number,
+    isDragonFlying?: boolean,
   ) => { x: number; z: number };
   getSpawnPoint: () => { x: number; y: number; z: number };
   getVineZone: () => VineZoneInfo;
   getBalloonAnchor: () => BalloonAnchorInfo;
+  getCloudBoatAnchor: () => CloudBoatAnchorInfo;
+  getCloudBoatRayTargets: () => THREE.Object3D[];
   getPicnicSeats: () => PicnicSeatInfo[];
   getPicnicCenter: () => { x: number; z: number };
   getSwingSeat: () => SwingSeatHandle;
@@ -173,6 +179,10 @@ const BRIDGE_HALF_LEN = 2.42; // Spans cleanly from -5.72 to -0.88 onto solid gr
 const BRIDGE_HALF_WIDTH = 0.84;
 const SOUP_POT_X = -12.0;
 const SOUP_POT_Z = 6.2;
+const CLOUD_BOAT_X = -13.85;
+const CLOUD_BOAT_Z = 8.75;
+const CLOUD_BOAT_GROUND_X = -12.55;
+const CLOUD_BOAT_GROUND_Z = 7.92;
 
 // Winding path segments aligned straight into both bridge ramps, portal & vine!
 const PATH_POLYLINES: [number, number][][] = [
@@ -1352,6 +1362,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     if (Math.abs(px - BRIDGE_CENTER_X) < 3.0 && Math.abs(pz) < 1.6) return true;
     if (Math.hypot(px - 6.6, pz + 5.6) < 2.35) return true; // Keep Hot Air Balloon pad clear
     if (Math.hypot(px - SOUP_POT_X, pz - SOUP_POT_Z) < 1.7) return true; // Keep Soup Pot clearing open
+    if (Math.hypot(px - CLOUD_BOAT_GROUND_X, pz - CLOUD_BOAT_GROUND_Z) < 1.85) return true; // Keep Cloud Boat boarding rim open
     return false;
   };
 
@@ -2062,6 +2073,16 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   const soupPotAnchor = new THREE.Vector3(SOUP_POT_X, soupGroundY + 0.85, SOUP_POT_Z);
   const soupPotRayTargets: THREE.Object3D[] = [potBelly, lidDome, soupHitProxy];
 
+  // HOVERING CLOUD BOAT ("THUYỀN MÂY BỒNG BỀNH") OFF THE SOUTH-WEST SKY RIM
+  const cloudBoat = buildCloudBoat(
+    group,
+    CLOUD_BOAT_X,
+    CLOUD_BOAT_Z,
+    CLOUD_BOAT_GROUND_X,
+    CLOUD_BOAT_GROUND_Z,
+    getTerrainHeight,
+  );
+
   // CLIFF CAVE ARCHWAY + DESCENDING STAIRS + SPACIOUS LIT CAVERN
   const portalCliffZ = getSouthCliffFaceZ(CAVE_PORTAL_X, 0);
   const caveSystem = createCaveSystem(portalCliffZ, getTerrainHeight, circleColliders);
@@ -2126,7 +2147,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     if (inCaveState) {
       return caveSystem.getGroundHeight(x, z);
     }
-    if (currentY >= 5.5) {
+    if (currentY >= UPPER_PLATEAU_Y - 0.8 && isInsideUpperPlateau(x, z, 0.25)) {
       const summitY = upperTown.westPark.elevator.getGroundHeight(x, z, currentY);
       if (summitY !== null) return summitY;
       return getUpperTerrainHeight(x, z);
@@ -2143,7 +2164,9 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     currentY = 0,
   ): SurfaceType => {
     if (inCaveState) return 'cave';
-    if (currentY >= 5.5) return 'upper-town';
+    if (currentY >= UPPER_PLATEAU_Y - 0.8 && isInsideUpperPlateau(x, z, 0.25)) {
+      return 'upper-town';
+    }
     if (getBridgeDeckY(x, z) !== null) return 'bridge';
     if (getWaterDistance(x, z) < 2.25) return 'water-edge';
     if (getPathDistance(x, z) < 1.1) return 'path';
@@ -2157,6 +2180,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     actorRadius = 0.36,
     currentY = 0,
     airHeight = 0,
+    isDragonFlying = false,
   ): { x: number; z: number } => {
     if (inCaveState) {
       return caveSystem.resolveCollision(x, z, actorRadius);
@@ -2169,7 +2193,50 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
       airHeight > 0.08 &&
       currentY + 0.56 >= col.jumpTopY;
 
-    if (currentY >= upperTown.westPark.elevator.deckY - 3.5) {
+    // Flying high on the Dragon Mount clears ALL ground/water/building obstacles; keep only cliff (when below rim) and outer world perimeter
+    if (isDragonFlying) {
+      if (currentY >= UPPER_PLATEAU_Y - 0.35) {
+        rx = THREE.MathUtils.clamp(rx, -(UPPER_RX - 0.35), UPPER_RX - 0.35);
+        const minNorthZ = upperNorthEdgeZ(rx) + 0.35;
+        if (rz < minNorthZ) rz = minNorthZ;
+
+        const southPlateauZ = upperSouthEdgeZ(rx);
+        if (rz > southPlateauZ) {
+          // Over the wide East/West Upper Plateau wings outside the Lower Island footprint, stay within Upper Plateau south rim
+          if (Math.abs(rx) > 15.2) {
+            rz = southPlateauZ;
+          } else {
+            const angle = Math.atan2(rz, rx);
+            const maxR = getIslandRadius(angle) + 0.35;
+            const r = Math.hypot(rx, rz);
+            if (r > maxR) {
+              rx = (rx / r) * maxR;
+              rz = (rz / r) * maxR;
+            }
+          }
+        }
+        return { x: rx, z: rz };
+      }
+
+      // Flying over Lower Island below Upper Plateau rim: pass freely over river, bridges, rocks, fences, houses & trees, but stay outside rock cliff wall
+      const cliffLimitZ = getSouthCliffFaceZ(rx, 0) + 0.34;
+      if (rz < cliffLimitZ) {
+        rz = cliffLimitZ;
+      }
+      const angle = Math.atan2(rz, rx);
+      const maxR = getIslandRadius(angle) + 0.35;
+      const r = Math.hypot(rx, rz);
+      if (r > maxR) {
+        rx = (rx / r) * maxR;
+        rz = (rz / r) * maxR;
+      }
+      return { x: rx, z: rz };
+    }
+
+    if (
+      currentY >= upperTown.westPark.elevator.deckY - 3.5 &&
+      upperTown.westPark.elevator.getGroundHeight(x, z, currentY) !== null
+    ) {
       return upperTown.westPark.elevator.resolveSummitCollision(x, z, actorRadius);
     }
 
@@ -2218,7 +2285,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
       if (!onUpperBridge && !isInsideUpperPlateau(rx, rz, 0.34)) {
         rz = THREE.MathUtils.clamp(rz, minZ, maxZ);
       }
-      if (!onUpperBridge) {
+      if (!onUpperBridge && airHeight <= 0.25) {
         const swd = getUpperStreamDistance(rx, rz);
         const minStream = 1.04;
         if (swd < minStream && rz < -11.5 && rz > -41.4) {
@@ -2263,7 +2330,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     }
 
     const onBridge = getBridgeDeckY(rx, rz) !== null;
-    if (!onBridge) {
+    if (!onBridge && airHeight <= 0.25) {
       const wd = getWaterDistance(rx, rz);
       const minWaterClearance = 1.12;
       if (wd < minWaterClearance) {
@@ -2326,8 +2393,8 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
           ? getUpperTerrainHeight(clampedX, camPos.z)
           : UPPER_PLATEAU_Y;
 
-        // While climbing the vine, never violently snap camera Y to UPPER_PLATEAU_Y at midpoint!
-        if (isClimbing || playerY < 5.5) {
+        // While climbing the vine or flying below plateau rim, never violently snap camera Y to UPPER_PLATEAU_Y!
+        if (isClimbing || playerY < UPPER_PLATEAU_Y - 0.8) {
           if (camPos.y < upperSurfY + 0.85) {
             if (camPos.z > southLimit - 4.8) {
               camPos.z = southLimit;
@@ -2350,7 +2417,9 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
         : 0;
 
     const minFloorY =
-      !isClimbing && playerY >= 5.5
+      !isClimbing &&
+      playerY >= UPPER_PLATEAU_Y - 0.8 &&
+      isInsideUpperPlateau(camPos.x, camPos.z, 0.4)
         ? UPPER_PLATEAU_Y + 0.65
         : Math.max(activeGroundY + 0.55, lowerGround + 0.75, 0.55);
 
@@ -2379,6 +2448,8 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
       getCliffZAtY: (y: number) => getSouthCliffFaceZ(VINE_X, y),
     }),
     getBalloonAnchor: () => balloon.anchor,
+    getCloudBoatAnchor: () => cloudBoat.anchor,
+    getCloudBoatRayTargets: () => cloudBoat.rayTargets,
     getPicnicSeats,
     getPicnicCenter: () => ({ x: PICNIC_X, z: PICNIC_Z }),
     getSwingSeat: () => swingSeatHandle,
@@ -2473,6 +2544,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
 
         if (playerY < 8.5) {
           balloon.update(elapsed);
+          cloudBoat.update(elapsed);
           lowerWaterwheel.update(elapsed);
           lowerRockWakes.update(elapsed);
           for (let i = 0; i < lowerCrestPuffs.length; i++) {
