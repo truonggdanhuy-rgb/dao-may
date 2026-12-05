@@ -16,7 +16,7 @@ export interface CircleCollider {
 
 export interface HarvestNodeInfo {
   id: string;
-  kind: 'tree' | 'rock' | 'mushroom';
+  kind: 'tree' | 'rock' | 'mushroom' | 'bamboo' | 'bamboo_shoot';
   x: number;
   y: number;
   z: number;

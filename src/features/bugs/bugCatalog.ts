@@ -368,8 +368,8 @@ export function pickBugForBehavior(
   const rarePool = candPool.filter((b) => b.rarity === 'rare');
   const commonPool = candPool.filter((b) => b.rarity === 'common');
 
-  // Keep rare spawn frequency conservative (~11% outdoor, ~18% cave)
-  if (rarePool.length > 0 && Math.random() < (habitat === 'cave' ? 0.18 : 0.11)) {
+  // Keep rare spawn frequency conservative (~10% outdoor, ~14% cave)
+  if (rarePool.length > 0 && Math.random() < (habitat === 'cave' ? 0.14 : 0.10)) {
     const totalW = rarePool.reduce((s, b) => s + (b.rareWeight ?? 10), 0);
     let r = Math.random() * totalW;
     for (const cand of rarePool) {
@@ -392,26 +392,26 @@ export function rollBugWeight(def: BugDef): number {
 }
 
 const BUG_XU_RANGES: Record<string, [number, number]> = {
-  bug_ladybug: [5, 9],
-  bug_yellow_butterfly: [5, 9],
-  bug_sky_butterfly: [6, 10],
-  bug_mist_firefly: [6, 10],
-  bug_red_dragonfly: [7, 12],
-  bug_jade_dragonfly: [8, 13],
-  bug_summer_cicada: [7, 12],
-  bug_brown_dung: [9, 14],
-  bug_rhino_beetle: [10, 15],
-  bug_stream_frog: [10, 16],
-  bug_sakura_butterfly: [28, 42],
-  bug_jewel_beetle: [38, 56],
-  bug_golden_stag: [50, 74],
-  bug_golden_frog: [62, 90],
-  bug_cave_firefly: [12, 18],
-  bug_cave_glow_moth: [13, 19],
-  bug_cave_fairy_butterfly: [13, 20],
-  bug_cave_crystal_beetle: [15, 22],
-  bug_cave_moss_ladybug: [42, 60],
-  bug_cave_star_stag: [58, 84],
+  bug_ladybug: [5, 7],
+  bug_yellow_butterfly: [5, 7],
+  bug_sky_butterfly: [5, 8],
+  bug_mist_firefly: [5, 8],
+  bug_red_dragonfly: [6, 9],
+  bug_jade_dragonfly: [7, 10],
+  bug_summer_cicada: [6, 9],
+  bug_brown_dung: [7, 11],
+  bug_rhino_beetle: [8, 12],
+  bug_stream_frog: [8, 13],
+  bug_sakura_butterfly: [24, 34],
+  bug_jewel_beetle: [30, 42],
+  bug_golden_stag: [38, 52],
+  bug_golden_frog: [44, 60],
+  bug_cave_firefly: [9, 13],
+  bug_cave_glow_moth: [10, 14],
+  bug_cave_fairy_butterfly: [10, 15],
+  bug_cave_crystal_beetle: [11, 16],
+  bug_cave_moss_ladybug: [34, 48],
+  bug_cave_star_stag: [42, 58],
 };
 
 export function computeBugXuValue(def: BugDef, weightKg: number): number {
@@ -424,10 +424,10 @@ export function computeBugXuValue(def: BugDef, weightKg: number): number {
     BUG_XU_RANGES[def.id] ??
     (def.rarity === 'rare'
       ? def.habitat === 'cave'
-        ? [42, 76]
-        : [34, 65]
+        ? [34, 56]
+        : [26, 52]
       : def.habitat === 'cave'
-        ? [12, 20]
-        : [6, 12]);
+        ? [9, 16]
+        : [5, 11]);
   return Math.round(range[0] + ratio * (range[1] - range[0]));
 }

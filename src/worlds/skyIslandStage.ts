@@ -24,6 +24,7 @@ import {
   upperNorthEdgeZ,
   upperSouthEdgeZ,
   upperStreamCenterX,
+  ONSEN_SEAT_IDS,
   VINE_BOTTOM_Z,
   VINE_EXIT_Z,
   VINE_TOP_Z,
@@ -56,6 +57,12 @@ import {
 } from './waterEffects';
 
 import { CAVE_PORTAL_X, CavePondInfo, createCaveSystem } from './caveInterior';
+import type { BridgeStyleId } from '../features/terraforming/terraformingCatalog';
+import {
+  buildStyledArchedBridge,
+  buildVillagerCottagesForPlateau,
+  isNearVillagerHouse,
+} from './villagerHouses';
 import {
   FERRIS_SEAT_ID,
   SPRING_HORSE_SEAT_IDS,
@@ -80,7 +87,7 @@ export type {
   WestParkSpringHorseHandle,
 };
 
-export { FERRIS_SEAT_ID, SPRING_HORSE_SEAT_IDS };
+export { FERRIS_SEAT_ID, ONSEN_SEAT_IDS, SPRING_HORSE_SEAT_IDS };
 export const SWING_SEAT_ID = 900;
 
 export type SurfaceType =
@@ -126,6 +133,7 @@ export interface SkyIslandStage {
     airHeight?: number,
     isDragonFlying?: boolean,
   ) => { x: number; z: number };
+  setBridgeStyle: (style: BridgeStyleId) => void;
   getSpawnPoint: () => { x: number; y: number; z: number };
   getVineZone: () => VineZoneInfo;
   getBalloonAnchor: () => BalloonAnchorInfo;
@@ -151,6 +159,8 @@ export interface SkyIslandStage {
   getSoupPotRayTargets: () => THREE.Object3D[];
   getDiningSeats: () => PicnicSeatInfo[];
   getDiningTables: () => { id: number; x: number; z: number; seatIds: number[] }[];
+  getOnsenSeats: () => PicnicSeatInfo[];
+  getOnsenCenter: () => { x: number; z: number };
   getQuestBoardAnchor: () => QuestBoardAnchorInfo;
   getQuestBoardRayTargets: () => THREE.Object3D[];
   getUpperSpringHorses: () => WestParkSpringHorseHandle[];
@@ -1121,102 +1131,43 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
   );
 
   // ---------------------------------------------------------------------------
-  // 3. STRAIGHT & SYMMETRICAL ARCHED WOODEN BRIDGE ("Cầu Gỗ Thẳng Hàng")
+  // 3. STRAIGHT & SYMMETRICAL ARCHED WOODEN BRIDGE (Supports 4 Terraforming Styles)
   // ---------------------------------------------------------------------------
-  const bridgeGroup = new THREE.Group();
   const plankWoodMat = createToonMaterial('#C5874F');
-  const plankAltMat = createToonMaterial('#B67943');
   const railWoodMat = createToonMaterial('#9C6438');
   const postCapMat = createToonMaterial('#EAD09B');
 
-  // Flush ground-landing threshold boards on East & West banks (zero bump!)
-  for (const [idx, endX] of [
-    BRIDGE_CENTER_X - BRIDGE_HALF_LEN - 0.1,
-    BRIDGE_CENTER_X + BRIDGE_HALF_LEN + 0.1,
-  ].entries()) {
-    const apron = new THREE.Mesh(
-      new THREE.BoxGeometry(0.3, 0.045, BRIDGE_HALF_WIDTH * 2 + 0.16),
-      railWoodMat,
-    );
-    apron.position.set(endX, -0.008, 0);
-    apron.rotation.z = idx === 0 ? 0.12 : -0.12;
-    bridgeGroup.add(apron);
-  }
-
-  // 17 sculpted planks smoothly arching across the water
-  const plankCount = 17;
-  for (let i = 0; i < plankCount; i++) {
-    const u = i / (plankCount - 1);
-    const px = THREE.MathUtils.lerp(
-      BRIDGE_CENTER_X - BRIDGE_HALF_LEN + 0.14,
-      BRIDGE_CENTER_X + BRIDGE_HALF_LEN - 0.14,
-      u,
-    );
-    const t = (px - BRIDGE_CENTER_X) / BRIDGE_HALF_LEN;
-    const py = 0.025 + Math.cos(t * (Math.PI / 2)) * 0.48;
-    const slope =
-      (-Math.sin(t * (Math.PI / 2)) * (Math.PI / 2) * 0.48) / BRIDGE_HALF_LEN;
-
-    const plank = new THREE.Mesh(
-      new THREE.BoxGeometry(0.24, 0.09, BRIDGE_HALF_WIDTH * 2 + 0.08),
-      i % 2 === 0 ? plankWoodMat : plankAltMat,
-    );
-    plank.position.set(px, py - 0.04, 0);
-    plank.rotation.z = Math.atan(slope);
-    bridgeGroup.add(plank);
-  }
-
-  // Curved side stringers, handrails & capped posts
-  for (const sideSign of [-1, 1]) {
-    const sideZ = sideSign * (BRIDGE_HALF_WIDTH + 0.04);
-    const beamPts: THREE.Vector3[] = [];
-    const railPts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 10; i++) {
-      const t = -1 + (i / 10) * 2;
-      const bx = BRIDGE_CENTER_X + t * BRIDGE_HALF_LEN;
-      const by = 0.025 + Math.cos(t * (Math.PI / 2)) * 0.48;
-      beamPts.push(new THREE.Vector3(bx, by - 0.07, sideZ));
-      railPts.push(new THREE.Vector3(bx, by + 0.62, sideZ));
+  let currentLowerBridgeStyle: BridgeStyleId = 'classic';
+  let bridgeGroup = new THREE.Group();
+  const rebuildLowerBridge = (style: BridgeStyleId) => {
+    if (bridgeGroup.parent) {
+      group.remove(bridgeGroup);
+      bridgeGroup.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const m = obj as THREE.Mesh;
+          m.geometry?.dispose();
+          if (Array.isArray(m.material)) m.material.forEach((mt) => mt.dispose());
+          else m.material?.dispose();
+        }
+      });
     }
-    const stringer = new THREE.Mesh(
-      new THREE.TubeGeometry(
-        new THREE.CatmullRomCurve3(beamPts),
-        16,
-        0.075,
-        8,
-        false,
-      ),
-      railWoodMat,
-    );
-    const handrail = new THREE.Mesh(
-      new THREE.TubeGeometry(
-        new THREE.CatmullRomCurve3(railPts),
-        16,
-        0.052,
-        8,
-        false,
-      ),
-      railWoodMat,
-    );
-    bridgeGroup.add(stringer, handrail);
-
-    for (const pt of [-0.96, 0, 0.96]) {
-      const px = BRIDGE_CENTER_X + pt * BRIDGE_HALF_LEN;
-      const py = 0.025 + Math.cos(pt * (Math.PI / 2)) * 0.48;
-      const post = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.068, 0.078, 0.78, 8),
-        railWoodMat,
-      );
-      post.position.set(px, py + 0.34, sideZ);
-      const cap = new THREE.Mesh(
-        new THREE.SphereGeometry(0.088, 10, 8),
-        postCapMat,
-      );
-      cap.position.set(px, py + 0.75, sideZ);
-      bridgeGroup.add(post, cap);
-    }
-  }
-  group.add(bridgeGroup);
+    const built = buildStyledArchedBridge({
+      centerX: BRIDGE_CENTER_X,
+      centerZ: 0,
+      halfLen: BRIDGE_HALF_LEN,
+      halfWidth: BRIDGE_HALF_WIDTH,
+      baseY: 0.025,
+      archLift: 0.48,
+      plankCount: 17,
+      style,
+      addAprons: true,
+      addStringers: true,
+    });
+    bridgeGroup = built.group;
+    currentLowerBridgeStyle = style;
+    group.add(bridgeGroup);
+  };
+  rebuildLowerBridge('classic');
 
   // ---------------------------------------------------------------------------
   // 4. DETAILED MOSSY ROCKS, PICKABLE FRUIT TREES, FLOWERING BUSHES & SCENERY
@@ -1363,6 +1314,7 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     if (Math.hypot(px - 6.6, pz + 5.6) < 2.35) return true; // Keep Hot Air Balloon pad clear
     if (Math.hypot(px - SOUP_POT_X, pz - SOUP_POT_Z) < 1.7) return true; // Keep Soup Pot clearing open
     if (Math.hypot(px - CLOUD_BOAT_GROUND_X, pz - CLOUD_BOAT_GROUND_Z) < 1.85) return true; // Keep Cloud Boat boarding rim open
+    if (isNearVillagerHouse(px, pz, 'lower', 2.05)) return true;
     return false;
   };
 
@@ -1438,6 +1390,13 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     idPrefix: 'lower',
     skipMushroom: (mx, mz) => getWaterDistance(mx, mz) < 1.8,
   });
+
+  buildVillagerCottagesForPlateau(
+    group,
+    'lower',
+    getTerrainHeight,
+    circleColliders,
+  );
 
   // Lower Island Landmarks: Hot Air Balloon on NE Hilltop, Wooden Undershot Waterwheel
   const balloon = buildHotAirBalloon(
@@ -2433,6 +2392,12 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     getGroundHeight,
     getSurfaceType,
     resolveCollision,
+    setBridgeStyle: (style: BridgeStyleId) => {
+      if (style !== currentLowerBridgeStyle) {
+        rebuildLowerBridge(style);
+      }
+      upperTown.setBridgeStyle(style);
+    },
     getSpawnPoint: () => {
       const sx = 0.6;
       const sz = 1.4;
@@ -2470,6 +2435,8 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     getSoupPotRayTargets: () => soupPotRayTargets,
     getDiningSeats: () => upperTown.diningSeats,
     getDiningTables: () => upperTown.tableCenters,
+    getOnsenSeats: () => upperTown.onsenSeats,
+    getOnsenCenter: () => upperTown.onsenCenter,
     getQuestBoardAnchor: () => upperTown.questBoardAnchor,
     getQuestBoardRayTargets: () => upperTown.questBoardRayTargets,
     getUpperSpringHorses: () => upperTown.westPark.springHorseSeats,
@@ -2486,8 +2453,14 @@ export function createSkyIslandStage(scene: THREE.Scene): SkyIslandStage {
     },
     harvestMushroomNode: (nodeId: string) => {
       const hn = harvestNodeById.get(nodeId);
-      if (!hn || hn.kind !== 'mushroom' || !hn.harvestMushroom) return null;
-      return hn.harvestMushroom(performance.now()) ? hn.mushroomId ?? 'mushroom_common' : null;
+      if (!hn || (hn.kind !== 'mushroom' && hn.kind !== 'bamboo_shoot') || !hn.harvestMushroom) {
+        return null;
+      }
+      return hn.harvestMushroom(performance.now())
+        ? hn.kind === 'bamboo_shoot'
+          ? 'mat_bamboo_shoot'
+          : (hn.mushroomId ?? 'mushroom_common')
+        : null;
     },
     triggerHarvestHit: (nodeId: string, hitDirX: number, hitDirZ: number) => {
       const node = harvestNodeById.get(nodeId);

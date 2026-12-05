@@ -8,7 +8,6 @@ import {
   Flame,
   FlaskConical,
   Hammer,
-  Heart,
   PawPrint,
   Shirt,
   Sparkles,
@@ -31,6 +30,7 @@ import {
 } from '../types/character';
 import {
   BLACKSMITH_CATALOG,
+  BLUEPRINT_CATALOG,
   BOTTOM_PRICES,
   HAT_PRICES,
   MAX_TOOL_STACK,
@@ -57,9 +57,14 @@ import {
   createInitialOwnedEggProgress,
 } from '../features/creatures/creatureCatalog';
 import { CreaturePreview3D } from '../features/creatures/CreaturePreview3D';
+import { PetPreview3D } from './PetPreview3D';
 import { Item3DIcon } from './Item3DIcon';
 import { playCraftSound, soundFX } from '../utils/soundEffects';
-import { FURNITURE_CATALOG, FURNITURE_CATEGORIES } from '../data/furnitureCatalog';
+import {
+  FURNITURE_BY_ID,
+  FURNITURE_CATALOG,
+  FURNITURE_CATEGORIES,
+} from '../data/furnitureCatalog';
 import { FurnitureCategory } from '../types/furniture';
 import { FurnitureSvgPreview } from './FurnitureModal';
 import {
@@ -86,6 +91,7 @@ interface ShopNpcModalProps {
   onWaveNpc: (id: TownBuildingId) => void;
   onCraftSuccess?: () => void;
   onPetCareSuccess?: () => void;
+  onCareShopPet?: (petName: string) => string;
   onOpenEggsPhone?: () => void;
   onClose: () => void;
 }
@@ -102,7 +108,6 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
   onBuyRestaurantMeal,
   onWaveNpc,
   onCraftSuccess,
-  onPetCareSuccess,
   onOpenEggsPhone,
   onClose,
 }) => {
@@ -111,6 +116,7 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
   const [townNameDraft, setTownNameDraft] = useState(townState.townName);
   const [subTab, setSubTab] = useState<string>('tab1');
   const [furnitureCat, setFurnitureCat] = useState<'all' | FurnitureCategory>('all');
+  const [previewPetId, setPreviewPetId] = useState<string | null>(null);
   const [eggPreviewStage, setEggPreviewStage] = useState<CreatureStageIndex>(0);
   const [purchasedEggName, setPurchasedEggName] = useState<string | null>(null);
   const [guideLockSec, setGuideLockSec] = useState(0);
@@ -119,6 +125,7 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
     setFeedback(spec.greeting);
     setSubTab('tab1');
     setFurnitureCat('all');
+    setPreviewPetId(null);
     setEggPreviewStage(0);
     setPurchasedEggName(null);
     setGuideLockSec(0);
@@ -275,14 +282,310 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
 
           {/* 2. XƯỞNG BẢN VẼ MILO */}
           {buildingId === 'blueprint' && (
-            <div className="flex flex-col items-center rounded-2xl border border-dashed border-[#A6CDC5] bg-[#F2FAF8] px-4 py-8 text-center">
-              <Wrench className="mb-2 h-8 w-8 text-[#437C73]" />
-              <h3 className="text-xs font-extrabold text-[#2D2620]">
-                Xưởng Bản Vẽ đang nâng cấp
-              </h3>
-              <p className="mt-1 text-[11px] font-medium leading-relaxed text-[#5A6E69]">
-                Milo đang chuẩn bị hệ thống đặt và trang trí đồ nội thất 3D lên Đảo Mây &amp; Thung lũng cho phiên bản sắp tới!
-              </p>
+            <div className="space-y-2.5">
+              {/* Material inventory bar */}
+              <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#B9DDD6] bg-[#EDF8F5] p-1.5 sm:grid-cols-6">
+                {[
+                  { id: 'mat_bamboo', label: 'Tre xanh' },
+                  { id: 'mat_bamboo_shoot', label: 'Măng tươi' },
+                  { id: 'mat_wood', label: 'Gỗ' },
+                  { id: 'mat_stone', label: 'Đá' },
+                  { id: 'mat_fossil_shell', label: 'Vỏ ốc' },
+                  { id: 'mat_fossil_clam', label: 'Vỏ sò' },
+                ].map((res) => (
+                  <div
+                    key={res.id}
+                    className="flex items-center gap-1 rounded-lg border border-[#CDE6E0] bg-[#FFFDF8] px-1.5 py-1"
+                  >
+                    <Item3DIcon itemId={res.id} className="h-4 w-4 shrink-0" />
+                    <div className="min-w-0 leading-none">
+                      <p className="truncate text-[9px] font-bold text-[#4D6D66]">{res.label}</p>
+                      <p className="text-[10px] font-extrabold tabular-nums text-[#2D2620]">
+                        x{townState.inventory[res.id] ?? 0}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* 2 Tabs: Mua Bản Vẽ & Chế Tạo Bản Vẽ */}
+              <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#E4F2EE] p-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFX.tap();
+                    setSubTab('tab1');
+                  }}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-extrabold transition-colors ${
+                    subTab === 'tab1'
+                      ? 'bg-[#FFFDF7] text-[#2D2620] shadow-xs'
+                      : 'text-[#496A63] hover:text-[#2D2620]'
+                  }`}
+                >
+                  <Wrench className="h-3.5 w-3.5 text-[#437C73]" />
+                  <span>Mua Bản Vẽ ({BLUEPRINT_CATALOG.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundFX.tap();
+                    setSubTab('tab2');
+                  }}
+                  className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-extrabold transition-colors ${
+                    subTab === 'tab2'
+                      ? 'bg-[#FFFDF7] text-[#2D2620] shadow-xs'
+                      : 'text-[#496A63] hover:text-[#2D2620]'
+                  }`}
+                >
+                  <Hammer className="h-3.5 w-3.5 text-[#2F855A]" />
+                  <span>
+                    Chế tạo bản vẽ ({townState.ownedBlueprints.length}/{BLUEPRINT_CATALOG.length})
+                  </span>
+                </button>
+              </div>
+
+              {subTab === 'tab1' ? (
+                <div className="space-y-2">
+                  {BLUEPRINT_CATALOG.map((bp) => {
+                    const owned = townState.ownedBlueprints.includes(bp.id);
+                    const furnItem = FURNITURE_BY_ID[bp.furnitureId];
+                    return (
+                      <div
+                        key={bp.id}
+                        className={`rounded-2xl border p-2.5 ${
+                          owned
+                            ? 'border-[#86CEAC] bg-[#EDF9F3]'
+                            : 'border-[#CFE5DF] bg-[#FAFDFC]'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <div className="flex h-14 w-16 shrink-0 items-center justify-center rounded-xl border border-[#D4E6E1] bg-[#FFFDF7]">
+                            {furnItem ? (
+                              <FurnitureSvgPreview item={furnItem} />
+                            ) : (
+                              <Wrench className="h-6 w-6 text-[#437C73]" />
+                            )}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <p className="text-xs font-extrabold text-[#2D2620]">
+                                  {bp.name}
+                                </p>
+                                <p className="mt-0.5 text-[10.5px] font-medium leading-snug text-[#5A6E69]">
+                                  {bp.desc}
+                                </p>
+                              </div>
+                              {owned ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    soundFX.tap();
+                                    setSubTab('tab2');
+                                  }}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#2B6E4A] px-2.5 py-1.5 text-[10.5px] font-extrabold text-white active:scale-95"
+                                >
+                                  <Check className="h-3 w-3" />
+                                  Đã mở • Chế tạo
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    spendCoin(
+                                      bp.priceXu,
+                                      (prev) => ({
+                                        ...prev,
+                                        ownedBlueprints: prev.ownedBlueprints.includes(bp.id)
+                                          ? prev.ownedBlueprints
+                                          : [...prev.ownedBlueprints, bp.id],
+                                      }),
+                                      `Meow! Đã mở khóa vĩnh viễn công thức ${bp.productName} (-${bp.priceXu} Xu). Chuyển sang mục "Chế tạo bản vẽ" để ghép đồ nhé!`,
+                                    )
+                                  }
+                                  className="shrink-0 rounded-xl bg-[#437C73] px-3 py-1.5 text-[11px] font-extrabold text-white active:scale-95"
+                                >
+                                  Mua bản vẽ • {bp.priceXu} Xu
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="mt-2 flex flex-wrap items-center gap-1">
+                              <span className="mr-0.5 text-[9.5px] font-bold text-[#5A6E69]">
+                                Công thức chế tạo:
+                              </span>
+                              {bp.recipe.map((ing) => (
+                                <span
+                                  key={ing.itemId}
+                                  className="inline-flex items-center gap-1 rounded-md border border-[#DCECE8] bg-white px-1.5 py-0.5 text-[9.5px] font-bold text-[#2D2620]"
+                                >
+                                  <Item3DIcon itemId={ing.itemId} className="h-3.5 w-3.5" />
+                                  {getItemDisplayName(ing.itemId)} x{ing.qty}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {townState.ownedBlueprints.length === 0 ? (
+                    <div className="flex flex-col items-center rounded-2xl border border-dashed border-[#A6CDC5] bg-[#F2FAF8] px-4 py-6 text-center">
+                      <Wrench className="mb-2 h-7 w-7 text-[#437C73]" />
+                      <p className="text-xs font-extrabold text-[#2D2620]">
+                        Bạn chưa sở hữu bản vẽ nào
+                      </p>
+                      <p className="mt-1 text-[11px] font-medium text-[#5A6E69]">
+                        Hãy mua bản vẽ ở mục &ldquo;Mua Bản Vẽ&rdquo; một lần để mở khóa công thức vĩnh viễn nhé!
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setSubTab('tab1')}
+                        className="mt-2.5 rounded-xl bg-[#437C73] px-3.5 py-1.5 text-[11px] font-extrabold text-white active:scale-95"
+                      >
+                        Xem Bản Vẽ ngay
+                      </button>
+                    </div>
+                  ) : (
+                    BLUEPRINT_CATALOG.map((bp) => {
+                      const unlocked = townState.ownedBlueprints.includes(bp.id);
+                      const furnItem = FURNITURE_BY_ID[bp.furnitureId];
+                      const storedQty = townState.furnitureInventory?.[bp.furnitureId] ?? 0;
+                      const placedQty = (townState.placedFurniture ?? []).filter(
+                        (p) => p.catalogId === bp.furnitureId,
+                      ).length;
+                      const ownedTotal = storedQty + placedQty;
+
+                      const checks = bp.recipe.map((ing) => {
+                        const have = townState.inventory[ing.itemId] ?? 0;
+                        return { ...ing, have, ok: have >= ing.qty };
+                      });
+                      const canCraft = unlocked && checks.every((c) => c.ok);
+
+                      return (
+                        <div
+                          key={bp.id}
+                          className={`rounded-2xl border p-2.5 ${
+                            unlocked
+                              ? 'border-[#C6E1DA] bg-[#F7FCFA]'
+                              : 'border-[#E6E8E7] bg-[#F8F9F8] opacity-75'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2.5">
+                            <div className="relative flex h-14 w-16 shrink-0 items-center justify-center rounded-xl border border-[#D4E6E1] bg-[#FFFDF7]">
+                              {furnItem ? (
+                                <FurnitureSvgPreview item={furnItem} />
+                              ) : (
+                                <Hammer className="h-6 w-6 text-[#437C73]" />
+                              )}
+                              {ownedTotal > 0 && (
+                                <span className="absolute right-0.5 top-0.5 rounded bg-[#E7F3EC] px-1 py-[1px] text-[8.5px] font-extrabold text-[#2B6E4A]">
+                                  x{ownedTotal}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <p className="text-xs font-extrabold text-[#2D2620]">
+                                    {bp.productName}
+                                  </p>
+                                  <p className="mt-0.5 text-[10px] font-semibold text-[#4D6D66]">
+                                    {unlocked
+                                      ? 'Đã học vĩnh viễn • Có thể chế tạo nhiều lần để decor nhà'
+                                      : 'Chưa mở khóa bản vẽ'}
+                                  </p>
+                                </div>
+
+                                {!unlocked ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSubTab('tab1')}
+                                    className="shrink-0 rounded-xl border border-[#437C73] bg-white px-2.5 py-1 text-[10.5px] font-extrabold text-[#437C73] active:scale-95"
+                                  >
+                                    Mua bản vẽ
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={!canCraft}
+                                    onClick={() => {
+                                      if (!canCraft) return;
+                                      playCraftSound();
+                                      onUpdateTownState((prev) => {
+                                        if (!prev.ownedBlueprints.includes(bp.id)) return prev;
+                                        for (const req of bp.recipe) {
+                                          if ((prev.inventory[req.itemId] ?? 0) < req.qty) {
+                                            return prev;
+                                          }
+                                        }
+                                        const nextInv = { ...prev.inventory };
+                                        for (const req of bp.recipe) {
+                                          nextInv[req.itemId] = Math.max(
+                                            0,
+                                            (nextInv[req.itemId] ?? 0) - req.qty,
+                                          );
+                                        }
+                                        return {
+                                          ...prev,
+                                          inventory: nextInv,
+                                          furnitureInventory: {
+                                            ...(prev.furnitureInventory ?? {}),
+                                            [bp.furnitureId]:
+                                              (prev.furnitureInventory?.[bp.furnitureId] ?? 0) + 1,
+                                          },
+                                          craftedProducts: {
+                                            ...prev.craftedProducts,
+                                            [bp.furnitureId]:
+                                              (prev.craftedProducts[bp.furnitureId] ?? 0) + 1,
+                                          },
+                                        };
+                                      });
+                                      onWaveNpc('blueprint');
+                                      onCraftSuccess?.();
+                                      setFeedback(
+                                        `Tuyệt quá! Đã chế tạo xong "${bp.productName}" vào Kho nội thất — về nhà ở Thung lũng để bày trí ngay nhé!`,
+                                      );
+                                    }}
+                                    className={`inline-flex shrink-0 items-center gap-1 rounded-xl px-3 py-1.5 text-[11px] font-extrabold text-white active:scale-95 ${
+                                      canCraft
+                                        ? 'bg-[#2F855A]'
+                                        : 'cursor-not-allowed bg-[#9BB6AE]'
+                                    }`}
+                                  >
+                                    <Sparkles className="h-3.5 w-3.5" />
+                                    {canCraft ? 'Chế tạo ngay' : 'Thiếu nguyên liệu'}
+                                  </button>
+                                )}
+                              </div>
+
+                              <div className="mt-2 flex flex-wrap gap-1">
+                                {checks.map((ing) => (
+                                  <span
+                                    key={ing.itemId}
+                                    className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9.5px] font-bold ${
+                                      ing.ok
+                                        ? 'border-[#86CEAC] bg-[#ECFDF5] text-[#166534]'
+                                        : 'border-[#F2B8B5] bg-[#FFF5F5] text-[#9B1C1C]'
+                                    }`}
+                                  >
+                                    <Item3DIcon itemId={ing.itemId} className="h-3.5 w-3.5" />
+                                    {getItemDisplayName(ing.itemId)} {ing.have}/{ing.qty}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -723,7 +1026,9 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
 
                   <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5 md:grid-cols-6">
                     {FURNITURE_CATALOG.filter(
-                      (item) => furnitureCat === 'all' || item.category === furnitureCat,
+                      (item) =>
+                        !item.blueprintOnly &&
+                        (furnitureCat === 'all' || item.category === furnitureCat),
                     ).map((item) => {
                       const storedQty = townState.furnitureInventory?.[item.id] ?? 0;
                       const placedQty = (townState.placedFurniture ?? []).filter(
@@ -1335,7 +1640,10 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
               <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#EFE5D4] p-1">
                 <button
                   type="button"
-                  onClick={() => setSubTab('tab1')}
+                  onClick={() => {
+                    setSubTab('tab1');
+                    setPreviewPetId(null);
+                  }}
                   className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition-colors ${
                     subTab === 'tab1'
                       ? 'bg-[#FFFDF7] text-[#2D2620] shadow-xs'
@@ -1347,7 +1655,10 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSubTab('tab2')}
+                  onClick={() => {
+                    setSubTab('tab2');
+                    setPreviewPetId(null);
+                  }}
                   className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition-colors ${
                     subTab === 'tab2'
                       ? 'bg-[#FFFDF7] text-[#2D2620] shadow-xs'
@@ -1358,6 +1669,102 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                   <span>Pet bay</span>
                 </button>
               </div>
+
+              {(() => {
+                const activeCat = subTab === 'tab1' ? 'ground' : 'flying';
+                const previewPet = PET_CATALOG.find(
+                  (p) => p.id === previewPetId && p.category === activeCat,
+                );
+                if (!previewPet) return null;
+                const isAdopted = townState.adoptedPets.includes(previewPet.id);
+                const isActive = townState.activePetId === previewPet.id;
+                const isFlyingCat = activeCat === 'flying';
+                return (
+                  <div
+                    className={`rounded-2xl border p-2.5 ${
+                      isFlyingCat
+                        ? 'border-[#BAE6FD] bg-[#F0F9FF]'
+                        : 'border-[#E6D5BE] bg-[#FFF8EE]'
+                    }`}
+                  >
+                    <div className="mb-2 flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-extrabold text-[#2D2620]">
+                          {previewPet.name}{' '}
+                          <span className="text-[10px] font-bold text-[#7A6A5B]">
+                            • {previewPet.speciesLabel}
+                          </span>
+                        </p>
+                        <p className="mt-0.5 text-[10px] font-medium text-[#5C4E41]">
+                          {previewPet.trait}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewPetId(null)}
+                        aria-label="Đóng xem 3D"
+                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-[#5C4E41] shadow-xs active:scale-90"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+
+                    <PetPreview3D petId={previewPet.id} category={previewPet.category} heightClass="h-44" />
+
+                    <div className="mt-2 flex items-center justify-end gap-2">
+                      {!isAdopted ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            spendCoin(
+                              previewPet.priceXu,
+                              (prev) => ({
+                                ...prev,
+                                adoptedPets: [...prev.adoptedPets, previewPet.id],
+                                activePetId: previewPet.id,
+                              }),
+                              isFlyingCat
+                                ? `Hoan hô! Bé ${previewPet.name} (${previewPet.speciesLabel}) đã cất cánh đồng hành cùng bạn (-${previewPet.priceXu} Xu)!`
+                                : `Hoan hô! Bé ${previewPet.name} (${previewPet.speciesLabel}) đã trở thành bạn đồng hành của bạn (-${previewPet.priceXu} Xu)!`,
+                            )
+                          }
+                          className={`rounded-xl px-4 py-1.5 text-[11px] font-extrabold text-white active:scale-95 ${
+                            isFlyingCat ? 'bg-[#0EA5E9]' : 'bg-[#56B48F]'
+                          }`}
+                        >
+                          {previewPet.priceXu === 0
+                            ? 'Nhận nuôi miễn phí'
+                            : `Nhận nuôi • ${previewPet.priceXu} Xu`}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onUpdateTownState((prev) => ({
+                              ...prev,
+                              activePetId: isActive ? null : previewPet.id,
+                            }));
+                            setFeedback(
+                              isActive
+                                ? `Bé ${previewPet.name} đang nghỉ ngơi tại cửa hàng.`
+                                : `Đã chọn ${previewPet.name} đồng hành cùng bạn!`,
+                            );
+                          }}
+                          className={`rounded-xl px-4 py-1.5 text-[11px] font-extrabold active:scale-95 ${
+                            isActive
+                              ? 'bg-[#2D2620] text-white'
+                              : isFlyingCat
+                                ? 'border border-[#38BDF8] bg-white text-[#0369A1]'
+                                : 'border border-[#56B48F] bg-white text-[#2F7D5E]'
+                          }`}
+                        >
+                          {isActive ? 'Đang chọn đồng hành' : 'Chọn đồng hành'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {subTab === 'tab1' ? (
                 <div className="space-y-2.5">
@@ -1406,31 +1813,30 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                     {PET_CATALOG.filter((p) => p.category === 'ground').map((pet) => {
                       const adopted = townState.adoptedPets.includes(pet.id);
                       const active = townState.activePetId === pet.id;
+                      const previewing = previewPetId === pet.id;
                       return (
                         <div
                           key={pet.id}
-                          className={`relative flex flex-col items-center justify-between rounded-2xl border p-2 text-center ${
-                            active
-                              ? 'border-[#56B48F] bg-[#E8F6EE]'
-                              : 'border-[#E6DAC6] bg-[#FAF4E8]'
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => setPreviewPetId((prev) => (prev === pet.id ? null : pet.id))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setPreviewPetId((prev) => (prev === pet.id ? null : pet.id));
+                            }
+                          }}
+                          className={`relative flex cursor-pointer flex-col items-center justify-between rounded-2xl border p-2 text-center transition-colors ${
+                            previewing
+                              ? 'border-[#F59E0B] bg-[#FFFBEB] ring-2 ring-[#FDE68A]'
+                              : active
+                                ? 'border-[#56B48F] bg-[#E8F6EE]'
+                                : 'border-[#E6DAC6] bg-[#FAF4E8] hover:border-[#D4BE9E]'
                           }`}
                         >
-                          {adopted && (
-                            <button
-                              type="button"
-                              title="Vuốt ve (+5% Vui vẻ)"
-                              aria-label={`Vuốt ve ${pet.name}`}
-                              onClick={() => {
-                                onAdjustStats(0, 5);
-                                onWaveNpc('pets');
-                                onPetCareSuccess?.();
-                                setFeedback(`Bé ${pet.name} vẫy đuôi thích thú! (+5% Vui vẻ)`);
-                              }}
-                              className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#FCE7F3] text-[#EC4899] active:scale-90"
-                            >
-                              <Heart className="h-2.5 w-2.5 fill-current" />
-                            </button>
-                          )}
+                          <span className="absolute right-1.5 top-1.5 rounded bg-[#EFE6D5] px-1 py-0.5 text-[8px] font-extrabold text-[#6E5942]">
+                            3D
+                          </span>
 
                           <div className="mt-0.5 flex h-11 w-11 items-center justify-center rounded-xl border border-[#E5DAC7] bg-[#FFFDF7]">
                             <PetCatalogIcon petId={pet.id} color={pet.color} className="h-9 w-9" />
@@ -1446,7 +1852,8 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                           {!adopted ? (
                             <button
                               type="button"
-                              onClick={() =>
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 spendCoin(
                                   pet.priceXu,
                                   (prev) => ({
@@ -1455,8 +1862,8 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                                     activePetId: pet.id,
                                   }),
                                   `Hoan hô! Bé ${pet.name} (${pet.speciesLabel}) đã trở thành bạn đồng hành của bạn (-${pet.priceXu} Xu)!`,
-                                )
-                              }
+                                );
+                              }}
                               className="mt-1.5 w-full rounded-xl bg-[#56B48F] py-1 text-[10px] font-extrabold text-white active:scale-95"
                             >
                               {pet.priceXu === 0 ? 'Miễn phí' : `${pet.priceXu} Xu`}
@@ -1464,7 +1871,8 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                           ) : (
                             <button
                               type="button"
-                              onClick={() => {
+                              onClick={(e) => {
+                                e.stopPropagation();
                                 onUpdateTownState((prev) => ({
                                   ...prev,
                                   activePetId: active ? null : pet.id,
@@ -1490,14 +1898,106 @@ export const ShopNpcModal: React.FC<ShopNpcModalProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-col items-center rounded-2xl border border-dashed border-[#CBE2EC] bg-[#F2FAFD] px-3 py-6 text-center">
-                  <Feather className="mb-1.5 h-6 w-6 text-[#38BDF8]" />
-                  <p className="text-[11px] font-extrabold text-[#23546B]">
-                    Pet bay sắp ra mắt
-                  </p>
-                  <p className="mt-0.5 text-[10px] text-[#5B7A8C]">
-                    Các loài thú cưng bay sẽ được cập nhật ở phiên bản tới!
-                  </p>
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#BAE6FD] bg-[#F0F9FF] px-3 py-2">
+                    <div>
+                      <p className="text-[11px] font-extrabold text-[#0C4A6E]">
+                        Thú cưng bay lượn Đảo Mây
+                      </p>
+                      <p className="text-[10px] font-semibold text-[#0369A1]">
+                        Bấm vào từng bé để xoay ngắm mô hình 3D trước khi nhận nuôi nhé!
+                      </p>
+                    </div>
+                    <Feather className="h-5 w-5 shrink-0 text-[#0284C7]" />
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                    {PET_CATALOG.filter((p) => p.category === 'flying').map((pet) => {
+                      const adopted = townState.adoptedPets.includes(pet.id);
+                      const active = townState.activePetId === pet.id;
+                      const previewing = previewPetId === pet.id;
+                      return (
+                        <div
+                          key={pet.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => setPreviewPetId((prev) => (prev === pet.id ? null : pet.id))}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              setPreviewPetId((prev) => (prev === pet.id ? null : pet.id));
+                            }
+                          }}
+                          className={`relative flex cursor-pointer flex-col items-center justify-between rounded-2xl border p-2 text-center transition-colors ${
+                            previewing
+                              ? 'border-[#0EA5E9] bg-[#F0F9FF] ring-2 ring-[#BAE6FD]'
+                              : active
+                                ? 'border-[#38BDF8] bg-[#ECFEFF]'
+                                : 'border-[#DCEBF2] bg-[#F8FCFF] hover:border-[#BAE6FD]'
+                          }`}
+                        >
+                          <span className="absolute right-1.5 top-1.5 rounded bg-[#E0F2FE] px-1 py-0.5 text-[8px] font-extrabold text-[#0369A1]">
+                            3D
+                          </span>
+
+                          <div className="mt-0.5 flex h-11 w-11 items-center justify-center rounded-xl border border-[#BAE6FD] bg-[#FFFDF7]">
+                            <PetCatalogIcon petId={pet.id} color={pet.color} className="h-9 w-9" />
+                          </div>
+
+                          <p className="mt-1 line-clamp-1 w-full text-[10.5px] font-extrabold text-[#2D2620]">
+                            {pet.name}
+                          </p>
+                          <p className="line-clamp-1 w-full text-[9px] font-medium text-[#476A80]">
+                            {pet.speciesLabel}
+                          </p>
+
+                          {!adopted ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                spendCoin(
+                                  pet.priceXu,
+                                  (prev) => ({
+                                    ...prev,
+                                    adoptedPets: [...prev.adoptedPets, pet.id],
+                                    activePetId: pet.id,
+                                  }),
+                                  `Hoan hô! Bé ${pet.name} (${pet.speciesLabel}) đã cất cánh đồng hành cùng bạn (-${pet.priceXu} Xu)!`,
+                                );
+                              }}
+                              className="mt-1.5 w-full rounded-xl bg-[#0EA5E9] py-1 text-[10px] font-extrabold text-white active:scale-95"
+                            >
+                              {pet.priceXu === 0 ? 'Miễn phí' : `${pet.priceXu} Xu`}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onUpdateTownState((prev) => ({
+                                  ...prev,
+                                  activePetId: active ? null : pet.id,
+                                }));
+                                setFeedback(
+                                  active
+                                    ? `Bé ${pet.name} đang nghỉ trên cành cây tại tiệm Ollie.`
+                                    : `Đã gọi ${pet.name} bay theo đồng hành cùng bạn!`,
+                                );
+                              }}
+                              className={`mt-1.5 w-full rounded-xl py-1 text-[10px] font-extrabold active:scale-95 ${
+                                active
+                                  ? 'bg-[#0C4A6E] text-white'
+                                  : 'border border-[#38BDF8] bg-white text-[#0369A1]'
+                              }`}
+                            >
+                              {active ? 'Đang chọn' : 'Chọn'}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
             </div>

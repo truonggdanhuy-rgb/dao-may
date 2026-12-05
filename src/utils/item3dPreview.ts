@@ -524,6 +524,58 @@ export function buildItem3DMesh(itemId: string): THREE.Group {
       break;
     }
 
+    case 'mat_bamboo': {
+      const bamMat = createToonMaterial('#4EB857');
+      const ringMat = createToonMaterial('#A7F3D0');
+      const leafMat = createToonMaterial('#22C55E');
+      const ropeMat = createToonMaterial('#C58B52');
+      for (const [bx, by] of [
+        [-0.06, 0.08],
+        [0.06, 0.08],
+        [0, 0.16],
+      ]) {
+        const stalk = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.048, 0.052, 0.34, 8),
+          bamMat,
+        );
+        stalk.rotation.z = Math.PI * 0.5;
+        stalk.rotation.y = 0.25;
+        stalk.position.set(bx * 0.35, by, bx * 0.8);
+        const knot = new THREE.Mesh(
+          new THREE.TorusGeometry(0.052, 0.011, 5, 10),
+          ringMat,
+        );
+        knot.rotation.y = Math.PI * 0.5 + 0.25;
+        knot.position.copy(stalk.position);
+        g.add(stalk, knot);
+      }
+      const tie = new THREE.Mesh(
+        new THREE.TorusGeometry(0.095, 0.015, 6, 12),
+        ropeMat,
+      );
+      tie.rotation.y = Math.PI * 0.5 + 0.25;
+      tie.position.y = 0.11;
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.14, 5), leafMat);
+      leaf.rotation.z = -0.7;
+      leaf.position.set(0.14, 0.22, 0);
+      g.add(tie, leaf);
+      break;
+    }
+
+    case 'mat_bamboo_shoot': {
+      const bodyMat = createToonMaterial('#B4844A');
+      const sheathMat = createToonMaterial('#EBD39A');
+      const tipMat = createToonMaterial('#4ADE80');
+      const base = new THREE.Mesh(new THREE.ConeGeometry(0.135, 0.34, 9), bodyMat);
+      base.position.y = 0.17;
+      const sheath = new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.28, 9), sheathMat);
+      sheath.position.set(0.02, 0.2, 0.015);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.15, 8), tipMat);
+      tip.position.y = 0.33;
+      g.add(base, sheath, tip);
+      break;
+    }
+
     case 'ing_flour': {
       const bag = new THREE.Mesh(
         new THREE.SphereGeometry(0.16, 12, 10),

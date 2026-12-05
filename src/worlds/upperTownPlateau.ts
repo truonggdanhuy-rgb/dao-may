@@ -36,7 +36,26 @@ import {
   isInsideWestParkClearZone,
   type UpperWestParkHandle,
 } from './upperWestPark';
+import {
+  BAMBOO_PEAK_X,
+  BAMBOO_PEAK_Z,
+  buildBambooOnsenArea,
+  getBambooOnsenHillOffset,
+  getBambooTrailInfo,
+  isInsideBambooOnsenClearZone,
+  ONSEN_POOL_X,
+  ONSEN_POOL_Z,
+  ONSEN_SEAT_IDS,
+  type BambooOnsenAreaHandle,
+} from './bambooOnsenArea';
+import type { BridgeStyleId } from '../features/terraforming/terraformingCatalog';
+import {
+  buildStyledArchedBridge,
+  buildVillagerCottagesForPlateau,
+  isNearVillagerHouse,
+} from './villagerHouses';
 
+export { ONSEN_SEAT_IDS };
 export type { QuestBoardAnchorInfo };
 
 export interface BoxCollider {
@@ -278,9 +297,8 @@ export function getUpperTerrainHeightRaw(x: number, z: number): number {
     h = THREE.MathUtils.lerp(h, rampTarget, blend * 0.75);
   }
 
-  // Gentle scenic NE terrace mound pushed North clear of Town Square
-  const dNeMound = Math.hypot(x - 22.8, z + 49.5);
-  h += (1 - smoothstep(2.0, 6.2, dNeMound)) * 0.95;
+  // Scenic North-East Bamboo Grove & Steaming Onsen Peak
+  h += getBambooOnsenHillOffset(x, z);
 
   // Deeply sculpted river channel so stream sits nestled inside banks rather than floating over slopes
   const wd = getUpperStreamDistance(x, z);
@@ -354,9 +372,12 @@ export interface UpperTownResult {
   upperFruitTrees: FruitTreeHandle[];
   diningSeats: PicnicSeatInfo[];
   tableCenters: { id: number; x: number; z: number; seatIds: number[] }[];
+  onsenSeats: PicnicSeatInfo[];
+  onsenCenter: { x: number; z: number };
   questBoardAnchor: QuestBoardAnchorInfo;
   questBoardRayTargets: THREE.Object3D[];
   westPark: UpperWestParkHandle;
+  setBridgeStyle: (style: BridgeStyleId) => void;
 }
 
 export function buildUpperTownAndLandmarks(
@@ -405,6 +426,10 @@ export function buildUpperTownAndLandmarks(
   const cOchreClay = new THREE.Color('#B88E60');
   const cHillStone = new THREE.Color('#84868B');
   const cDirtPath = new THREE.Color('#DFC089');
+  const cBambooMoss = new THREE.Color('#4B8C44');
+  const cBambooSoil = new THREE.Color('#5E513A');
+  const cZenGravel = new THREE.Color('#DDD4C1');
+  const cZenSlate = new THREE.Color('#47535E');
   const cSand = new THREE.Color('#DFC893');
   const cShallowBed = new THREE.Color('#7BA69A');
   const cBed = new THREE.Color('#3B6D75');
@@ -471,7 +496,29 @@ export function buildUpperTownAndLandmarks(
           -2.0,
           UPPER_BRIDGE_Z,
         );
-        const combinedPathDist = Math.min(trail.dist, bridgeApproachDist);
+        const bambooTrailDist = getBambooTrailInfo(px, pz).dist;
+        const dBambooPeak = Math.hypot(px - BAMBOO_PEAK_X, pz - BAMBOO_PEAK_Z);
+        const dOnsenPool = Math.hypot(px - ONSEN_POOL_X, pz - ONSEN_POOL_Z);
+
+        if (dBambooPeak < 10.6) {
+          const groveWeight = 1 - smoothstep(6.2, 10.6, dBambooPeak);
+          const dapple =
+            0.5 + 0.5 * Math.sin(px * 0.85 + pz * 0.62) * Math.cos(pz * 0.72 - px * 0.45);
+          const forestFloor = new THREE.Color()
+            .copy(cBambooMoss)
+            .lerp(cBambooSoil, smoothstep(0.45, 0.85, dapple) * 0.55);
+          tmpColor.lerp(forestFloor, groveWeight * 0.82);
+
+          if (dOnsenPool < 4.4) {
+            const courtBlend = 1 - smoothstep(2.6, 4.4, dOnsenPool);
+            tmpColor.lerp(cZenGravel, courtBlend * 0.9);
+          }
+          if (dOnsenPool < 2.05) {
+            tmpColor.lerp(cZenSlate, (1 - smoothstep(1.3, 2.05, dOnsenPool)) * 0.88);
+          }
+        }
+
+        const combinedPathDist = Math.min(trail.dist, bridgeApproachDist, bambooTrailDist);
         if (combinedPathDist < 1.55) {
           tmpColor.lerp(cDirtPath, 1 - smoothstep(0.65, 1.55, combinedPathDist));
         }
@@ -720,103 +767,45 @@ export function buildUpperTownAndLandmarks(
     },
   });
 
-  // CUTE ARCHED WOODEN BRIDGE ON UPPER PLATEAU ("Cầu Gỗ Xinh Xắn")
-  const uBridgeGroup = new THREE.Group();
-  const uPlankMat = createToonMaterial('#C5874F');
-  const uPlankAltMat = createToonMaterial('#B67943');
+  // CUTE ARCHED WOODEN BRIDGE ON UPPER PLATEAU (Supports 4 Terraforming Styles)
   const uBridgeRailMat = createToonMaterial('#9C6438');
-  const uPostCapMat = createToonMaterial('#EAD09B');
   const uLanternMat = createToonMaterial('#FFE694', {
     emissive: '#FFD05B',
     emissiveIntensity: 0.45,
   });
 
-  for (const [idx, endX] of [
-    UPPER_BRIDGE_X - UPPER_BRIDGE_HALF_LEN - 0.1,
-    UPPER_BRIDGE_X + UPPER_BRIDGE_HALF_LEN + 0.1,
-  ].entries()) {
-    const apron = new THREE.Mesh(
-      new THREE.BoxGeometry(0.32, 0.05, UPPER_BRIDGE_HALF_WIDTH * 2 + 0.16),
-      uBridgeRailMat,
-    );
-    apron.position.set(endX, UPPER_PLATEAU_Y - 0.005, UPPER_BRIDGE_Z);
-    apron.rotation.z = idx === 0 ? 0.12 : -0.12;
-    uBridgeGroup.add(apron);
-  }
-
-  const uPlankCount = 15;
-  for (let i = 0; i < uPlankCount; i++) {
-    const u = i / (uPlankCount - 1);
-    const px = THREE.MathUtils.lerp(
-      UPPER_BRIDGE_X - UPPER_BRIDGE_HALF_LEN + 0.14,
-      UPPER_BRIDGE_X + UPPER_BRIDGE_HALF_LEN - 0.14,
-      u,
-    );
-    const t = (px - UPPER_BRIDGE_X) / UPPER_BRIDGE_HALF_LEN;
-    const py = UPPER_PLATEAU_Y + 0.02 + Math.cos(t * (Math.PI / 2)) * 0.38;
-    const slope =
-      (-Math.sin(t * (Math.PI / 2)) * (Math.PI / 2) * 0.38) /
-      UPPER_BRIDGE_HALF_LEN;
-
-    const plank = new THREE.Mesh(
-      new THREE.BoxGeometry(0.25, 0.09, UPPER_BRIDGE_HALF_WIDTH * 2 + 0.08),
-      i % 2 === 0 ? uPlankMat : uPlankAltMat,
-    );
-    plank.position.set(px, py - 0.04, UPPER_BRIDGE_Z);
-    plank.rotation.z = Math.atan(slope);
-    uBridgeGroup.add(plank);
-  }
-
-  for (const sideSign of [-1, 1]) {
-    const sideZ = UPPER_BRIDGE_Z + sideSign * (UPPER_BRIDGE_HALF_WIDTH + 0.04);
-    const beamPts: THREE.Vector3[] = [];
-    const railPts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 10; i++) {
-      const t = -1 + (i / 10) * 2;
-      const bx = UPPER_BRIDGE_X + t * UPPER_BRIDGE_HALF_LEN;
-      const by = UPPER_PLATEAU_Y + 0.02 + Math.cos(t * (Math.PI / 2)) * 0.38;
-      beamPts.push(new THREE.Vector3(bx, by - 0.07, sideZ));
-      railPts.push(new THREE.Vector3(bx, by + 0.58, sideZ));
+  let uBridgeStyle: BridgeStyleId = 'classic';
+  let uBridgeGroup = new THREE.Group();
+  const rebuildUpperBridge = (style: BridgeStyleId) => {
+    if (uBridgeGroup.parent) {
+      parentGroup.remove(uBridgeGroup);
+      uBridgeGroup.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const m = obj as THREE.Mesh;
+          m.geometry?.dispose();
+          if (Array.isArray(m.material)) m.material.forEach((mt) => mt.dispose());
+          else m.material?.dispose();
+        }
+      });
     }
-    const stringer = new THREE.Mesh(
-      new THREE.TubeGeometry(
-        new THREE.CatmullRomCurve3(beamPts),
-        16,
-        0.072,
-        8,
-        false,
-      ),
-      uBridgeRailMat,
-    );
-    const handrail = new THREE.Mesh(
-      new THREE.TubeGeometry(
-        new THREE.CatmullRomCurve3(railPts),
-        16,
-        0.052,
-        8,
-        false,
-      ),
-      uBridgeRailMat,
-    );
-    uBridgeGroup.add(stringer, handrail);
-
-    for (const pt of [-0.96, 0, 0.96]) {
-      const px = UPPER_BRIDGE_X + pt * UPPER_BRIDGE_HALF_LEN;
-      const py = UPPER_PLATEAU_Y + 0.02 + Math.cos(pt * (Math.PI / 2)) * 0.38;
-      const post = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.068, 0.078, 0.74, 8),
-        uBridgeRailMat,
-      );
-      post.position.set(px, py + 0.32, sideZ);
-      const cap = new THREE.Mesh(
-        new THREE.SphereGeometry(0.09, 10, 8),
-        pt === 0 ? uLanternMat : uPostCapMat,
-      );
-      cap.position.set(px, py + 0.71, sideZ);
-      uBridgeGroup.add(post, cap);
-    }
-  }
-  parentGroup.add(uBridgeGroup);
+    const built = buildStyledArchedBridge({
+      centerX: UPPER_BRIDGE_X,
+      centerZ: UPPER_BRIDGE_Z,
+      halfLen: UPPER_BRIDGE_HALF_LEN,
+      halfWidth: UPPER_BRIDGE_HALF_WIDTH,
+      baseY: UPPER_PLATEAU_Y + 0.02,
+      archLift: 0.38,
+      plankCount: 15,
+      style,
+      addAprons: true,
+      addStringers: true,
+      centerPostLanterns: true,
+    });
+    uBridgeGroup = built.group;
+    uBridgeStyle = style;
+    parentGroup.add(uBridgeGroup);
+  };
+  rebuildUpperBridge('classic');
 
   // SEAMLESS CLIFF-HUGGING WATERFALL SHEET (overlaps upper stream lip smoothly with zero gap!)
   const wfRows = 18;
@@ -1544,6 +1533,26 @@ export function buildUpperTownAndLandmarks(
   );
 
   // ---------------------------------------------------------------------------
+  // 5D. NORTH-EAST BAMBOO FOREST & STEAMING CLOUD ONSEN PEAK
+  // ---------------------------------------------------------------------------
+  const bambooOnsen: BambooOnsenAreaHandle = buildBambooOnsenArea(
+    parentGroup,
+    getUpperTerrainHeightRaw,
+    upperCircleColliders,
+    upperHarvestNodes,
+  );
+
+  // ---------------------------------------------------------------------------
+  // 5E. UPPER PLATEAU ANIMAL VILLAGER COTTAGES
+  // ---------------------------------------------------------------------------
+  buildVillagerCottagesForPlateau(
+    parentGroup,
+    'upper',
+    getUpperTerrainHeightRaw,
+    upperCircleColliders,
+  );
+
+  // ---------------------------------------------------------------------------
   // 6. COHESIVE SHARED FLORA (TREES, ROCKS, BUSHES, FLOWERS, MUSHROOMS, GRASS)
   // ---------------------------------------------------------------------------
   const isBlockedForProp = (px: number, pz: number, clearTrail = 1.7) => {
@@ -1558,6 +1567,8 @@ export function buildUpperTownAndLandmarks(
     if (Math.hypot(px - (-7.35), pz - (-15.65)) < 2.7) return true;
     if (isInsideTownPlazaClearZone(px, pz)) return true;
     if (isInsideWestParkClearZone(px, pz)) return true;
+    if (isInsideBambooOnsenClearZone(px, pz)) return true;
+    if (isNearVillagerHouse(px, pz, 'upper', 2.15)) return true;
     return false;
   };
 
@@ -1565,14 +1576,10 @@ export function buildUpperTownAndLandmarks(
     [-25.5, -43.5, 1.18, false, 'berry'],
     [-21.2, -50.8, 1.2, true, 'none'],
     [-1.2, -57.2, 1.15, false, 'apple'],
-    [10.8, -55.8, 1.22, true, 'none'],
-    [20.6, -49.2, 1.18, false, 'berry'],
     [29.8, -39.2, 1.16, false, 'apple'],
     [30.4, -28.0, 1.18, true, 'none'],
     [29.2, -17.5, 1.1, false, 'berry'],
     [3.5, -45.8, 1.08, false, 'apple'],
-    [20.8, -42.8, 1.15, true, 'none'],
-    [11.8, -45.5, 1.1, false, 'apple'],
   ];
 
   const uHeroBoulders: [number, number, number, number][] = [
@@ -1580,7 +1587,6 @@ export function buildUpperTownAndLandmarks(
     [-17.2, -54.2, 1.28, 2.2],
     [-4.8, -56.2, 1.15, 1.1],
     [30.2, -34.5, 1.12, 1.9],
-    [24.5, -44.8, 1.08, 2.7],
   ];
 
   const uMedRocks: [number, number, number][] = [
@@ -1588,8 +1594,6 @@ export function buildUpperTownAndLandmarks(
     [-16.0, -47.5, 0.72],
     [-8.5, -43.5, 0.62],
     [-4.8, -14.2, 0.56],
-    [9.0, -44.5, 0.66],
-    [15.5, -48.2, 0.7],
     [30.0, -23.0, 0.62],
     [4.5, -54.0, 0.65],
   ];
@@ -1736,8 +1740,7 @@ export function buildUpperTownAndLandmarks(
   }
   buildNatureSceneryProps(parentGroup, getUpperTerrainHeightRaw, upperCircleColliders, {
     fallenLogs: [
-      [14.4, -49.2, 0.35, 1.0],
-      [22.4, -52.2, 0.85, 0.95],
+      [2.5, -48.2, 0.35, 1.0],
     ],
     cairns: [
       [-7.55, -27.2, 0.95],
@@ -1984,11 +1987,16 @@ export function buildUpperTownAndLandmarks(
     upperBoxColliders,
     upperHarvestNodes,
     upperFruitTrees,
-    diningSeats: [...townPlaza.diningSeats, ...westPark.teaSeats],
+    diningSeats: [...townPlaza.diningSeats, ...westPark.teaSeats, ...bambooOnsen.onsenSeats],
     tableCenters: [...townPlaza.tableCenters, westPark.teaTable],
+    onsenSeats: bambooOnsen.onsenSeats,
+    onsenCenter: bambooOnsen.onsenCenter,
     questBoardAnchor: townPlaza.questBoardAnchor,
     questBoardRayTargets: townPlaza.questBoardRayTargets,
     westPark,
+    setBridgeStyle: (style: BridgeStyleId) => {
+      if (style !== uBridgeStyle) rebuildUpperBridge(style);
+    },
     update: (elapsed: number, delta: number, playerY = 0) => {
       const onTown = playerY >= 5.5;
       const nearHill = playerY >= 10.5;
@@ -1996,6 +2004,7 @@ export function buildUpperTownAndLandmarks(
 
       townPlaza.update(elapsed, onTown && playerY < 16.5);
       westPark.update(elapsed, delta, onTown && playerY < 65);
+      bambooOnsen.update(elapsed, onTown && playerY >= 11.0);
 
       if (nearWaterfall) {
         upperWaterwheel.update(elapsed);

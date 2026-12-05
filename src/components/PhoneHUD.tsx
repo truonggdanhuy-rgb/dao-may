@@ -23,6 +23,7 @@ import {
   Sparkles,
   Ticket,
   Trophy,
+  Users,
   Utensils,
   Waves,
   X,
@@ -62,6 +63,7 @@ import {
   getCreatureVisualBarPct,
 } from '../features/creatures/creatureCatalog';
 import { CreaturePreview3D } from '../features/creatures/CreaturePreview3D';
+import { PetPreview3D } from './PetPreview3D';
 import {
   FISH_CATALOG,
   getFishLocationHint,
@@ -83,6 +85,13 @@ import {
   TopItemIcon,
 } from '../wardrobe/WardrobeItemIcon';
 
+import {
+  VILLAGER_CATALOG,
+  VillagerFriendshipEntry,
+  getDefaultVillagerFriendship,
+  getVillagerHearts,
+} from '../features/villagers/villagerCatalog';
+
 type PhoneScreen =
   | 'home'
   | 'wardrobe'
@@ -92,6 +101,7 @@ type PhoneScreen =
   | 'mounts'
   | 'eggs'
   | 'encyclopedia'
+  | 'neighbors'
   | 'camera';
 type WardrobeTab = 'top' | 'bottom' | 'set' | 'shoes' | 'hat' | 'prop';
 type EncyclopediaTab = 'fish' | 'bug' | 'sea' | 'mushroom';
@@ -152,6 +162,7 @@ interface PhoneHUDProps {
   heldShowcaseCritter?: { kind: 'fish' | 'bug' | 'sea' | 'crop' | 'mushroom'; id: string } | null;
   onSelectHoldCritter?: (kind: 'fish' | 'bug' | 'sea' | 'crop' | 'mushroom', id: string) => void;
   requestedScreen?: { screen: PhoneScreen; seq: number } | null;
+  villagerFriendships?: Record<string, VillagerFriendshipEntry>;
   inlineTrigger?: boolean;
 }
 
@@ -257,12 +268,14 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
   onUseEggElixir,
   heldShowcaseCritter = null,
   onSelectHoldCritter,
+  villagerFriendships = {},
   requestedScreen = null,
   inlineTrigger = false,
 }) => {
   const [screen, setScreen] = useState<PhoneScreen>('home');
   const [wardrobeTab, setWardrobeTab] = useState<WardrobeTab>('top');
   const [petCategory, setPetCategory] = useState<PetCategory>('ground');
+  const [previewPetId, setPreviewPetId] = useState<string | null>(null);
   const [selectedEggId, setSelectedEggId] = useState<string | null>(null);
   const [eggStageView, setEggStageView] = useState<CreatureStageIndex>(0);
   const [encyclopediaTab, setEncyclopediaTab] = useState<EncyclopediaTab>('fish');
@@ -317,6 +330,7 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
     if (requestedScreen) {
       setScreen(requestedScreen.screen);
       setSelectedEggId(null);
+      setPreviewPetId(null);
     }
   }, [requestedScreen]);
 
@@ -368,6 +382,7 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
       ? getCreatureDef(selectedEggId)?.eggName ?? 'Trứng sinh vật'
       : 'Trứng sinh vật',
     encyclopedia: 'Sổ sinh vật',
+    neighbors: 'Cư dân đảo',
     camera: 'Góc nhìn',
   };
 
@@ -534,8 +549,8 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
               </div>
             </div>
 
-            {/* Balanced 8-Icon App Grid (2 rows of 4) */}
-            <div className="grid grid-cols-4 gap-1">
+            {/* Balanced 9-Icon App Grid (3 rows of 3) */}
+            <div className="grid grid-cols-3 gap-1">
               <button
                 type="button"
                 onClick={() => setScreen('wardrobe')}
@@ -627,6 +642,19 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                 </div>
                 <span className="whitespace-nowrap text-[9px] font-bold text-[#3B3128]">
                   Sổ SV
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setScreen('neighbors')}
+                className="flex flex-col items-center gap-1 rounded-xl py-1 transition-colors hover:bg-[#F7EFE2] active:scale-95"
+              >
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#8B5CF6] text-white shadow-sm">
+                  <Users className="h-4 w-4" />
+                </div>
+                <span className="whitespace-nowrap text-[9px] font-bold text-[#3B3128]">
+                  Cư dân
                 </span>
               </button>
 
@@ -1054,7 +1082,10 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F3E9D8] p-1">
               <button
                 type="button"
-                onClick={() => setPetCategory('ground')}
+                onClick={() => {
+                  setPetCategory('ground');
+                  setPreviewPetId(null);
+                }}
                 className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition-colors ${
                   petCategory === 'ground'
                     ? 'bg-[#FFFDF7] text-[#2D2620] shadow-sm'
@@ -1066,7 +1097,10 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => setPetCategory('flying')}
+                onClick={() => {
+                  setPetCategory('flying');
+                  setPreviewPetId(null);
+                }}
                 className={`flex items-center justify-center gap-1 rounded-lg py-1 text-[11px] font-bold transition-colors ${
                   petCategory === 'flying'
                     ? 'bg-[#FFFDF7] text-[#2D2620] shadow-sm'
@@ -1078,99 +1112,170 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
               </button>
             </div>
 
-            {petCategory === 'ground' ? (
-              (() => {
-                const ownedGroundPets = PET_CATALOG.filter(
-                  (p) => p.category === 'ground' && adoptedPets.includes(p.id),
-                );
-                if (ownedGroundPets.length === 0) {
-                  return (
-                    <div className="flex flex-col items-center rounded-2xl border border-dashed border-[#DFD2BD] bg-[#FAF4E8] px-3 py-5 text-center">
-                      <PawPrint className="mb-1.5 h-6 w-6 text-[#D98B48]" />
-                      <p className="text-[11px] font-extrabold text-[#2D2620]">
-                        Bạn chưa sở hữu thú cưng nào
-                      </p>
-                      <p className="mt-0.5 text-[10px] leading-snug text-[#7A6350]">
-                        Hãy ghé tiệm thú cưng ở quảng trường để nhận nuôi nhé!
+            {(() => {
+              const ownedPets = PET_CATALOG.filter(
+                (p) =>
+                  p.category === (petCategory === 'ground' ? 'ground' : 'flying') &&
+                  adoptedPets.includes(p.id),
+              );
+              const previewPet = ownedPets.find((p) => p.id === previewPetId) ?? null;
+
+              if (previewPet) {
+                const isActive = activePetId === previewPet.id;
+                return (
+                  <div className="space-y-2 rounded-2xl border border-[#DFD2BD] bg-[#FFFDF7] p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewPetId(null)}
+                        className="flex items-center gap-1 rounded-lg bg-[#EFE6D5] px-2 py-1 text-[10px] font-extrabold text-[#4A3B2D] active:scale-95"
+                      >
+                        <ArrowLeft className="h-3 w-3" />
+                        <span>Danh sách</span>
+                      </button>
+                      <span className="text-[10px] font-bold text-[#7A6A5B]">
+                        {previewPet.speciesLabel}
+                      </span>
+                    </div>
+
+                    <div>
+                      <p className="text-xs font-extrabold text-[#2D2620]">{previewPet.name}</p>
+                      <p className="mt-0.5 text-[10px] leading-snug text-[#6B5D50]">
+                        {previewPet.trait}
                       </p>
                     </div>
-                  );
-                }
-                return (
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {ownedGroundPets.map((pet) => {
-                      const active = activePetId === pet.id;
-                      return (
-                        <div
-                          key={pet.id}
-                          className={`relative flex flex-col items-center justify-between rounded-xl border p-1.5 text-center ${
-                            active
-                              ? 'border-[#56B48F] bg-[#E8F6EE]'
-                              : 'border-[#E6DAC6] bg-[#FAF4E8]'
-                          }`}
+
+                    <PetPreview3D petId={previewPet.id} category={previewPet.category} heightClass="h-44" />
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => onSelectActivePet?.(isActive ? null : previewPet.id)}
+                        className={`flex-1 rounded-xl py-1.5 text-[11px] font-extrabold active:scale-95 ${
+                          isActive
+                            ? 'bg-[#2D2620] text-white'
+                            : 'bg-[#56B48F] text-white'
+                        }`}
+                      >
+                        {isActive ? 'Cất thú cưng' : 'Gọi ra đồng hành'}
+                      </button>
+                      {isActive && onWhistlePet && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onWhistlePet();
+                            onToggleOpen();
+                          }}
+                          className="rounded-xl bg-[#0EA5E9] px-3 py-1.5 text-[11px] font-extrabold text-white active:scale-95"
                         >
-                          {active && onWhistlePet && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onWhistlePet();
-                                onToggleOpen();
-                              }}
-                              title="Huýt sáo gọi lại"
-                              aria-label="Huýt sáo gọi pet"
-                              className="absolute right-1 top-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-[#0EA5E9] text-white shadow-xs active:scale-90"
-                            >
-                              <svg
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2.3"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                className="h-2.5 w-2.5"
-                              >
-                                <path d="M3 12a5 5 0 1 0 9.4 2.4L14 13h6a2 2 0 0 0 0-4h-9a5 5 0 0 0-8 3Z" />
-                                <circle cx="8" cy="14" r="1.4" fill="currentColor" stroke="none" />
-                              </svg>
-                            </button>
-                          )}
-
-                          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E5DAC7] bg-[#FFFDF7]">
-                            <PetCatalogIcon petId={pet.id} color={pet.color} className="h-7.5 w-7.5" />
-                          </div>
-
-                          <p className="mt-1 line-clamp-2 min-h-[22px] w-full text-[9.5px] font-extrabold leading-tight text-[#2D2620]">
-                            {pet.name}
-                          </p>
-
-                          <button
-                            type="button"
-                            onClick={() => onSelectActivePet?.(active ? null : pet.id)}
-                            className={`mt-1 w-full rounded-lg py-0.5 text-[9.5px] font-extrabold active:scale-95 ${
-                              active
-                                ? 'bg-[#2D2620] text-white'
-                                : 'bg-[#56B48F] text-white'
-                            }`}
-                          >
-                            {active ? 'Cất' : 'Gọi ra'}
-                          </button>
-                        </div>
-                      );
-                    })}
+                          Huýt sáo
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
-              })()
-            ) : (
-              <div className="flex flex-col items-center rounded-2xl border border-dashed border-[#CBE2EC] bg-[#F2FAFD] px-3 py-5 text-center">
-                <Feather className="mb-1.5 h-6 w-6 text-[#38BDF8]" />
-                <p className="text-[11px] font-extrabold text-[#23546B]">
-                  Pet bay sắp ra mắt
-                </p>
-                <p className="mt-0.5 text-[10px] leading-snug text-[#5B7A8C]">
-                  Các bé thú cưng biết bay sẽ sớm cập bến Đảo Mây ở bản cập nhật tới!
-                </p>
-              </div>
-            )}
+              }
+
+              if (ownedPets.length === 0) {
+                return petCategory === 'ground' ? (
+                  <div className="flex flex-col items-center rounded-2xl border border-dashed border-[#DFD2BD] bg-[#FAF4E8] px-3 py-5 text-center">
+                    <PawPrint className="mb-1.5 h-6 w-6 text-[#D98B48]" />
+                    <p className="text-[11px] font-extrabold text-[#2D2620]">
+                      Bạn chưa sở hữu thú cưng nào
+                    </p>
+                    <p className="mt-0.5 text-[10px] leading-snug text-[#7A6350]">
+                      Hãy ghé tiệm thú cưng ở quảng trường để nhận nuôi nhé!
+                    </p>
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center rounded-2xl border border-dashed border-[#CBE2EC] bg-[#F2FAFD] px-3 py-5 text-center">
+                    <Feather className="mb-1.5 h-6 w-6 text-[#38BDF8]" />
+                    <p className="text-[11px] font-extrabold text-[#23546B]">
+                      Chưa có Pet bay nào
+                    </p>
+                    <p className="mt-0.5 text-[10px] leading-snug text-[#5B7A8C]">
+                      Ghé Tiệm Thú Cưng Ollie → Tab Pet bay để nhận nuôi Chim Sáo, Cú Nhỏ, Bướm Tinh Linh, Rồng Đom Đóm hoặc Ong Béo nhé!
+                    </p>
+                  </div>
+                );
+              }
+              return (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {ownedPets.map((pet) => {
+                    const active = activePetId === pet.id;
+                    return (
+                      <div
+                        key={pet.id}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setPreviewPetId(pet.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setPreviewPetId(pet.id);
+                          }
+                        }}
+                        className={`relative flex cursor-pointer flex-col items-center justify-between rounded-xl border p-1.5 text-center ${
+                          active
+                            ? 'border-[#56B48F] bg-[#E8F6EE]'
+                            : 'border-[#E6DAC6] bg-[#FAF4E8] hover:border-[#D4BE9E]'
+                        }`}
+                      >
+                        {active && onWhistlePet && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onWhistlePet();
+                              onToggleOpen();
+                            }}
+                            title="Huýt sáo gọi lại"
+                            aria-label="Huýt sáo gọi pet"
+                            className="absolute right-1 top-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-[#0EA5E9] text-white shadow-xs active:scale-90"
+                          >
+                            <svg
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2.3"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              className="h-2.5 w-2.5"
+                            >
+                              <path d="M3 12a5 5 0 1 0 9.4 2.4L14 13h6a2 2 0 0 0 0-4h-9a5 5 0 0 0-8 3Z" />
+                              <circle cx="8" cy="14" r="1.4" fill="currentColor" stroke="none" />
+                            </svg>
+                          </button>
+                        )}
+
+                        <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#E5DAC7] bg-[#FFFDF7]">
+                          <PetCatalogIcon petId={pet.id} color={pet.color} className="h-7.5 w-7.5" />
+                        </div>
+
+                        <p className="mt-1 line-clamp-2 min-h-[22px] w-full text-[9.5px] font-extrabold leading-tight text-[#2D2620]">
+                          {pet.name}
+                        </p>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectActivePet?.(active ? null : pet.id);
+                          }}
+                          className={`mt-1 w-full rounded-lg py-0.5 text-[9.5px] font-extrabold active:scale-95 ${
+                            active
+                              ? 'bg-[#2D2620] text-white'
+                              : 'bg-[#56B48F] text-white'
+                          }`}
+                        >
+                          {active ? 'Cất' : 'Gọi ra'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
         )}
 
@@ -2274,6 +2379,59 @@ export const PhoneHUD: React.FC<PhoneHUDProps> = ({
                 );
               })()}
             </div>
+          </div>
+        )}
+
+        {/* Screen 6.5: Cloud Island Neighbors Directory */}
+        {screen === 'neighbors' && (
+          <div className="space-y-2">
+            <div className="rounded-xl border border-[#DDD0BC] bg-[#FAF4E8] px-2.5 py-1.5 text-[10px] font-semibold text-[#5E4F41]">
+              10 cư dân thú sinh sống trong các ngôi nhà nhỏ quanh Đảo Mây. Hãy ghé thăm, trò chuyện & tặng quà mỗi ngày nhé!
+            </div>
+            {VILLAGER_CATALOG.map((v) => {
+              const entry = villagerFriendships[v.id] ?? getDefaultVillagerFriendship();
+              const hearts = getVillagerHearts(entry.points);
+              return (
+                <div
+                  key={v.id}
+                  className="rounded-xl border border-[#E6DAC6] bg-[#FFFDF8] p-2 shadow-xs"
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        className="h-3 w-3 shrink-0 rounded-full border border-white shadow-xs"
+                        style={{ backgroundColor: v.accentColor }}
+                      />
+                      <span className="truncate font-display text-[11px] font-extrabold text-[#2D2620]">
+                        {v.name}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      {[0, 1, 2, 3, 4].map((idx) => (
+                        <Heart
+                          key={idx}
+                          className={`h-2.5 w-2.5 ${
+                            idx < hearts
+                              ? 'fill-[#EC4899] text-[#EC4899]'
+                              : 'text-[#D8CBB8]'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <p className="mt-0.5 text-[9.5px] font-bold text-[#6F5C49]">
+                    {v.speciesLabel} • {v.personality}
+                  </p>
+                  <p className="mt-0.5 flex items-center gap-1 text-[9.5px] font-semibold text-[#3E8E63]">
+                    <MapPin className="h-2.5 w-2.5 shrink-0" />
+                    <span className="truncate">{v.areaLabel}</span>
+                  </p>
+                  <p className="mt-0.5 text-[9px] text-[#7D6C5C]">
+                    {v.favoriteHint}
+                  </p>
+                </div>
+              );
+            })}
           </div>
         )}
 

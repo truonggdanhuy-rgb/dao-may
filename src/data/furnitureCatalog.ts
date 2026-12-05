@@ -1412,6 +1412,35 @@ export const FURNITURE_CATALOG: FurnitureCatalogItem[] = [
     displayCapacity: 5,
     interactive: 'insect_display',
   },
+  // === NỘI THẤT KIỂU NHẬT (MỞ KHÓA QUA BẢN VẼ MILO) ===
+  {
+    id: 'jp_chabudai_tatami',
+    kind: 'jp_chabudai_tatami',
+    category: 'seating',
+    blueprintOnly: true,
+    name: 'Bộ Bàn Trà Chabudai & Tatami',
+    price: 0,
+    color: '#9EB87E',
+    accentColor: '#8B5A33',
+    halfW: 1.05,
+    halfD: 0.9,
+    surfaceHeight: 0.44,
+    interactive: 'sofa',
+  },
+  {
+    id: 'jp_hinoki_shoji_onsen',
+    kind: 'jp_hinoki_shoji_onsen',
+    category: 'other',
+    blueprintOnly: true,
+    name: 'Bồn Gỗ Hinoki & Bình Phong Shoji',
+    price: 0,
+    color: '#DEB27A',
+    accentColor: '#48C4D8',
+    halfW: 1.08,
+    halfD: 0.72,
+    surfaceHeight: 0.56,
+    interactive: 'bathtub',
+  },
 ];
 
 export const FURNITURE_BY_ID: Record<string, FurnitureCatalogItem> = Object.fromEntries(

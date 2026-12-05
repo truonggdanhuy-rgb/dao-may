@@ -60,28 +60,28 @@ export const EGG_STANDARD_COST = {
 export const EGG_ELIXIR_ITEM = {
   id: 'item_egg_elixir',
   name: 'Dung dịch Trứng sinh vật',
-  priceXu: 240,
+  priceXu: 140,
   growthBoostPct: 25,
   desc: 'Tinh chất Đảo Mây cô đặc giúp sinh vật tăng ngay +25% tiến độ cấp hiện tại (bỏ qua trạng thái no/vui), rút ngắn đáng kể thời gian lên Cấp 2 & Cấp 3.',
 } as const;
 
 /**
- * Ngưỡng chống spam & tốc độ phát triển chuẩn:
- * - Chỉ được cho ăn khi Độ No <= 75% (đói)
- * - Chỉ được chơi đùa khi Vui vẻ <= 75% (chán)
- * - Trứng -> Cấp 1: NHANH (60 XP)
- * - Cấp 1 -> Cấp 2: CHẬM HƠN NHIỀU (200 XP -> tổng 260)
- * - Cấp 2 -> Cấp 3: RẤT CHẬM (500 XP -> tổng 760)
+ * Ngưỡng chống spam & tốc độ phát triển thư giãn:
+ * - Được cho ăn / chơi đùa khi Độ No hoặc Vui vẻ <= 85%
+ * - Trứng -> Cấp 1: NHANH (50 XP)
+ * - Cấp 1 -> Cấp 2: VỪA PHẢI (130 XP -> tổng 180)
+ * - Cấp 2 -> Cấp 3: ĐỦ CHIỀU SÂU NHƯNG KHÔNG CÀY CỰC (300 XP -> tổng 480)
+ * - Tốc độ tụt đói/vui giảm mạnh (~30 phút mới tụt hết) để người chơi không bị áp lực
  */
-export const CREATURE_CARE_MAX_THRESHOLD = 75;
+export const CREATURE_CARE_MAX_THRESHOLD = 85;
 export const CREATURE_STAGE_THRESHOLDS: readonly [number, number, number, number] = [
   0,
-  60,
-  260,
-  760,
+  50,
+  180,
+  480,
 ];
-export const CREATURE_HUNGER_DECAY_PER_SEC = 100 / 240; // ~25% sau mỗi ~60s
-export const CREATURE_HAPPINESS_DECAY_PER_SEC = 100 / 210; // ~25% sau mỗi ~52s
+export const CREATURE_HUNGER_DECAY_PER_SEC = 100 / 1800; // ~25% sau mỗi ~7.5 phút
+export const CREATURE_HAPPINESS_DECAY_PER_SEC = 100 / 1500; // ~25% sau mỗi ~6.25 phút
 
 export function getStageFromGrowthXp(xp: number): CreatureStageIndex {
   if (xp >= CREATURE_STAGE_THRESHOLDS[3]) return 3;
@@ -183,8 +183,8 @@ export function applyCreatureFeed(
       evolvedToStage: null,
     };
   }
-  const hungerRestore = Math.min(50, 32 + soupPetBonus * 1.5);
-  const xpGain = synced.unlockedMaxStage >= 3 ? 0 : 16 + Math.round(soupPetBonus * 1.2);
+  const hungerRestore = Math.min(50, 36 + soupPetBonus * 1.5);
+  const xpGain = synced.unlockedMaxStage >= 3 ? 0 : 22 + Math.round(soupPetBonus * 1.2);
   const nextXp = Math.min(CREATURE_STAGE_THRESHOLDS[3], synced.growthXp + xpGain);
   const nextStage = getStageFromGrowthXp(nextXp);
   const evolved = nextStage > synced.unlockedMaxStage ? nextStage : null;
@@ -218,7 +218,7 @@ export function applyCreaturePlay(
       evolvedToStage: null,
     };
   }
-  const xpGain = synced.unlockedMaxStage >= 3 ? 0 : 12;
+  const xpGain = synced.unlockedMaxStage >= 3 ? 0 : 16;
   const nextXp = Math.min(CREATURE_STAGE_THRESHOLDS[3], synced.growthXp + xpGain);
   const nextStage = getStageFromGrowthXp(nextXp);
   const evolved = nextStage > synced.unlockedMaxStage ? nextStage : null;

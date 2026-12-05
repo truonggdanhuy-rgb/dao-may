@@ -2183,6 +2183,33 @@ export const FurnitureSvgPreview: React.FC<{ item: FurnitureCatalogItem }> = ({
         </svg>
       );
     }
+    case 'jp_chabudai_tatami':
+      return (
+        <svg width="64" height="54" viewBox="0 0 64 54">
+          <rect x="6" y="34" width="52" height="12" rx="2.5" fill={c} stroke="#2B3A4E" strokeWidth="2" />
+          <rect x="13" y="30" width="12" height="6" rx="2" fill="#C84B42" />
+          <rect x="39" y="30" width="12" height="6" rx="2" fill="#3B7A75" />
+          <rect x="18" y="21" width="28" height="5" rx="2" fill={a} />
+          <rect x="21" y="26" width="3.5" height="9" fill="#5C3920" />
+          <rect x="39.5" y="26" width="3.5" height="9" fill="#5C3920" />
+          <circle cx="29" cy="18.5" r="3.5" fill="#2E3840" />
+          <rect x="35" y="17" width="4" height="4" rx="1" fill="#F4EFE4" />
+        </svg>
+      );
+    case 'jp_hinoki_shoji_onsen':
+      return (
+        <svg width="64" height="54" viewBox="0 0 64 54">
+          <rect x="9" y="7" width="46" height="25" rx="2" fill="#FFF9EC" stroke="#6D472B" strokeWidth="2" />
+          <line x1="24" y1="7" x2="24" y2="32" stroke="#6D472B" strokeWidth="1.5" />
+          <line x1="40" y1="7" x2="40" y2="32" stroke="#6D472B" strokeWidth="1.5" />
+          <line x1="9" y1="18" x2="55" y2="18" stroke="#6D472B" strokeWidth="1.2" />
+          <rect x="11" y="26" width="38" height="20" rx="3" fill={c} stroke="#B8844A" strokeWidth="1.5" />
+          <rect x="14" y="29" width="32" height="5" rx="2" fill={a} />
+          <line x1="11" y1="36" x2="49" y2="36" stroke="#D6A649" strokeWidth="1.6" />
+          <rect x="44" y="19" width="3" height="10" rx="1" fill="#52A850" />
+          <rect x="51" y="38" width="7" height="7" rx="1.5" fill="#DEB27A" stroke="#B8844A" strokeWidth="1" />
+        </svg>
+      );
   }
 };
 

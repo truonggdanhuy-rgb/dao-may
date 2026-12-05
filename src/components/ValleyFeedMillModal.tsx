@@ -153,7 +153,7 @@ export const ValleyFeedMillModal: React.FC<ValleyFeedMillModalProps> = ({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {FEED_MILL_RECIPES.map((recipe) => {
               const have = townState.inventory[recipe.cropItemId] ?? 0;
-              const needQty = 2;
+              const needQty = recipe.cropQty;
               const canMake = have >= needQty;
               const disabledMake = !canMake || slotsFull;
 

@@ -15,19 +15,23 @@ import {
   DoorOpen,
   Droplets,
   Egg,
+  Eraser,
   Fish,
   Flower2,
+  Footprints,
   Gift,
   Home,
   LayoutGrid,
   Lightbulb,
   LightbulbOff,
+  MessageCircle,
   Milk,
   Moon,
   Move,
   Navigation,
   PackageCheck,
   PackageMinus,
+  Paintbrush,
   Pickaxe,
   RotateCw,
   Scissors,
@@ -85,6 +89,7 @@ import type {
 } from './types/furniture';
 import {
   FERRIS_SEAT_ID,
+  ONSEN_SEAT_IDS,
   SPRING_HORSE_SEAT_IDS,
   SWING_SEAT_ID,
   type FruitTreeInfo,
@@ -193,6 +198,24 @@ import {
   generateMonkiOrder,
   previewMonkiOrderDelivery,
 } from './features/orders/monkiOrders';
+import {
+  BRIDGE_STYLE_SPECS,
+  BridgeStyleId,
+  TERRAFORM_PATH_SPECS,
+  TerraformBrushTool,
+  encodeTerraformKey,
+  getBridgeStyleSpec,
+} from './features/terraforming/terraformingCatalog';
+import {
+  VILLAGER_CATALOG,
+  VillagerSpec,
+  evaluateVillagerGift,
+  getDefaultVillagerFriendship,
+  getVillagerById,
+  pickVillagerDialogue,
+} from './features/villagers/villagerCatalog';
+import { VillagerModal } from './components/VillagerModal';
+import { getLocalDateKey } from './features/quests/dailyQuests';
 
 function getOrInitArrivalDate(): string {
   const key = 'daomay_arrival_date';
@@ -269,6 +292,16 @@ export default function App() {
   const [placingNectarBush, setPlacingNectarBush] = useState(false);
   const [holdingWateringCan, setHoldingWateringCan] = useState(false);
   const [nearWellCan, setNearWellCan] = useState(false);
+  const [terraformMode, setTerraformMode] = useState(false);
+  const [terraformBrush, setTerraformBrush] = useState<TerraformBrushTool>('cobble');
+  const [stampTerraformSignal, setStampTerraformSignal] = useState(0);
+  const [bridgePickerOpen, setBridgePickerOpen] = useState(false);
+  const [nearestVillager, setNearestVillager] = useState<VillagerSpec | null>(null);
+  const [activeVillagerId, setActiveVillagerId] = useState<string | null>(null);
+  const [villagerWaveSignal, setVillagerWaveSignal] = useState<{
+    id: string;
+    seq: number;
+  } | null>(null);
   const [farmTrayMode, setFarmTrayMode] = useState<null | 'seed' | 'harvest'>(
     null,
   );
@@ -341,11 +374,13 @@ export default function App() {
   );
   const [activePicnicSeat, setActivePicnicSeat] = useState<number | null>(null);
   const [picnicSeatSignal, setPicnicSeatSignal] = useState(0);
-  const [energy, setEnergy] = useState(88);
-  const [happiness, setHappiness] = useState(92);
   const [townState, setTownState] = useState<TownPlayerState>(() =>
     loadTownPlayerState(),
   );
+  const [energy, setEnergy] = useState(() => townState.energy);
+  const [happiness, setHappiness] = useState(() => townState.happiness);
+  const emoteJoyCooldownUntilRef = useRef(0);
+  const petCareCooldownUntilRef = useRef(0);
   const [nearestTownNpc, setNearestTownNpc] = useState<TownNpcSpec | null>(null);
   const [activeTownNpcId, setActiveTownNpcId] = useState<TownBuildingId | null>(null);
   const [townNpcWaveSignal, setTownNpcWaveSignal] = useState<{
@@ -432,6 +467,7 @@ export default function App() {
   const ferrisWheelLabelRef = useRef<HTMLDivElement | null>(null);
   const elevatorLabelRef = useRef<HTMLDivElement | null>(null);
   const townNpcLabelRef = useRef<HTMLDivElement | null>(null);
+  const villagerLabelRef = useRef<HTMLDivElement | null>(null);
   const valleyHomeLabelRef = useRef<HTMLDivElement | null>(null);
   const valleyKitchenLabelRef = useRef<HTMLDivElement | null>(null);
   const valleyFarmerLabelRef = useRef<HTMLDivElement | null>(null);
@@ -461,24 +497,16 @@ export default function App() {
   }, [townState.activePetId, townState.activeEggPet]);
 
   useEffect(() => {
+    setTownState((prev) =>
+      prev.energy === energy && prev.happiness === happiness
+        ? prev
+        : { ...prev, energy, happiness },
+    );
+  }, [energy, happiness]);
+
+  useEffect(() => {
     saveTownPlayerState(townState);
   }, [townState]);
-
-  const hasHatchingEgg = townState.incubatorSlots.some((s) => s.progress < 100);
-  useEffect(() => {
-    if (!hasHatchingEgg) return;
-    const timer = window.setInterval(() => {
-      setTownState((prev) => ({
-        ...prev,
-        incubatorSlots: prev.incubatorSlots.map((slot) =>
-          slot.progress < 100
-            ? { ...slot, progress: Math.min(100, slot.progress + 1.0) }
-            : slot,
-        ),
-      }));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [hasHatchingEgg]);
 
   const hasPlantedCrops = useMemo(
     () => Object.values(townState.farmPlots).some((p) => p.stage === 'planted'),
@@ -595,7 +623,10 @@ export default function App() {
             nextEggCount = Math.min(COOP_MAX_EGGS, prev.coopEggCount + 1);
             nextEggReadyAt =
               nextEggCount < COOP_MAX_EGGS ? now + COOP_EGG_COOLDOWN_MS : now;
-            const becameSick = Math.random() < ANIMAL_SICK_CHANCE;
+            const coopSickProb = prevCare.coop.fed
+              ? ANIMAL_SICK_CHANCE * 0.5
+              : ANIMAL_SICK_CHANCE * 1.5;
+            const becameSick = Math.random() < coopSickProb;
             nextCare = {
               ...prevCare,
               coop: {
@@ -740,7 +771,7 @@ export default function App() {
         showToast('Chưa đủ nông sản hoặc món ăn để giao đơn này!');
         return;
       }
-      const orderReward = slot.order.rewardXu;
+      const orderReward = slot.order.rewardXu + preview.mutatedExtraXu;
       const orderTitle = slot.order.title;
       setTownState((prev) => {
         const synced = ensureMonkiDailyState(prev, now);
@@ -750,6 +781,7 @@ export default function App() {
         const p = previewMonkiOrderDelivery(synced, curSlot.order);
         if (!p.canDeliver) return synced;
 
+        const payoutXu = curSlot.order.rewardXu + p.mutatedExtraXu;
         const nextInv = { ...synced.inventory };
         for (const [itemId, qty] of Object.entries(p.normalUsed)) {
           nextInv[itemId] = Math.max(0, (nextInv[itemId] ?? 0) - qty);
@@ -772,7 +804,7 @@ export default function App() {
 
         let nextState: TownPlayerState = {
           ...synced,
-          xuMay: synced.xuMay + curSlot.order.rewardXu,
+          xuMay: synced.xuMay + payoutXu,
           inventory: nextInv,
           dishInventory: nextDish,
           mutatedCropBasket: nextMutated,
@@ -780,12 +812,16 @@ export default function App() {
           monkiDailyCount: synced.monkiDailyCount + 1,
         };
         nextState = applyDailyQuestProgress(nextState, 'monki_order', 1, now);
-        nextState = applyDailyQuestProgress(nextState, 'earn_xu', curSlot.order.rewardXu, now);
+        nextState = applyDailyQuestProgress(nextState, 'earn_xu', payoutXu, now);
         return nextState;
       });
       setMonkiWaveSignal((n) => n + 1);
       soundFX.sparkle();
-      showToast(`Đã giao "${orderTitle}" cho Monki (+${orderReward} Xu Mây)!`);
+      showToast(
+        preview.mutatedExtraXu > 0
+          ? `Đã giao "${orderTitle}" (gồm nông sản đột biến) cho Monki (+${orderReward} Xu Mây)!`
+          : `Đã giao "${orderTitle}" cho Monki (+${orderReward} Xu Mây)!`,
+      );
     },
     [showToast],
   );
@@ -1768,6 +1804,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const isOnsenSoak =
+      activePicnicSeat !== null &&
+      (ONSEN_SEAT_IDS as readonly number[]).includes(activePicnicSeat);
+    if (isOnsenSoak) {
+      const timer = window.setInterval(() => {
+        setEnergy((e) => Math.min(100, e + 2));
+        setHappiness((h) => Math.min(100, h + 2));
+      }, 2500);
+      return () => window.clearInterval(timer);
+    }
     if (activePicnicSeat !== SWING_SEAT_ID && activePicnicSeat !== FERRIS_SEAT_ID) {
       return;
     }
@@ -1778,8 +1824,12 @@ export default function App() {
   }, [activePicnicSeat]);
 
   useEffect(() => {
+    const isOnsenSoak =
+      activePicnicSeat !== null &&
+      (ONSEN_SEAT_IDS as readonly number[]).includes(activePicnicSeat);
     if (
       sleepingCurtain ||
+      isOnsenSoak ||
       activePicnicSeat === SWING_SEAT_ID ||
       activePicnicSeat === FERRIS_SEAT_ID
     ) {
@@ -1792,6 +1842,8 @@ export default function App() {
   }, [sleepingCurtain, activePicnicSeat]);
 
   const handleSelectAction = (nextAction: ActionType) => {
+    const now = Date.now();
+    const canGainEmoteJoy = now >= emoteJoyCooldownUntilRef.current;
     if (nextAction === 'cheer') {
       startTimedCheer();
       if (townStateRef.current.activePetId) {
@@ -1800,12 +1852,16 @@ export default function App() {
       if (townStateRef.current.activeEggPet) {
         setEggPetJoySignal((n) => n + 1);
       }
-      setHappiness((h) => Math.min(100, h + 2));
+      if (canGainEmoteJoy) {
+        emoteJoyCooldownUntilRef.current = now + 45_000;
+        setHappiness((h) => Math.min(100, h + 2));
+      }
       return;
     }
     clearCheerTimer();
     setAction(nextAction);
-    if (nextAction === 'wave') {
+    if (nextAction === 'wave' && canGainEmoteJoy) {
+      emoteJoyCooldownUntilRef.current = now + 45_000;
       setHappiness((h) => Math.min(100, h + 2));
     }
   };
@@ -2057,18 +2113,23 @@ export default function App() {
       setHeldShowcaseCritter(null);
       if (!yieldedItemId) {
         showToast(
-          node.kind === 'mushroom'
-            ? 'Cây nấm vừa được hái, chờ một lát sẽ mọc lại nhé!'
-            : node.kind === 'tree'
-              ? 'Cây vừa rụng hết gỗ, chờ chút hoặc qua cây khác nhé!'
-              : 'Tảng đá vừa khai thác xong, thử tảng đá bên cạnh nhé!',
+          node.kind === 'bamboo_shoot'
+            ? 'Măng tươi vừa được hái, chờ một lát sẽ mọc mầm lại nhé!'
+            : node.kind === 'mushroom'
+              ? 'Cây nấm vừa được hái, chờ một lát sẽ mọc lại nhé!'
+              : node.kind === 'bamboo'
+                ? 'Khóm tre vừa thu hoạch xong, chờ chút hoặc qua khóm khác nhé!'
+                : node.kind === 'tree'
+                  ? 'Cây vừa rụng hết gỗ, chờ chút hoặc qua cây khác nhé!'
+                  : 'Tảng đá vừa khai thác xong, thử tảng đá bên cạnh nhé!',
         );
         return;
       }
 
       let breakNotice: string | null = null;
       let didBreak = false;
-      const wear = node.kind === 'mushroom' ? 0.5 : 1;
+      const wear =
+        node.kind === 'bamboo_shoot' ? 0 : node.kind === 'mushroom' ? 0.5 : 1;
 
       const isMushroomYield = yieldedItemId.startsWith('mushroom_');
       const mushroomDef = isMushroomYield ? getMushroomDef(yieldedItemId) : null;
@@ -2110,7 +2171,7 @@ export default function App() {
           yieldedItemId === 'mat_fossil_clam'
         ) {
           nextPrev = applyDailyQuestProgress(nextPrev, 'collect_fossil', 1);
-        } else if (yieldedItemId === 'mat_wood') {
+        } else if (yieldedItemId === 'mat_wood' || yieldedItemId === 'mat_bamboo') {
           nextPrev = applyDailyQuestProgress(nextPrev, 'chop_wood', 1);
         }
 
@@ -2123,6 +2184,7 @@ export default function App() {
           }
         }
 
+        if (wear <= 0) return nextPrev;
         const activeId = nextPrev.equippedToolId;
         if (!activeId) return nextPrev;
         const curStack = nextPrev.toolStacks[activeId];
@@ -2174,6 +2236,10 @@ export default function App() {
       }
       if (breakNotice) {
         showToast(breakNotice);
+      } else if (yieldedItemId === 'mat_bamboo_shoot') {
+        showToast('+1 Măng Tươi (chế tạo nội thất Nhật tại Tiệm Bản Vẽ Milo!)');
+      } else if (yieldedItemId === 'mat_bamboo') {
+        showToast('+1 Tre Xanh (chế tạo nội thất Nhật tại Tiệm Bản Vẽ Milo!)');
       } else if (mushroomDef) {
         showToast(
           mushroomDef.rarity === 'rare'
@@ -2195,7 +2261,9 @@ export default function App() {
       } else if (yieldedItemId === 'mat_fossil_shell') {
         showToast('Đào được Vỏ Ốc Hóa Thạch cổ xưa trong hang!');
       }
-      consumeEnergyWork(node.kind === 'mushroom' ? 0.5 : 1.2);
+      consumeEnergyWork(
+        node.kind === 'bamboo_shoot' ? 0.4 : node.kind === 'mushroom' ? 0.5 : 1.2,
+      );
     },
     [consumeEnergyWork, showToast],
   );
@@ -2261,6 +2329,10 @@ export default function App() {
       setNearWellCan(false);
       setFarmTrayMode(null);
       setPlacingNectarBush(false);
+      setTerraformMode(false);
+      setBridgePickerOpen(false);
+      setActiveVillagerId(null);
+      setNearestVillager(null);
       setSweepDragItem(null);
       setActiveTownNpcId(null);
       setJacobOpen(false);
@@ -3086,6 +3158,10 @@ export default function App() {
   );
 
   const handleSleepInBed = useCallback(() => {
+    if (energy > 0) {
+      showToast('Chỉ có thể ngủ trên giường khi Năng lượng đã về 0%!');
+      return;
+    }
     setHomeSleepOpen(false);
     setSleepingCurtain(true);
     window.setTimeout(() => {
@@ -3095,7 +3171,7 @@ export default function App() {
       setSleepingCurtain(false);
       showToast('Ngủ ngon trên giường! Năng lượng đã hồi đầy 100%!');
     }, 1000);
-  }, [showToast]);
+  }, [energy, showToast]);
 
   const handleBuySeedPack = useCallback(
     (crop: CropDef) => {
@@ -3218,9 +3294,9 @@ export default function App() {
         showToast(`Máy thức ăn đã đầy (${MAX_FEED_MILL_SLOTS} ô)!`);
         return;
       }
-      const needQty = 2;
+      const needQty = recipe.cropQty;
       if ((snap.inventory[recipe.cropItemId] ?? 0) < needQty) {
-        showToast('Chưa đủ nông sản để xay thức ăn!');
+        showToast(`Cần ${needQty} ${getItemDisplayName(recipe.cropItemId)} để xay thức ăn!`);
         return;
       }
       const now = Date.now();
@@ -3262,7 +3338,7 @@ export default function App() {
         const target = prev.feedMillSlots[slotIndex];
         if (!target || Date.now() < target.finishAt) return prev;
         const rec = getFeedMillRecipe(target.recipeId);
-        const addQty = rec?.yieldQty ?? 3;
+        const addQty = rec?.yieldQty ?? FEED_MILL_RECIPES[0].yieldQty;
         const next: TownPlayerState = {
           ...prev,
           feedMillSlots: prev.feedMillSlots.filter((_, idx) => idx !== slotIndex),
@@ -3353,7 +3429,8 @@ export default function App() {
       setActiveAnimalModal('cow');
       return;
     }
-    const fellSick = Math.random() < ANIMAL_SICK_CHANCE;
+    const fellSick =
+      Math.random() < (care.fed ? ANIMAL_SICK_CHANCE * 0.5 : ANIMAL_SICK_CHANCE * 1.5);
     setTownState((prev) => {
       const next: TownPlayerState = {
         ...prev,
@@ -3392,7 +3469,9 @@ export default function App() {
       return;
     }
     const now = Date.now();
-    const fellSick = !care.sick && Math.random() < ANIMAL_SICK_CHANCE;
+    const fellSick =
+      !care.sick &&
+      Math.random() < (care.fed ? ANIMAL_SICK_CHANCE * 0.5 : ANIMAL_SICK_CHANCE * 1.5);
     setTownState((prev) => {
       if (prev.coopEggCount <= 0) return prev;
       const collected = prev.coopEggCount;
@@ -3435,7 +3514,8 @@ export default function App() {
       setActiveAnimalModal('sheep');
       return;
     }
-    const fellSick = Math.random() < ANIMAL_SICK_CHANCE;
+    const fellSick =
+      Math.random() < (care.fed ? ANIMAL_SICK_CHANCE * 0.5 : ANIMAL_SICK_CHANCE * 1.5);
     setTownState((prev) => {
       const next: TownPlayerState = {
         ...prev,
@@ -3721,6 +3801,8 @@ export default function App() {
     setActiveAnimalModal(null);
     setFarmTrayMode(null);
     setPlacingNectarBush(false);
+    setTerraformMode(false);
+    setBridgePickerOpen(false);
     setHoldingWateringCan(false);
     setSweepDragItem(null);
     setBackpackOpen(false);
@@ -4046,6 +4128,167 @@ export default function App() {
       ? getToolDef(equippedToolId)
       : null;
 
+  const handleApplyTerraformTile = useCallback(
+    (gx: number, gz: number, brush: TerraformBrushTool) => {
+      const key = encodeTerraformKey(gx, gz);
+      soundFX.tap();
+      setTownState((prev) => {
+        const curTiles = prev.valleyTerraformTiles ?? {};
+        if (brush === 'erase') {
+          if (!curTiles[key]) return prev;
+          const nextTiles = { ...curTiles };
+          delete nextTiles[key];
+          return { ...prev, valleyTerraformTiles: nextTiles };
+        }
+        if (curTiles[key] === brush) return prev;
+        return {
+          ...prev,
+          valleyTerraformTiles: {
+            ...curTiles,
+            [key]: brush,
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const handleSelectBridgeStyle = useCallback(
+    (style: BridgeStyleId) => {
+      playCraftSound();
+      setTownState((prev) => ({
+        ...prev,
+        valleyBridgeStyle: style,
+      }));
+      const spec = getBridgeStyleSpec(style);
+      showToast(`Đã đổi mẫu cầu thành ${spec.name}!`);
+    },
+    [showToast],
+  );
+
+  const handleTalkVillager = useCallback((villagerId: string): string => {
+    const spec = getVillagerById(villagerId);
+    if (!spec) return '';
+    const today = getLocalDateKey();
+    const prevEntry =
+      townStateRef.current.villagerFriendships?.[villagerId] ??
+      getDefaultVillagerFriendship();
+    const firstTalkToday = prevEntry.lastTalkDate !== today;
+    const line = pickVillagerDialogue(
+      spec,
+      prevEntry,
+      Date.now() + prevEntry.points,
+    );
+    setVillagerWaveSignal((prev) => ({
+      id: villagerId,
+      seq: (prev?.seq ?? 0) + 1,
+    }));
+    soundFX.tap();
+    if (firstTalkToday) {
+      setTownState((prev) => {
+        const cur =
+          prev.villagerFriendships?.[villagerId] ??
+          getDefaultVillagerFriendship();
+        if (cur.lastTalkDate === today) return prev;
+        return {
+          ...prev,
+          xuMay: prev.xuMay + 4,
+          villagerFriendships: {
+            ...prev.villagerFriendships,
+            [villagerId]: {
+              ...cur,
+              points: Math.min(100, cur.points + 10),
+              lastTalkDate: today,
+            },
+          },
+        };
+      });
+      setHappiness((h) => Math.min(100, h + 2));
+    }
+    return line;
+  }, []);
+
+  const handleGiveVillagerGift = useCallback(
+    (
+      villagerId: string,
+      itemId: string,
+      source: 'inventory' | 'dish',
+    ): { ok: boolean; reaction: string; loved: boolean; xuBonus: number } => {
+      const spec = getVillagerById(villagerId);
+      if (!spec) {
+        return { ok: false, reaction: '', loved: false, xuBonus: 0 };
+      }
+      const today = getLocalDateKey();
+      const curState = townStateRef.current;
+      const curEntry =
+        curState.villagerFriendships?.[villagerId] ??
+        getDefaultVillagerFriendship();
+      if (curEntry.lastGiftDate === today) {
+        return {
+          ok: false,
+          reaction: 'Hôm nay đã tặng quà rồi nhé!',
+          loved: false,
+          xuBonus: 0,
+        };
+      }
+      const available =
+        source === 'dish'
+          ? curState.dishInventory[itemId] ?? 0
+          : curState.inventory[itemId] ?? 0;
+      if (available <= 0) {
+        return {
+          ok: false,
+          reaction: 'Trong túi không còn món này!',
+          loved: false,
+          xuBonus: 0,
+        };
+      }
+      const evalRes = evaluateVillagerGift(spec, itemId);
+      setTownState((prev) => {
+        const bag = source === 'dish' ? prev.dishInventory : prev.inventory;
+        const count = bag[itemId] ?? 0;
+        if (count <= 0) return prev;
+        const entry =
+          prev.villagerFriendships?.[villagerId] ??
+          getDefaultVillagerFriendship();
+        return {
+          ...prev,
+          xuMay: prev.xuMay + evalRes.xuBonus,
+          inventory:
+            source === 'inventory'
+              ? { ...prev.inventory, [itemId]: count - 1 }
+              : prev.inventory,
+          dishInventory:
+            source === 'dish'
+              ? { ...prev.dishInventory, [itemId]: count - 1 }
+              : prev.dishInventory,
+          villagerFriendships: {
+            ...prev.villagerFriendships,
+            [villagerId]: {
+              ...entry,
+              points: Math.min(100, entry.points + evalRes.pointsGain),
+              lastGiftDate: today,
+              giftsGivenCount: entry.giftsGivenCount + 1,
+            },
+          },
+        };
+      });
+      setVillagerWaveSignal((prev) => ({
+        id: villagerId,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+      setHappiness((h) => Math.min(100, h + (evalRes.loved ? 5 : 3)));
+      playCraftSound();
+      return {
+        ok: true,
+        reaction: evalRes.reaction,
+        loved: evalRes.loved,
+        xuBonus: evalRes.xuBonus,
+      };
+    },
+    [],
+  );
+
   return (
     <main className="relative h-full w-full overflow-hidden bg-[#CBEBFB]">
       {/* Full-Viewport 3D Sky Island / Valley Farm Stage */}
@@ -4070,6 +4313,7 @@ export default function App() {
         ferrisWheelLabelRef={ferrisWheelLabelRef}
         elevatorLabelRef={elevatorLabelRef}
         townNpcLabelRef={townNpcLabelRef}
+        villagerLabelRef={villagerLabelRef}
         seatButtonRefs={seatButtonRefs}
         selectedPicnicSeat={selectedPicnicSeat}
         picnicSeatSignal={picnicSeatSignal}
@@ -4079,6 +4323,32 @@ export default function App() {
         monkiWaveSignal={monkiWaveSignal}
         activeTownNpcId={activeTownNpcId}
         townNpcWaveSignal={townNpcWaveSignal}
+        activeVillagerId={activeVillagerId}
+        villagerWaveSignal={villagerWaveSignal}
+        onNearestVillagerChange={setNearestVillager}
+        onInteractVillager={(id) => {
+          setPhoneOpen(false);
+          setBackpackOpen(false);
+          setQuestBoardOpen(false);
+          setActiveTownNpcId(null);
+          setActiveVillagerId(id);
+          setVillagerWaveSignal((prev) => ({
+            id,
+            seq: (prev?.seq ?? 0) + 1,
+          }));
+        }}
+        terraformMode={worldMap === 'valley' && !inHouse && terraformMode}
+        terraformBrush={terraformBrush}
+        valleyTerraformTiles={townState.valleyTerraformTiles}
+        valleyBridgeStyle={townState.valleyBridgeStyle}
+        stampTerraformSignal={stampTerraformSignal}
+        onApplyTerraformTile={handleApplyTerraformTile}
+        onInteractBridge={() => {
+          setPhoneOpen(false);
+          setBackpackOpen(false);
+          setFarmTrayMode(null);
+          setBridgePickerOpen(true);
+        }}
         elevatorRideSignal={elevatorRideSignal}
         onActionCancel={() => {
           clearCheerTimer();
@@ -4099,6 +4369,7 @@ export default function App() {
             setMonkiOpen(false);
             setQuestBoardOpen(false);
             setActiveTownNpcId(null);
+            setActiveVillagerId(null);
           }
         }}
         onBalloonProximityChange={(near) => {
@@ -4407,8 +4678,16 @@ export default function App() {
               }
               startTimedCheer();
               setPetJoySignal((n) => n + 1);
-              setHappiness((h) => Math.min(100, h + 3));
-              recordQuest('pet_care', 1);
+              const now = Date.now();
+              if (now >= petCareCooldownUntilRef.current) {
+                petCareCooldownUntilRef.current = now + 45_000;
+                setHappiness((h) => Math.min(100, h + 3));
+                recordQuest('pet_care', 1);
+                showToast('Chơi đùa cùng bé cưng! (+3% Vui vẻ)');
+              } else {
+                const waitSec = Math.ceil((petCareCooldownUntilRef.current - now) / 1000);
+                showToast(`Bé rất vui! Chờ ${waitSec}s để nhận thêm Vui vẻ nhé.`);
+              }
               setPetMenuTarget(null);
             }}
             style={{ transform: 'translate(calc(-50% - 46px), calc(-50% - 22px))' }}
@@ -5320,6 +5599,61 @@ export default function App() {
         )}
       </div>
 
+      {/* Floating 3D-projected Nearest Animal Villager Label */}
+      <div
+        ref={villagerLabelRef}
+        style={{
+          opacity:
+            nearestVillager &&
+            worldMap === 'island' &&
+            !inCave &&
+            !phoneOpen &&
+            !activeTownNpcId &&
+            !activeVillagerId &&
+            !nearestTownNpc
+              ? 1
+              : 0,
+          pointerEvents:
+            nearestVillager &&
+            worldMap === 'island' &&
+            !inCave &&
+            !phoneOpen &&
+            !activeTownNpcId &&
+            !activeVillagerId &&
+            !nearestTownNpc
+              ? 'auto'
+              : 'none',
+        }}
+        className="fixed left-0 top-0 z-10 transition-opacity duration-150"
+      >
+        {nearestVillager && (
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              setPhoneOpen(false);
+              setBackpackOpen(false);
+              setQuestBoardOpen(false);
+              setActiveVillagerId(nearestVillager.id);
+              setVillagerWaveSignal((prev) => ({
+                id: nearestVillager.id,
+                seq: (prev?.seq ?? 0) + 1,
+              }));
+            }}
+            style={{ borderColor: nearestVillager.accentColor }}
+            className="flex items-center gap-1.5 rounded-xl border-2 bg-[#FFFDF7] px-2.5 py-1 shadow-md active:scale-95"
+          >
+            <MessageCircle
+              className="h-3.5 w-3.5 shrink-0"
+              style={{ color: nearestVillager.accentColor }}
+            />
+            <span className="font-display text-xs font-extrabold whitespace-nowrap text-[#2D2620]">
+              {nearestVillager.name}
+            </span>
+          </button>
+        )}
+      </div>
+
       {/* Top-Right Compact Backpack + Smartphone Bar + Equipped Tool Pill */}
       <div className="fixed right-3 top-3 z-20 flex flex-col items-end gap-2 sm:right-5 sm:top-5">
         <div className="flex items-center gap-2">
@@ -5445,6 +5779,7 @@ export default function App() {
                 : null
             }
             onSelectHoldCritter={handleSelectHoldCritter}
+            villagerFriendships={townState.villagerFriendships}
             requestedScreen={requestedPhoneScreen}
           />
         </div>
@@ -5535,6 +5870,34 @@ export default function App() {
           >
             <Droplets className="h-4 w-4 shrink-0" />
             <span className="whitespace-nowrap">Bình tưới · Cất bình</span>
+          </button>
+        )}
+
+        {/* Valley Terraforming Toggle Button ("Quy hoạch") */}
+        {!phoneOpen && !backpackOpen && worldMap === 'valley' && !inHouse && (
+          <button
+            type="button"
+            onClick={() => {
+              soundFX.tap();
+              setTerraformMode((prev) => {
+                const next = !prev;
+                if (next) {
+                  setFarmTrayMode(null);
+                  setPlacingNectarBush(false);
+                }
+                return next;
+              });
+            }}
+            className={`flex items-center gap-1.5 rounded-2xl border-2 px-3 py-1.5 text-[11px] font-extrabold shadow-md active:scale-95 ${
+              terraformMode
+                ? 'border-[#C87442] bg-[#FFF1E6] text-[#9E4E24]'
+                : 'border-[#7CC79D] bg-[#FFFDF8] text-[#2D6A4A]'
+            }`}
+          >
+            <Paintbrush className="h-3.5 w-3.5 shrink-0" />
+            <span className="whitespace-nowrap">
+              {terraformMode ? 'Đang quy hoạch' : 'Lát đường & Cầu'}
+            </span>
           </button>
         )}
 
@@ -5861,7 +6224,12 @@ export default function App() {
                 e.stopPropagation();
                 setSelectedPicnicSeat(seat.id);
                 setPicnicSeatSignal((n) => n + 1);
-                if (seat.id === SWING_SEAT_ID) {
+                if ((ONSEN_SEAT_IDS as readonly number[]).includes(seat.id)) {
+                  setEnergy((e) => Math.min(100, e + 3));
+                  setHappiness((h) => Math.min(100, h + 3));
+                  soundFX.splash();
+                  showToast('Ngâm mình tại Suối Nước Nóng Trên Đỉnh Mây — hồi dần cả Thể lực lẫn Vui vẻ!');
+                } else if (seat.id === SWING_SEAT_ID) {
                   setHappiness((h) => Math.min(100, h + 4));
                   showToast('Đu đưa xích đu thật sảng khoái! (+Vui vẻ)');
                 } else if (seat.id === FERRIS_SEAT_ID) {
@@ -6668,6 +7036,17 @@ export default function App() {
           }
           onCraftSuccess={() => recordQuest('craft_or_process', 1)}
           onPetCareSuccess={() => recordQuest('pet_care', 1)}
+          onCareShopPet={(petName) => {
+            const now = Date.now();
+            if (now >= petCareCooldownUntilRef.current) {
+              petCareCooldownUntilRef.current = now + 45_000;
+              setHappiness((h) => Math.min(100, h + 5));
+              recordQuest('pet_care', 1);
+              return `Bé ${petName} vẫy đuôi thích thú! (+5% Vui vẻ)`;
+            }
+            const waitSec = Math.ceil((petCareCooldownUntilRef.current - now) / 1000);
+            return `Bé ${petName} đang vui lắm rồi! Chờ ${waitSec}s để nhận thêm Vui vẻ nhé.`;
+          }}
           onOpenEggsPhone={() => {
             setRequestedPhoneScreen((prev) => ({
               screen: 'eggs',
@@ -6689,6 +7068,91 @@ export default function App() {
         onClaimMilestone={handleClaimMonkiMilestone}
         onClose={() => setMonkiOpen(false)}
       />
+
+      {/* Interactive Animal Villager Modal */}
+      {activeVillagerId && !phoneOpen && (
+        <VillagerModal
+          villager={getVillagerById(activeVillagerId) ?? null}
+          friendship={townState.villagerFriendships?.[activeVillagerId]}
+          inventory={townState.inventory}
+          dishInventory={townState.dishInventory}
+          onClose={() => setActiveVillagerId(null)}
+          onTalk={handleTalkVillager}
+          onGiveGift={handleGiveVillagerGift}
+        />
+      )}
+
+      {/* Valley Wooden Bridge Style Selector Modal */}
+      {bridgePickerOpen && worldMap === 'valley' && !inHouse && !phoneOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-3"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setBridgePickerOpen(false);
+          }}
+        >
+          <section
+            aria-label="Chọn mẫu cầu gỗ"
+            className="w-full max-w-md overflow-hidden rounded-[26px] border-[3px] border-[#DFC9A6] bg-[#FFFDF7] shadow-2xl"
+          >
+            <div className="flex items-center justify-between bg-[#8D5B34] px-4 py-3 text-white">
+              <div>
+                <h2 className="font-display text-base font-extrabold">
+                  Đổi Mẫu Cầu Gỗ
+                </h2>
+                <p className="text-[11px] font-semibold text-white/85">
+                  Đồng bộ trang trí cho cầu Thung Lũng & Đảo Mây
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBridgePickerOpen(false)}
+                aria-label="Đóng chọn mẫu cầu"
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-white/25 text-white hover:bg-white/35 active:scale-95"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-2 p-4 sm:grid-cols-2">
+              {BRIDGE_STYLE_SPECS.map((style) => {
+                const selected = townState.valleyBridgeStyle === style.id;
+                return (
+                  <button
+                    key={style.id}
+                    type="button"
+                    onClick={() => {
+                      handleSelectBridgeStyle(style.id);
+                      setBridgePickerOpen(false);
+                    }}
+                    className={`flex flex-col items-start rounded-2xl border-2 p-3 text-left transition-colors active:scale-95 ${
+                      selected
+                        ? 'border-[#D97706] bg-[#FEF3C7]'
+                        : 'border-[#E6DAC6] bg-[#FFFDF8] hover:bg-[#F8EFE2]'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span
+                        className="h-4 w-8 rounded-md border border-black/10"
+                        style={{ backgroundColor: style.accentColor }}
+                      />
+                      {selected && (
+                        <span className="rounded-full bg-[#D97706] px-2 py-0.5 text-[9.5px] font-extrabold text-white">
+                          Đang dùng
+                        </span>
+                      )}
+                    </div>
+                    <span className="mt-2 font-display text-xs font-extrabold text-[#2D2620]">
+                      {style.name}
+                    </span>
+                    <span className="mt-0.5 text-[10.5px] leading-snug text-[#6E5C4A]">
+                      {style.desc}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* Valley Farmhouse Bedroom Sleep Modal */}
       {homeSleepOpen && !phoneOpen && (
@@ -6738,17 +7202,34 @@ export default function App() {
               </div>
 
               <p className="text-center text-xs font-medium leading-relaxed text-[#5A4E43]">
-                Đánh một giấc ngủ ngon trên giường để hồi đầy <b>100% Năng lượng</b> trước khi tiếp tục làm nông và khám phá đảo nhé!
+                {energy <= 0 ? (
+                  <>
+                    Bạn đã kiệt sức! Đánh một giấc ngủ ngon trên giường để hồi đầy{' '}
+                    <b>100% Năng lượng</b> nhé.
+                  </>
+                ) : (
+                  <>
+                    Chỉ có thể ngủ trên giường khi <b>Năng lượng về 0%</b>. Hiện còn{' '}
+                    <b>{energy}%</b> — hãy dùng món ăn từ Bếp hoặc Quán ăn Coco nếu muốn hồi nhanh!
+                  </>
+                )}
               </p>
 
               <div className="flex gap-2">
                 <button
                   type="button"
+                  disabled={energy > 0}
                   onClick={handleSleepInBed}
-                  className="flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#4F6D9A] py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#3F5980] active:scale-95"
+                  className={`flex flex-1 items-center justify-center gap-1.5 rounded-2xl py-2.5 text-xs font-extrabold shadow-sm ${
+                    energy <= 0
+                      ? 'bg-[#4F6D9A] text-white hover:bg-[#3F5980] active:scale-95'
+                      : 'cursor-not-allowed bg-[#D7E0EC] text-[#7D8BA0]'
+                  }`}
                 >
                   <Moon className="h-4 w-4" />
-                  <span>Ngủ trên giường (100%)</span>
+                  <span>
+                    {energy <= 0 ? 'Ngủ trên giường (100%)' : 'Cần về 0% mới ngủ được'}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -7604,6 +8085,97 @@ export default function App() {
           </div>
         )}
 
+      {/* Valley Terraforming Toolbar */}
+      {worldMap === 'valley' &&
+        !inHouse &&
+        terraformMode &&
+        !farmTrayMode &&
+        !placingNectarBush &&
+        !phoneOpen &&
+        !backpackOpen &&
+        !activeAnimalModal && (
+          <div className="fixed bottom-4 left-1/2 z-30 w-[min(460px,calc(100vw-20px))] -translate-x-1/2 rounded-3xl border-[3px] border-[#C87442] bg-[#FFFDF7] p-2.5 shadow-2xl">
+            <div className="mb-2 flex items-center justify-between gap-2 px-1">
+              <span className="text-[11px] font-extrabold text-[#3D2F23]">
+                Chạm nền cỏ trong Thung Lũng hoặc bấm nút lát tại chỗ
+              </span>
+              <button
+                type="button"
+                onClick={() => setTerraformMode(false)}
+                className="rounded-xl bg-[#F3E9D8] px-2.5 py-1 text-[10.5px] font-extrabold text-[#5A4E43] hover:bg-[#E7D8BE] active:scale-95"
+              >
+                Xong
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {TERRAFORM_PATH_SPECS.map((spec) => {
+                const active = terraformBrush === spec.id;
+                return (
+                  <button
+                    key={spec.id}
+                    type="button"
+                    onClick={() => {
+                      soundFX.tap();
+                      setTerraformBrush(spec.id);
+                    }}
+                    className={`flex flex-col items-center gap-1 rounded-2xl border-2 px-1.5 py-1.5 text-center transition-colors active:scale-95 ${
+                      active
+                        ? 'border-[#C87442] bg-[#FFF1E6] text-[#8F3F14]'
+                        : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#4E4135] hover:bg-[#F2E6D2]'
+                    }`}
+                  >
+                    <span
+                      className="h-3.5 w-7 rounded-md border border-black/15"
+                      style={{ backgroundColor: spec.color }}
+                    />
+                    <span className="text-[10px] font-extrabold leading-tight">
+                      {spec.name}
+                    </span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.tap();
+                  setTerraformBrush('erase');
+                }}
+                className={`flex flex-col items-center justify-center gap-1 rounded-2xl border-2 px-1.5 py-1.5 text-center transition-colors active:scale-95 ${
+                  terraformBrush === 'erase'
+                    ? 'border-[#DC2626] bg-[#FEF2F2] text-[#B91C1C]'
+                    : 'border-[#E6DAC6] bg-[#FAF4E8] text-[#4E4135] hover:bg-[#F2E6D2]'
+                }`}
+              >
+                <Eraser className="h-3.5 w-3.5" />
+                <span className="text-[10px] font-extrabold leading-tight">
+                  Xóa lát
+                </span>
+              </button>
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setStampTerraformSignal((n) => n + 1)}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#469B6C] py-2 text-[11px] font-extrabold text-white shadow-sm hover:bg-[#3A845B] active:scale-95"
+              >
+                <Footprints className="h-3.5 w-3.5" />
+                <span>Lát dưới chân</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  soundFX.tap();
+                  setBridgePickerOpen(true);
+                }}
+                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border-2 border-[#A67044] bg-[#FFF4E5] py-1.5 text-[11px] font-extrabold text-[#784820] shadow-sm hover:bg-[#FDE6C6] active:scale-95"
+              >
+                <Paintbrush className="h-3.5 w-3.5" />
+                <span>Đổi mẫu cầu</span>
+              </button>
+            </div>
+          </div>
+        )}
+
       {/* Nectar Bush Placement Banner in Valley */}
       {worldMap === 'valley' &&
         placingNectarBush &&
@@ -7900,8 +8472,9 @@ export default function App() {
 
           {worldMap === 'island' &&
             nearbyHarvestNode &&
-            equippedDef &&
-            (equippedDef.category === 'axe' || equippedDef.category === 'pickaxe') &&
+            (nearbyHarvestNode.kind === 'bamboo_shoot' ||
+              (equippedDef &&
+                (equippedDef.category === 'axe' || equippedDef.category === 'pickaxe'))) &&
             !phoneOpen &&
             !backpackOpen &&
             !activeTownNpcId && (
@@ -7912,35 +8485,48 @@ export default function App() {
                   tryTriggerHarvestNode();
                 }}
                 aria-label={
-                  nearbyHarvestNode.kind === 'mushroom'
-                    ? 'Hái nấm'
-                    : nearbyHarvestNode.kind === 'tree'
-                      ? 'Chặt gỗ'
-                      : nearbyHarvestNode.plateau === 'cave'
-                        ? 'Đào quặng'
-                        : 'Cuốc đá'
+                  nearbyHarvestNode.kind === 'bamboo_shoot'
+                    ? 'Hái măng'
+                    : nearbyHarvestNode.kind === 'mushroom'
+                      ? 'Hái nấm'
+                      : nearbyHarvestNode.kind === 'bamboo'
+                        ? 'Chặt tre'
+                        : nearbyHarvestNode.kind === 'tree'
+                          ? 'Chặt gỗ'
+                          : nearbyHarvestNode.plateau === 'cave'
+                            ? 'Đào quặng'
+                            : 'Cuốc đá'
                 }
                 className={`flex h-14 w-14 touch-none flex-col items-center justify-center rounded-full border-2 shadow-md active:scale-95 ${
                   nearbyHarvestNode.kind === 'mushroom'
                     ? 'border-[#DC2626] bg-[#FFF1F2] text-[#9F1239] active:bg-[#DC2626] active:text-white'
-                    : 'border-[#C98548] bg-[#FFF8EB] text-[#8F4D1C] active:bg-[#D97A38] active:text-white'
+                    : nearbyHarvestNode.kind === 'bamboo' ||
+                        nearbyHarvestNode.kind === 'bamboo_shoot'
+                      ? 'border-[#16A34A] bg-[#ECFDF5] text-[#166534] active:bg-[#16A34A] active:text-white'
+                      : 'border-[#C98548] bg-[#FFF8EB] text-[#8F4D1C] active:bg-[#D97A38] active:text-white'
                 }`}
               >
-                {nearbyHarvestNode.kind === 'mushroom' ? (
+                {nearbyHarvestNode.kind === 'mushroom' ||
+                nearbyHarvestNode.kind === 'bamboo_shoot' ? (
                   <Sparkles className="h-5 w-5" />
-                ) : nearbyHarvestNode.kind === 'tree' ? (
+                ) : nearbyHarvestNode.kind === 'tree' ||
+                  nearbyHarvestNode.kind === 'bamboo' ? (
                   <Axe className="h-5 w-5" />
                 ) : (
                   <Pickaxe className="h-5 w-5" />
                 )}
                 <span className="mt-0.5 text-[9.5px] font-extrabold leading-none">
-                  {nearbyHarvestNode.kind === 'mushroom'
-                    ? 'Hái nấm'
-                    : nearbyHarvestNode.kind === 'tree'
-                      ? 'Chặt gỗ'
-                      : nearbyHarvestNode.plateau === 'cave'
-                        ? 'Đào quặng'
-                        : 'Cuốc đá'}
+                  {nearbyHarvestNode.kind === 'bamboo_shoot'
+                    ? 'Hái măng'
+                    : nearbyHarvestNode.kind === 'mushroom'
+                      ? 'Hái nấm'
+                      : nearbyHarvestNode.kind === 'bamboo'
+                        ? 'Chặt tre'
+                        : nearbyHarvestNode.kind === 'tree'
+                          ? 'Chặt gỗ'
+                          : nearbyHarvestNode.plateau === 'cave'
+                            ? 'Đào quặng'
+                            : 'Cuốc đá'}
                 </span>
               </button>
             )}

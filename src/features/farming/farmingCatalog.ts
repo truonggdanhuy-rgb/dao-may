@@ -13,9 +13,6 @@ export interface CropDef {
   maxWeightKg: number;
   color: string;
   isFlower?: boolean;
-  flowerSpecies?: 'tulip' | 'rose';
-  hybridOnly?: boolean;
-  hybridHint?: string;
   seedCostXu?: number;
   seedBarter?: { itemId: string; qty: number };
 }
@@ -105,7 +102,7 @@ export const CROP_CATALOG: CropDef[] = [
     color: '#EA580C',
     seedCostXu: 21,
   },
-  // Base Flowers (Sold by Farmer Tom, cross-breed when planted adjacent & watered!)
+  // Base Flowers (Sold by Farmer Tom)
   {
     id: 'tulip_red',
     seedId: 'seed_tulip_red',
@@ -119,7 +116,6 @@ export const CROP_CATALOG: CropDef[] = [
     maxWeightKg: 0.28,
     color: '#EF4444',
     isFlower: true,
-    flowerSpecies: 'tulip',
     seedBarter: { itemId: 'mat_stone', qty: 2 },
   },
   {
@@ -135,7 +131,6 @@ export const CROP_CATALOG: CropDef[] = [
     maxWeightKg: 0.28,
     color: '#F8FAFC',
     isFlower: true,
-    flowerSpecies: 'tulip',
     seedBarter: { itemId: 'mat_stone', qty: 2 },
   },
   {
@@ -151,7 +146,6 @@ export const CROP_CATALOG: CropDef[] = [
     maxWeightKg: 0.28,
     color: '#FACC15',
     isFlower: true,
-    flowerSpecies: 'tulip',
     seedBarter: { itemId: 'mat_stone', qty: 2 },
   },
   {
@@ -167,7 +161,6 @@ export const CROP_CATALOG: CropDef[] = [
     maxWeightKg: 0.34,
     color: '#E11D48',
     isFlower: true,
-    flowerSpecies: 'rose',
     seedCostXu: 15,
   },
   {
@@ -183,7 +176,6 @@ export const CROP_CATALOG: CropDef[] = [
     maxWeightKg: 0.34,
     color: '#FFFDF7',
     isFlower: true,
-    flowerSpecies: 'rose',
     seedCostXu: 15,
   },
 ];
@@ -592,21 +584,21 @@ const FARM_RAW_XU_PRICES: Record<string, number> = {
   ing_apple: 2,
   ing_berry: 2,
   ing_coconut: 2,
-  ing_strawberry: 4,
-  ing_flour: 4,
-  ing_carrot: 5,
-  ing_tomato: 5,
-  ing_corn: 6,
-  ing_pumpkin: 18,
-  ing_tulip_red: 7,
-  ing_tulip_white: 7,
-  ing_tulip_yellow: 7,
-  ing_rose_red: 12,
-  ing_rose_white: 12,
-  ing_egg: 7,
-  ing_milk: 10,
-  ing_wool: 14,
-  ing_honey: 13,
+  ing_strawberry: 5,
+  ing_flour: 5,
+  ing_carrot: 6,
+  ing_tomato: 6,
+  ing_corn: 8,
+  ing_pumpkin: 22,
+  ing_tulip_red: 8,
+  ing_tulip_white: 8,
+  ing_tulip_yellow: 8,
+  ing_rose_red: 14,
+  ing_rose_white: 14,
+  ing_egg: 8,
+  ing_milk: 11,
+  ing_wool: 15,
+  ing_honey: 14,
 };
 
 export function getFarmItemSellPriceXu(itemId: string): number {
@@ -707,7 +699,7 @@ export const VALLEY_SUPPLY_CATALOG: ValleySupplyDef[] = [
 
 export const FERTILIZER_SPEED_MULTIPLIER = 1.65;
 export const ANIMAL_HUNGRY_TICK_RATE = 0.4; // 2.5x slower when hungry
-export const ANIMAL_SICK_CHANCE = 0.18; // 18% chance after production cycle
+export const ANIMAL_SICK_CHANCE = 0.045; // Balanced 4.5% base chance (halved when fed, 1.5x when hungry)
 
 export interface CookingSlotState {
   slotIndex: number; // 0, 1, 2
@@ -821,7 +813,7 @@ export function computeMutatedCropXuValue(
   weightKg: number,
 ): number {
   if (variant === 'normal') return 0;
-  const isPremiumSeed = Boolean(crop.seedCostXu || crop.hybridOnly);
+  const isPremiumSeed = Boolean(crop.seedCostXu);
   if (crop.id === 'pumpkin') {
     if (variant === 'gold') return 44;
     if (variant === 'rainbow') return 65;
@@ -851,6 +843,7 @@ export function computeMutatedCropXuValue(
 export interface FeedMillRecipeDef {
   id: string;
   cropItemId: string;
+  cropQty: number;
   name: string;
   yieldQty: number;
   processSeconds: number;
@@ -861,40 +854,45 @@ export const FEED_MILL_RECIPES: FeedMillRecipeDef[] = [
   {
     id: 'feed_wheat',
     cropItemId: 'ing_flour',
+    cropQty: 2,
     name: 'Cám Lúa Mì',
-    yieldQty: 3,
+    yieldQty: 5,
     processSeconds: 12,
     color: '#EAB308',
   },
   {
     id: 'feed_carrot',
     cropItemId: 'ing_carrot',
+    cropQty: 2,
     name: 'Viên Cà Rốt',
-    yieldQty: 3,
+    yieldQty: 6,
     processSeconds: 12,
     color: '#F97316',
   },
   {
     id: 'feed_tomato',
     cropItemId: 'ing_tomato',
+    cropQty: 2,
     name: 'Cám Cà Chua',
-    yieldQty: 3,
+    yieldQty: 6,
     processSeconds: 13,
     color: '#EF4444',
   },
   {
     id: 'feed_corn',
     cropItemId: 'ing_corn',
+    cropQty: 2,
     name: 'Bắp Nghiền Bổ Dưỡng',
-    yieldQty: 4,
+    yieldQty: 8,
     processSeconds: 14,
     color: '#FACC15',
   },
   {
     id: 'feed_pumpkin',
     cropItemId: 'ing_pumpkin',
+    cropQty: 1,
     name: 'Bánh Nén Bí Ngô',
-    yieldQty: 5,
+    yieldQty: 14,
     processSeconds: 16,
     color: '#EA580C',
   },

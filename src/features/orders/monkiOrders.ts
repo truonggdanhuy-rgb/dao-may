@@ -57,6 +57,10 @@ function pickRandom<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
+export function getMonkiUnitPriceXu(itemId: string): number {
+  return Math.max(2, Math.round(getFarmItemSellPriceXu(itemId) * 1.25));
+}
+
 export function generateMonkiOrder(): MonkiOrder {
   const roll = Math.random();
   const picked = new Map<string, number>();
@@ -117,7 +121,7 @@ export function generateMonkiOrder(): MonkiOrder {
   }));
 
   const rewardXu = items.reduce(
-    (sum, item) => sum + getFarmItemSellPriceXu(item.itemId) * item.qty,
+    (sum, item) => sum + getMonkiUnitPriceXu(item.itemId) * item.qty,
     0,
   );
 
@@ -125,7 +129,7 @@ export function generateMonkiOrder(): MonkiOrder {
     id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     title: pickRandom(ORDER_TITLES),
     items,
-    rewardXu: Math.max(4, rewardXu),
+    rewardXu: Math.max(5, rewardXu),
   };
 }
 
@@ -195,6 +199,8 @@ export interface MonkiDeliveryPreview {
   mutatedConsumed: MutatedCropEntry[];
   normalUsed: Record<string, number>;
   dishUsed: Record<string, number>;
+  mutatedExtraXu: number;
+  mutatedTotalValueXu: number;
 }
 
 export function previewMonkiOrderDelivery(
@@ -209,12 +215,21 @@ export function previewMonkiOrderDelivery(
   const dishUsed: Record<string, number> = {};
   const mutatedConsumed: MutatedCropEntry[] = [];
   const usedUids = new Set<string>();
+  let mutatedExtraXu = 0;
+  let mutatedTotalValueXu = 0;
 
   for (const req of order.items) {
     if (req.itemId.startsWith('dish_')) {
       const haveDish = (state.dishInventory[req.itemId] ?? 0) - (dishUsed[req.itemId] ?? 0);
       if (haveDish < req.qty) {
-        return { canDeliver: false, mutatedConsumed: [], normalUsed: {}, dishUsed: {} };
+        return {
+          canDeliver: false,
+          mutatedConsumed: [],
+          normalUsed: {},
+          dishUsed: {},
+          mutatedExtraXu: 0,
+          mutatedTotalValueXu: 0,
+        };
       }
       dishUsed[req.itemId] = (dishUsed[req.itemId] ?? 0) + req.qty;
       continue;
@@ -231,11 +246,21 @@ export function previewMonkiOrderDelivery(
           getCropById(m.cropId)?.harvestItemId === req.itemId,
       );
       if (matching.length < needMutated) {
-        return { canDeliver: false, mutatedConsumed: [], normalUsed: {}, dishUsed: {} };
+        return {
+          canDeliver: false,
+          mutatedConsumed: [],
+          normalUsed: {},
+          dishUsed: {},
+          mutatedExtraXu: 0,
+          mutatedTotalValueXu: 0,
+        };
       }
+      const normalUnitMonkiXu = getMonkiUnitPriceXu(req.itemId);
       for (const picked of matching.slice(0, needMutated)) {
         usedUids.add(picked.uid);
         mutatedConsumed.push(picked);
+        mutatedTotalValueXu += picked.xuValue;
+        mutatedExtraXu += Math.max(0, picked.xuValue - normalUnitMonkiXu);
       }
     }
   }
@@ -245,5 +270,7 @@ export function previewMonkiOrderDelivery(
     mutatedConsumed,
     normalUsed,
     dishUsed,
+    mutatedExtraXu,
+    mutatedTotalValueXu,
   };
 }

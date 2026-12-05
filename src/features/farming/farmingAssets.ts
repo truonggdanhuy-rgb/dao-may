@@ -629,15 +629,11 @@ export function buildCropStageMesh(
     case 'tulip_red':
     case 'tulip_white':
     case 'tulip_yellow':
-    case 'tulip_pink':
-    case 'tulip_purple':
-    case 'tulip_black':
     case 'rose_red':
-    case 'rose_white':
-    case 'rose_blue': {
+    case 'rose_white': {
       const def = getCropById(cropId);
       const col = def?.color ?? '#EF4444';
-      const species = def?.flowerSpecies ?? 'tulip';
+      const species = cropId.startsWith('rose') ? 'rose' : 'tulip';
       const spots: [number, number, number][] = [
         [-0.17, 0.12, 1.05],
         [0.18, -0.04, 1.0],

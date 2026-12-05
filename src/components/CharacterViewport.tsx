@@ -14,11 +14,19 @@ import { MonkiNpc } from '../characters/monkiNpc';
 import { PetCompanion } from '../characters/petCompanion';
 import { EggPetCompanion } from '../characters/eggPetCompanion';
 import { TownNpcManager } from '../characters/townNpcs';
+import { createVillagerManager, type VillagerManager } from '../characters/villagers';
+import type {
+  BridgeStyleId,
+  TerraformBrushTool,
+  TerraformPathKind,
+} from '../features/terraforming/terraformingCatalog';
+import type { VillagerSpec } from '../features/villagers/villagerCatalog';
 import {
   createSkyIslandStage,
   FERRIS_SEAT_ID,
   FruitTreeInfo,
   HarvestNodeInfo,
+  ONSEN_SEAT_IDS,
   PicnicSeatInfo,
   SurfaceType,
   SWING_SEAT_ID,
@@ -287,6 +295,22 @@ interface CharacterViewportProps {
   onInteractHive?: () => void;
   onInteractArtisan?: () => void;
   onInteractFeedMill?: () => void;
+  terraformMode?: boolean;
+  terraformBrush?: TerraformBrushTool;
+  valleyTerraformTiles?: Record<string, TerraformPathKind>;
+  valleyBridgeStyle?: BridgeStyleId;
+  stampTerraformSignal?: number;
+  onApplyTerraformTile?: (
+    gx: number,
+    gz: number,
+    brush: TerraformBrushTool,
+  ) => void;
+  onInteractBridge?: () => void;
+  villagerLabelRef?: React.RefObject<HTMLDivElement | null>;
+  activeVillagerId?: string | null;
+  villagerWaveSignal?: { id: string; seq: number } | null;
+  onNearestVillagerChange?: (villager: VillagerSpec | null) => void;
+  onInteractVillager?: (villagerId: string) => void;
   inHouse?: boolean;
   placedFurniture?: PlacedFurniture[];
   editFurnitureMode?: boolean;
@@ -338,6 +362,8 @@ const _monkiProj = new THREE.Vector3();
 const _monkiHead = new THREE.Vector3();
 const _townNpcProj = new THREE.Vector3();
 const _townNpcHead = new THREE.Vector3();
+const _villagerProj = new THREE.Vector3();
+const _villagerHead = new THREE.Vector3();
 const _petPeerPos = { x: 0, z: 0 };
 const _eggPeerPos = { x: 0, z: 0 };
 const _petProj = new THREE.Vector3();
@@ -482,6 +508,18 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   onInteractHive,
   onInteractArtisan,
   onInteractFeedMill,
+  terraformMode = false,
+  terraformBrush = 'dirt',
+  valleyTerraformTiles = {},
+  valleyBridgeStyle = 'classic',
+  stampTerraformSignal = 0,
+  onApplyTerraformTile,
+  onInteractBridge,
+  villagerLabelRef,
+  activeVillagerId = null,
+  villagerWaveSignal = null,
+  onNearestVillagerChange,
+  onInteractVillager,
   inHouse = false,
   placedFurniture = [],
   editFurnitureMode = false,
@@ -513,7 +551,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   const petRef = useRef<PetCompanion | null>(null);
   const eggPetRef = useRef<EggPetCompanion | null>(null);
   const townNpcManagerRef = useRef<TownNpcManager | null>(null);
+  const villagerManagerRef = useRef<VillagerManager | null>(null);
   const stageRef = useRef<ReturnType<typeof createSkyIslandStage> | null>(null);
+  const valleyStageRef = useRef<ValleyStage | null>(null);
   const cameraPresetRef = useRef<CameraPreset>(cameraPreset);
   const isTransitioningCamRef = useRef<boolean>(true);
   const speciesRef = useRef<CharacterSpecies>(species);
@@ -667,6 +707,24 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
   nectarBushesRef.current = nectarBushes;
   const placingNectarBushRef = useRef(placingNectarBush);
   placingNectarBushRef.current = placingNectarBush;
+  const terraformModeRef = useRef(terraformMode);
+  terraformModeRef.current = terraformMode;
+  const terraformBrushRef = useRef<TerraformBrushTool>(terraformBrush);
+  terraformBrushRef.current = terraformBrush;
+  const valleyTerraformTilesRef = useRef(valleyTerraformTiles);
+  valleyTerraformTilesRef.current = valleyTerraformTiles;
+  const valleyBridgeStyleRef = useRef<BridgeStyleId>(valleyBridgeStyle);
+  valleyBridgeStyleRef.current = valleyBridgeStyle;
+  const onApplyTerraformTileRef = useRef(onApplyTerraformTile);
+  onApplyTerraformTileRef.current = onApplyTerraformTile;
+  const onInteractBridgeRef = useRef(onInteractBridge);
+  onInteractBridgeRef.current = onInteractBridge;
+  const activeVillagerIdRef = useRef<string | null>(activeVillagerId);
+  activeVillagerIdRef.current = activeVillagerId;
+  const onNearestVillagerRef = useRef(onNearestVillagerChange);
+  onNearestVillagerRef.current = onNearestVillagerChange;
+  const onInteractVillagerRef = useRef(onInteractVillager);
+  onInteractVillagerRef.current = onInteractVillager;
   const onPlaceNectarBushRef = useRef(onPlaceNectarBush);
   onPlaceNectarBushRef.current = onPlaceNectarBush;
 
@@ -807,6 +865,32 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       townNpcManagerRef.current?.triggerWave(townNpcWaveSignal.id);
     }
   }, [townNpcWaveSignal]);
+
+  useEffect(() => {
+    if (villagerWaveSignal) {
+      villagerManagerRef.current?.triggerWave(villagerWaveSignal.id);
+    }
+  }, [villagerWaveSignal]);
+
+  useEffect(() => {
+    if (stampTerraformSignal > 0 && valleyStageRef.current && rigRef.current) {
+      const snapped = valleyStageRef.current.snapTerraformCell(
+        rigRef.current.root.position.x,
+        rigRef.current.root.position.z,
+      );
+      if (snapped.valid) {
+        onApplyTerraformTileRef.current?.(
+          snapped.gx,
+          snapped.gz,
+          terraformBrushRef.current,
+        );
+      } else {
+        onBugAlertRef.current?.(
+          'Không thể lát đường ngay trên ruộng, dưới suối hoặc sát nhà cửa!',
+        );
+      }
+    }
+  }, [stampTerraformSignal]);
 
   useEffect(() => {
     rigRef.current?.setEquippedTool(equippedToolId ?? null);
@@ -956,6 +1040,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
     let pet: PetCompanion | null = null;
     let eggPet: EggPetCompanion | null = null;
     let townNpcs: TownNpcManager | null = null;
+    let villagerManager: VillagerManager | null = null;
     let bugManager: BugWorldManager | null = null;
     let seaManager: SeaCreatureManager | null = null;
     const isValleyMap = worldMap === 'valley';
@@ -984,13 +1069,16 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
       if (isValleyMap) {
         valleyStage = createValleyStage(scene);
+        valleyStageRef.current = valleyStage;
         stageRef.current = null;
       } else if (isCoralMap) {
         coralStage = createCoralIslandStage(scene);
+        valleyStageRef.current = null;
         stageRef.current = null;
       } else {
         stage = createSkyIslandStage(scene);
         stageRef.current = stage;
+        valleyStageRef.current = null;
       }
 
       const activeGroundHeight = (x: number, z: number, curY?: number): number =>
@@ -1074,6 +1162,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       };
       const diningSeats = stage ? stage.getDiningSeats() : [];
       const diningTables = stage ? stage.getDiningTables() : [];
+      const onsenSeats = stage ? stage.getOnsenSeats() : [];
+      const onsenCenter = stage ? stage.getOnsenCenter() : null;
       const allSeats: PicnicSeatInfo[] = [
         ...picnicSeats,
         ...diningSeats,
@@ -1300,6 +1390,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       const DROP_ITEM_IDS = [
         'mat_wood',
         'mat_stone',
+        'mat_bamboo',
+        'mat_bamboo_shoot',
         'ing_apple',
         'ing_berry',
         'ing_coconut',
@@ -1658,10 +1750,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         townNpcManagerRef.current = townNpcs;
         scene.add(townNpcs.root);
 
+        villagerManager = createVillagerManager(scene, stage.getGroundHeight);
+        villagerManagerRef.current = villagerManager;
+
         bugManager = new BugWorldManager(stage.getGroundHeight, stage.resolveCollision);
         scene.add(bugManager.root);
       } else {
         townNpcManagerRef.current = null;
+        villagerManagerRef.current = null;
       }
 
       if (coralStage) {
@@ -1706,6 +1802,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
       let elevRideState: 'idle' | 'going-up' | 'going-down' = 'idle';
       let elevRideProgress = 0;
       let lastNearestTownNpcId: TownBuildingId | null = null;
+      let lastNearestVillagerId: string | null = null;
       let lastNearbyHarvestId: string | null = null;
       let activeNearestHarvest: HarvestNodeInfo | null = null;
       let lastNearbyFruitKey = '';
@@ -2126,16 +2223,20 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
 
       let manualTargetPlotId: string | null = null;
       let bushHoverPos: { x: number; z: number } | null = null;
+      let terraHoverPos: { x: number; z: number } | null = null;
       const valleyGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
       const groundHitPt = new THREE.Vector3();
 
-      // Exact 3D body raycast + Hay Day plot click selection & nectar bush placement
+      // Exact 3D body raycast + Hay Day plot click selection & nectar bush placement & Terraforming
       let downX = 0;
       let downY = 0;
       let downTime = 0;
       let downId = -1;
       const onCanvasPointerMove = (e: PointerEvent) => {
-        if (!valleyStage || !placingNectarBushRef.current) return;
+        if (!valleyStage) return;
+        const needBush = placingNectarBushRef.current;
+        const needTerra = terraformModeRef.current;
+        if (!needBush && !needTerra) return;
         const rect = canvas.getBoundingClientRect();
         if (rect.width <= 0 || rect.height <= 0) return;
         _pointerNdc.set(
@@ -2143,7 +2244,13 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           -((e.clientY - rect.top) / rect.height) * 2 + 1,
         );
         _raycaster.setFromCamera(_pointerNdc, camera);
-        if (_raycaster.ray.intersectPlane(valleyGroundPlane, groundHitPt)) {
+        if (needTerra) {
+          const hits = _raycaster.intersectObject(valleyStage.getTerrainRayMesh(), false);
+          if (hits.length > 0) {
+            terraHoverPos = { x: hits[0].point.x, z: hits[0].point.z };
+          }
+        }
+        if (needBush && _raycaster.ray.intersectPlane(valleyGroundPlane, groundHitPt)) {
           bushHoverPos = { x: groundHitPt.x, z: groundHitPt.z };
         }
       };
@@ -2200,6 +2307,34 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             } else {
               onBugAlertRef.current?.(
                 'Hãy chạm vào bãi cỏ trống trong vòng tròn quanh Cây Tổ Ong để đặt Bụi Hoa Mật!',
+              );
+            }
+          }
+          return;
+        }
+
+        if (valleyStage && terraformModeRef.current) {
+          const bridgeTargets = valleyStage.getBridgeRayTargets();
+          if (bridgeTargets.length > 0 && _raycaster.intersectObjects(bridgeTargets, false).length > 0) {
+            soundFX.tap();
+            onInteractBridgeRef.current?.();
+            return;
+          }
+          const tHits = _raycaster.intersectObject(valleyStage.getTerrainRayMesh(), false);
+          if (tHits.length > 0) {
+            const pt = tHits[0].point;
+            terraHoverPos = { x: pt.x, z: pt.z };
+            const snapped = valleyStage.snapTerraformCell(pt.x, pt.z);
+            if (snapped.valid) {
+              soundFX.tap();
+              onApplyTerraformTileRef.current?.(
+                snapped.gx,
+                snapped.gz,
+                terraformBrushRef.current,
+              );
+            } else {
+              onBugAlertRef.current?.(
+                'Hãy chạm vào bãi cỏ trống ngoài ruộng, suối & nhà cửa để lát đường!',
               );
             }
           }
@@ -2622,6 +2757,19 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               }
             }
           }
+          const bridgeTargets = valleyStage.getBridgeRayTargets();
+          if (bridgeTargets.length > 0) {
+            const brHits = _raycaster.intersectObjects(bridgeTargets, false);
+            if (brHits.length > 0) {
+              const bx = brHits[0].point.x;
+              const bz = brHits[0].point.z;
+              if (Math.hypot(rig.root.position.x - bx, rig.root.position.z - bz) <= 4.6) {
+                soundFX.tap();
+                onInteractBridgeRef.current?.();
+                return;
+              }
+            }
+          }
           manualTargetPlotId = null;
         } else if (!inCaveRuntime) {
           if (cloudBoatAnchor && playerY < 8.5) {
@@ -2664,6 +2812,23 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               if (hits.length > 0) {
                 onClosePetMenuRef.current?.();
                 onInteractJacobRef.current?.();
+                return;
+              }
+            }
+          }
+
+          if (villagerManager) {
+            const vHits = _raycaster.intersectObjects(villagerManager.allRayTargets, false);
+            if (vHits.length > 0) {
+              const vid = vHits[0].object.userData.villagerId as string | undefined;
+              const vInst = villagerManager.getVillagers().find((v) => v.spec.id === vid);
+              if (
+                vInst &&
+                Math.abs(playerY - vInst.root.position.y) <= 4.2 &&
+                Math.hypot(rig.root.position.x - vInst.x, rig.root.position.z - vInst.z) <= 4.5
+              ) {
+                onClosePetMenuRef.current?.();
+                onInteractVillagerRef.current?.(vInst.spec.id);
                 return;
               }
             }
@@ -3183,7 +3348,6 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           pendingHarvestRef.current = false;
           const toolId = equippedToolIdRef.current;
           if (
-            toolId &&
             swingLockTimer <= 0 &&
             fishingPhase === 'idle' &&
             !isClimbing &&
@@ -3191,11 +3355,14 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             activeSeatId === null &&
             activeNearestHarvest
           ) {
-            const isAxe = isAxeTool(toolId);
-            const isPick = isPickaxeTool(toolId);
+            const isAxe = toolId ? isAxeTool(toolId) : false;
+            const isPick = toolId ? isPickaxeTool(toolId) : false;
+            const isShootForage = activeNearestHarvest.kind === 'bamboo_shoot';
             if (
+              isShootForage ||
               (isAxe &&
                 (activeNearestHarvest.kind === 'tree' ||
+                  activeNearestHarvest.kind === 'bamboo' ||
                   activeNearestHarvest.kind === 'mushroom')) ||
               (isPick && activeNearestHarvest.kind === 'rock')
             ) {
@@ -3203,21 +3370,23 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               const hitDirX = activeNearestHarvest.x - rig.root.position.x;
               const hitDirZ = activeNearestHarvest.z - rig.root.position.z;
               swingTargetYaw = Math.atan2(hitDirX, hitDirZ);
-              const isMush = activeNearestHarvest.kind === 'mushroom';
-              swingLockTimer = isMush ? 0.5 : 0.62;
+              const isQuickForage =
+                activeNearestHarvest.kind === 'mushroom' || isShootForage;
+              swingLockTimer = isQuickForage ? 0.5 : 0.62;
               rig.triggerSwing(
-                isMush
+                isQuickForage
                   ? 'chop-mushroom'
-                  : activeNearestHarvest.kind === 'tree'
+                  : activeNearestHarvest.kind === 'tree' ||
+                      activeNearestHarvest.kind === 'bamboo'
                     ? 'chop'
                     : 'mine',
               );
               pendingImpact = {
                 node: activeNearestHarvest,
-                timer: isMush ? 0.21 : 0.23,
+                timer: isQuickForage ? 0.21 : 0.23,
                 hitDirX,
                 hitDirZ,
-                toolId,
+                toolId: toolId ?? '',
               };
             }
           }
@@ -4297,6 +4466,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         rig.setRidingSpringHorse(ridingHorseNow);
         rig.setHideSeatShadow(activeSeatId === FERRIS_SEAT_ID);
 
+        const isOnsenSoakNow =
+          activeSeatId !== null &&
+          (ONSEN_SEAT_IDS as readonly number[]).includes(activeSeatId);
+
         rig.update(
           delta,
           elapsed,
@@ -4308,7 +4481,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           climbAnimPhase,
           activeSeatId !== null || housePoseState !== null,
           isSneaking,
-          housePoseState ? housePoseState.kind : null,
+          housePoseState ? housePoseState.kind : isOnsenSoakNow ? 'bath' : null,
           swingLockTimer > 0,
           dragonBankingRoll,
           isDiving,
@@ -4398,6 +4571,16 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             !isClimbing && playerY >= 10.2 && playerY < 15.8,
             monkiOpenRef.current,
             activeGroundHeight,
+          );
+          villagerManager?.update(
+            delta,
+            elapsed,
+            rig.root.position.x,
+            rig.root.position.z,
+            playerY,
+            activeVillagerIdRef.current ?? null,
+            activeGroundHeight,
+            activeResolveCollision,
           );
         }
         bugManager?.update(
@@ -4722,7 +4905,31 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             } else {
               valleyStage.syncNectarBushes(nectarBushesRef.current ?? [], null);
             }
+            if (terraformModeRef.current) {
+              const tx = terraHoverPos?.x ?? rig.root.position.x;
+              const tz = terraHoverPos?.z ?? rig.root.position.z;
+              const snapped = valleyStage.snapTerraformCell(tx, tz);
+              valleyStage.syncTerraforming(
+                valleyTerraformTilesRef.current ?? {},
+                valleyBridgeStyleRef.current,
+                {
+                  active: true,
+                  gx: snapped.gx,
+                  gz: snapped.gz,
+                  valid: snapped.valid,
+                },
+              );
+            } else {
+              valleyStage.syncTerraforming(
+                valleyTerraformTilesRef.current ?? {},
+                valleyBridgeStyleRef.current,
+                null,
+              );
+            }
             valleyStage.update(elapsed, delta);
+          }
+          if (stage) {
+            stage.setBridgeStyle(valleyBridgeStyleRef.current);
           }
         }
 
@@ -4736,7 +4943,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             const normX = hitDirX / len;
             const normZ = hitDirZ / len;
 
-            if (node.kind === 'mushroom') {
+            if (node.kind === 'mushroom' || node.kind === 'bamboo_shoot') {
               playWoodChopSound();
               const harvestedId = stage.harvestMushroomNode(node.id);
               if (harvestedId) {
@@ -4759,16 +4966,17 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
               }
             } else {
               stage.triggerHarvestHit(node.id, normX, normZ);
-              if (node.kind === 'tree') {
+              const isWoodyHit = node.kind === 'tree' || node.kind === 'bamboo';
+              if (isWoodyHit) {
                 playWoodChopSound();
               } else {
                 playRockMineSound();
               }
 
               spawnChipBurst(
-                node.kind,
+                isWoodyHit ? 'tree' : 'rock',
                 node.x - normX * node.radius * 0.45,
-                node.y + (node.kind === 'tree' ? 0.92 : 0.44),
+                node.y + (isWoodyHit ? 0.92 : 0.44),
                 node.z - normZ * node.radius * 0.45,
                 -normX,
                 -normZ,
@@ -4795,8 +5003,17 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                   }
                   nodeCharges.set(node.id, charge);
 
-                  let dropItem: 'mat_wood' | 'mat_stone' | 'mat_fossil_shell' | 'mat_fossil_clam' =
-                    node.kind === 'tree' ? 'mat_wood' : 'mat_stone';
+                  let dropItem:
+                    | 'mat_wood'
+                    | 'mat_bamboo'
+                    | 'mat_stone'
+                    | 'mat_fossil_shell'
+                    | 'mat_fossil_clam' =
+                    node.kind === 'bamboo'
+                      ? 'mat_bamboo'
+                      : node.kind === 'tree'
+                        ? 'mat_wood'
+                        : 'mat_stone';
                   if (node.kind === 'rock' && inCaveRuntime && node.plateau === 'cave') {
                     const caveRoll = Math.random();
                     dropItem =
@@ -4814,7 +5031,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                   spawnGroundDrop(
                     dropItem,
                     node.x - normX * 0.25,
-                    node.y + (node.kind === 'tree' ? 0.85 : 0.42),
+                    node.y + (isWoodyHit ? 0.85 : 0.42),
                     node.z - normZ * 0.25,
                     landX,
                     landZ,
@@ -6035,6 +6252,43 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           onNearestTownNpcRef.current?.(nearestTownNpc ? nearestTownNpc.spec : null);
         }
 
+        // Zero-GC 3D-to-2D projection for nearest Animal Villager Neighbor
+        let nearestVillager = null;
+        if (
+          villagerManager &&
+          !isClimbing &&
+          !inCaveRuntime &&
+          !nearestTownNpc
+        ) {
+          const candidate = villagerManager.getNearestVillager(
+            charPos.x,
+            charPos.z,
+            playerY,
+            3.25,
+          );
+          if (candidate) {
+            villagerManager.getHeadAnchor(candidate, _villagerHead);
+            _villagerProj.copy(_villagerHead).project(camera);
+            if (_villagerProj.z <= 1) {
+              nearestVillager = candidate;
+              if (villagerLabelRef?.current) {
+                const w = container.clientWidth || window.innerWidth;
+                const h = container.clientHeight || window.innerHeight;
+                const sx = (_villagerProj.x * 0.5 + 0.5) * w;
+                const sy = (-_villagerProj.y * 0.5 + 0.5) * h;
+                villagerLabelRef.current.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+              }
+            }
+          }
+        }
+        const nextVillagerId = nearestVillager ? nearestVillager.spec.id : null;
+        if (nextVillagerId !== lastNearestVillagerId) {
+          lastNearestVillagerId = nextVillagerId;
+          onNearestVillagerRef.current?.(
+            nearestVillager ? nearestVillager.spec : null,
+          );
+        }
+
         // 3D-to-2D projection for exact-tap Pet or Egg/Creature Pet radial fan menu
         const activeAnchorPet =
           eggPetMenuOpenRef.current && eggPet && eggPet.root.visible
@@ -6061,19 +6315,18 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           petMenuAnchorRef.current.style.visibility = 'hidden';
         }
 
-        // Proximity detection for Tree Chopping, Mushroom Foraging, & Rock/Ore Mining
+        // Proximity detection for Tree/Bamboo Chopping, Mushroom/Bamboo-Shoot Foraging, & Rock/Ore Mining
         let candidateHarvest: HarvestNodeInfo | null = null;
         const activeToolId = equippedToolIdRef.current;
         if (
-          activeToolId &&
           !isClimbing &&
           activeSeatId === null &&
           !jacobOpenRef.current &&
           !monkiOpenRef.current &&
           activeTownNpcIdRef.current === null
         ) {
-          const isAxe = isAxeTool(activeToolId);
-          const isPick = isPickaxeTool(activeToolId);
+          const isAxe = activeToolId ? isAxeTool(activeToolId) : false;
+          const isPick = activeToolId ? isPickaxeTool(activeToolId) : false;
           const activePlateau: 'lower' | 'upper' | 'cave' | null = inCaveRuntime
             ? 'cave'
             : playerY < 6.0
@@ -6082,21 +6335,26 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
                 ? 'upper'
                 : null;
 
-          if ((isAxe || isPick) && activePlateau) {
+          if (activePlateau) {
             let bestSurfaceDist = 1.78;
             for (let i = 0; i < harvestNodes.length; i++) {
               const hn = harvestNodes[i];
               if (hn.plateau !== activePlateau) continue;
-              if (isAxe) {
+              if (hn.kind === 'bamboo_shoot') {
+                if (hn.available === false) continue;
+              } else if (isAxe) {
                 if (hn.kind === 'mushroom') {
                   if (hn.available === false) continue;
-                } else if (hn.kind !== 'tree') {
+                } else if (hn.kind !== 'tree' && hn.kind !== 'bamboo') {
                   continue;
                 }
               } else if (isPick) {
                 if (hn.kind !== 'rock') continue;
+              } else {
+                continue;
               }
-              const maxDist = hn.kind === 'mushroom' ? 1.55 : 1.78;
+              const maxDist =
+                hn.kind === 'mushroom' || hn.kind === 'bamboo_shoot' ? 1.55 : 1.78;
               const d = Math.hypot(charPos.x - hn.x, charPos.z - hn.z) - hn.radius;
               if (d < maxDist && d < bestSurfaceDist) {
                 bestSurfaceDist = d;
@@ -6190,12 +6448,18 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           Math.hypot(charPos.x - picnicCenter.x, charPos.z - picnicCenter.z) < 2.25
         ) {
           nextZoneKey = 'picnic';
-        } else if (stage && !isClimbing && !inCaveRuntime && elevRideState === 'idle' && playerY >= 15.8 && playerY < 30.0) {
+        } else if (stage && !isClimbing && !inCaveRuntime && elevRideState === 'idle' && playerY >= 16.2 && playerY < 30.0) {
           if (Math.hypot(charPos.x - picnicCenter.x, charPos.z - picnicCenter.z) < 2.25) {
             nextZoneKey = 'picnic';
           }
-        } else if (stage && !isClimbing && !inCaveRuntime && elevRideState === 'idle' && playerY >= 10.2 && playerY < 15.8) {
+        } else if (stage && !isClimbing && !inCaveRuntime && elevRideState === 'idle' && playerY >= 10.2 && playerY < 16.2) {
           if (
+            onsenCenter &&
+            onsenSeats.length > 0 &&
+            Math.hypot(charPos.x - onsenCenter.x, charPos.z - onsenCenter.z) < 3.65
+          ) {
+            nextZoneKey = 'onsen-pool';
+          } else if (
             ferrisSeat &&
             Math.hypot(charPos.x - ferrisSeat.x, charPos.z - ferrisSeat.z) < 2.85
           ) {
@@ -6234,6 +6498,8 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
           lastSeatZoneKey = nextZoneKey;
           if (nextZoneKey === 'picnic') {
             activeZoneSeats = picnicSeats;
+          } else if (nextZoneKey === 'onsen-pool') {
+            activeZoneSeats = onsenSeats;
           } else if (nextZoneKey.startsWith('table-')) {
             const tblId = Number(nextZoneKey.slice(6));
             const tbl = diningTables.find((t) => t.id === tblId);
@@ -6276,7 +6542,10 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
             const btn = seatButtonRefs.current[i];
             const seat = activeZoneSeats[i];
             if (!btn || !seat) continue;
-            _seatProj.set(seat.x, seat.y + 0.45, seat.z).project(camera);
+            const seatBtnYOffset = (ONSEN_SEAT_IDS as readonly number[]).includes(seat.id)
+              ? 0.92
+              : 0.45;
+            _seatProj.set(seat.x, seat.y + seatBtnYOffset, seat.z).project(camera);
             if (_seatProj.z > 1) {
               btn.style.visibility = 'hidden';
             } else {
@@ -6325,6 +6594,7 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         pet?.dispose();
         eggPet?.dispose();
         townNpcs?.dispose();
+        villagerManager?.dispose();
         bugManager?.dispose();
         seaManager?.dispose();
         houseStage?.dispose();
@@ -6397,7 +6667,9 @@ export const CharacterViewport: React.FC<CharacterViewportProps> = ({
         petRef.current = null;
         eggPetRef.current = null;
         townNpcManagerRef.current = null;
+        villagerManagerRef.current = null;
         stageRef.current = null;
+        valleyStageRef.current = null;
       };
     } catch (err) {
       setFallbackError(

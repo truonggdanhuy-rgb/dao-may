@@ -85,7 +85,7 @@ export const MonkiOrderModal: React.FC<MonkiOrderModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-[#231910]/45 p-2 backdrop-blur-[1px]"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-[#231910]/45 p-2"
       onPointerDown={onClose}
     >
       <section
@@ -154,14 +154,17 @@ export const MonkiOrderModal: React.FC<MonkiOrderModalProps> = ({
 
             const preview = previewMonkiOrderDelivery(townState, order);
             const usesMutated = preview.canDeliver && preview.mutatedConsumed.length > 0;
+            const totalRewardXu = order.rewardXu + (usesMutated ? preview.mutatedExtraXu : 0);
 
             return (
               <div
                 key={order.id}
                 className={`flex min-h-[126px] flex-col justify-between rounded-2xl border-2 p-1.5 shadow-xs transition-colors sm:min-h-[144px] sm:p-2 ${
-                  preview.canDeliver && !dailyFull
-                    ? 'border-[#5EB889] bg-[#FFFDF8]'
-                    : 'border-[#E6D5BD] bg-[#FFFDF7]'
+                  usesMutated && !dailyFull
+                    ? 'border-[#D97706] bg-[#FFFBEB]'
+                    : preview.canDeliver && !dailyFull
+                      ? 'border-[#5EB889] bg-[#FFFDF8]'
+                      : 'border-[#E6D5BD] bg-[#FFFDF7]'
                 }`}
               >
                 {/* Slip Top */}
@@ -171,7 +174,7 @@ export const MonkiOrderModal: React.FC<MonkiOrderModalProps> = ({
                       {order.title}
                     </span>
                     <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#FEF3C7] px-1.5 py-[1px] text-[9.5px] font-black text-[#9A5512] tabular-nums">
-                      +{order.rewardXu}
+                      +{totalRewardXu}
                       <Coins className="h-2.5 w-2.5 text-[#D97706]" />
                     </span>
                   </div>
@@ -227,7 +230,7 @@ export const MonkiOrderModal: React.FC<MonkiOrderModalProps> = ({
                         setConfirmMutatedSlot({
                           slotIndex: slot.slotIndex,
                           title: order.title,
-                          rewardXu: order.rewardXu,
+                          rewardXu: totalRewardXu,
                           preview,
                         });
                         return;
@@ -344,21 +347,21 @@ export const MonkiOrderModal: React.FC<MonkiOrderModalProps> = ({
         {/* Mutated Crop Confirmation Overlay */}
         {confirmMutatedSlot && (
           <div
-            className="absolute inset-0 z-20 flex items-center justify-center bg-[#231910]/55 p-3 backdrop-blur-[1px]"
+            className="absolute inset-0 z-20 flex items-center justify-center bg-[#231910]/55 p-3"
             onPointerDown={() => setConfirmMutatedSlot(null)}
           >
             <div
               onPointerDown={(e) => e.stopPropagation()}
-              className="w-full max-w-[360px] rounded-2xl border-2 border-[#D97706] bg-[#FFFDF7] p-3.5 shadow-2xl"
+              className="w-full max-w-[375px] rounded-2xl border-2 border-[#D97706] bg-[#FFFDF7] p-3.5 shadow-2xl"
             >
               <div className="mb-2 flex items-center gap-2 text-[#B45309]">
                 <AlertTriangle className="h-5 w-5 shrink-0" />
                 <h3 className="font-display text-sm font-extrabold">
-                  Cảnh báo dùng nông sản đột biến!
+                  Hết nông sản thường — Dùng đột biến?
                 </h3>
               </div>
               <p className="text-[11px] font-medium leading-relaxed text-[#4D3723]">
-                Kho thường hiện không đủ cho đơn <b>{confirmMutatedSlot.title}</b>. Nếu giao lúc này, bạn sẽ dùng các cây đột biến yêu thích sau:
+                Đơn <b>{confirmMutatedSlot.title}</b> đã hết hàng thường nên sẽ giao bằng nông sản đột biến bên dưới. Monki vẫn trả <b>đúng giá trị đột biến</b> (không bị tính giá thường):
               </p>
 
               <div className="my-2.5 max-h-32 space-y-1 overflow-y-auto rounded-xl border border-[#F2D9AE] bg-[#FFF8EB] p-2">
@@ -370,9 +373,14 @@ export const MonkiOrderModal: React.FC<MonkiOrderModalProps> = ({
                     <span className="truncate">
                       {mut.name} ({mut.weightKg} kg)
                     </span>
-                    <span className="shrink-0 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[9.5px] font-extrabold text-[#B45309]">
-                      {getMutationLabel(mut.variant)}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[9.5px] font-extrabold text-[#B45309]">
+                        {getMutationLabel(mut.variant)}
+                      </span>
+                      <span className="rounded-full bg-[#DCFCE7] px-1.5 py-0.5 text-[9.5px] font-black text-[#15803D] tabular-nums">
+                        {mut.xuValue} Xu
+                      </span>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -394,7 +402,7 @@ export const MonkiOrderModal: React.FC<MonkiOrderModalProps> = ({
                   }}
                   className="flex-1 rounded-xl bg-[#D97706] py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#B45309] active:scale-95"
                 >
-                  Xác nhận giao (+{confirmMutatedSlot.rewardXu} Xu)
+                  Xác nhận (+{confirmMutatedSlot.rewardXu} Xu)
                 </button>
               </div>
             </div>

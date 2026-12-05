@@ -75,8 +75,12 @@ export function getFloorObstacleMaxTop(
       return baseY + 1.55;
     case 'cozy_fireplace':
       return baseY + 1.48;
+    case 'jp_hinoki_shoji_onsen':
+      return baseY + 1.54;
     case 'bed_pompompurin':
       return baseY + 1.46;
+    case 'jp_chabudai_tatami':
+      return baseY + 0.58;
     case 'shelf_pompompurin':
       return baseY + 1.42;
     case 'xmas_snowman':

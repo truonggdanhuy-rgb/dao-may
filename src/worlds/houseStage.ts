@@ -962,9 +962,13 @@ export function buildHouseStage(options: HouseStageOptions): HouseStageWorld {
                     ? 0.04
                     : cat.kind === 'tet_chair'
                       ? 0.08
-                      : 0.11;
+                      : cat.kind === 'jp_chabudai_tatami'
+                        ? -0.55
+                        : 0.11;
       const seatPos = toWorld(0, seatLocalZ);
-      const seatTopY = posY + (cat.surfaceHeight ?? 0.52);
+      const seatTopY =
+        posY +
+        (cat.kind === 'jp_chabudai_tatami' ? 0.14 : (cat.surfaceHeight ?? 0.52));
       proxyData = {
         kind: 'sofa',
         furnitureId: pf.instanceId,

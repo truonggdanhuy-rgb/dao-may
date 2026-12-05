@@ -102,7 +102,9 @@ export type FurnitureKind =
   | 'insect_display_small'
   | 'insect_display_large'
   | 'floor_paint'
-  | 'wall_paint';
+  | 'wall_paint'
+  | 'jp_chabudai_tatami'
+  | 'jp_hinoki_shoji_onsen';
 
 export type PaintPattern =
   | 'wood_plank'
@@ -145,6 +147,7 @@ export interface FurnitureCatalogItem {
   surfaceHeight?: number;
   paintSpec?: PaintStyleSpec;
   displayCapacity?: number;
+  blueprintOnly?: boolean;
   interactive?:
     | 'wardrobe'
     | 'bed'

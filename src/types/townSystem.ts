@@ -8,7 +8,13 @@ import {
 } from '../types/character';
 import { PlacedFurniture } from './furniture';
 import { STARTER_PLACED_FURNITURE } from '../data/furnitureCatalog';
-import { FISH_CATALOG, FishRarity, computeFishXuValue, getFishDef } from '../features/fishing/fishingCatalog';
+import {
+  FISH_CATALOG,
+  FishRarity,
+  computeFishXuValue,
+  getFishDef,
+  normalizeFishId,
+} from '../features/fishing/fishingCatalog';
 import { BUG_CATALOG, BugRarity, computeBugXuValue, getBugDef } from '../features/bugs/bugCatalog';
 import { SEA_CATALOG, SeaRarity, computeSeaXuValue, getSeaDef } from '../features/sea/seaCatalog';
 import { MUSHROOM_CATALOG } from '../features/mushrooms/mushroomCatalog';
@@ -54,6 +60,17 @@ import {
   createInitialMonkiOrderSlots,
   ensureMonkiDailyState,
 } from '../features/orders/monkiOrders';
+import {
+  BridgeStyleId,
+  TerraformPathKind,
+  isBridgeStyleId,
+  isTerraformPathKind,
+} from '../features/terraforming/terraformingCatalog';
+import {
+  VILLAGER_CATALOG,
+  VillagerFriendshipEntry,
+  getDefaultVillagerFriendship,
+} from '../features/villagers/villagerCatalog';
 
 export type TownBuildingId =
   | 'mayor'
@@ -220,7 +237,7 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
     apronColor: '#C98A52',
     hatKind: 'glasses',
     greeting:
-      'Meow! Tôi là Milo. Xưởng bản vẽ kiến trúc đang được nâng cấp cho phiên bản sắp tới!',
+      'Meow! Tôi là Milo. Hãy mua bản vẽ nội thất Nhật một lần rồi dùng gỗ, đá, tre, măng & hóa thạch để chế tạo trang trí nhà nhé!',
   },
   {
     id: 'blacksmith',
@@ -310,7 +327,7 @@ export const TOWN_NPC_SPECS: TownNpcSpec[] = [
     apronColor: '#F6C953',
     hatKind: 'none',
     greeting:
-      'Gâu gâu! Các bé thú cưng ở đây ngoan lắm. Nhận nuôi một người bạn đồng hành và vuốt ve bé mỗi ngày để tăng Vui vẻ nha!',
+      'Gâu gâu! Các bé thú cưng ở đây đáng yêu lắm. Bấm vào từng bé để xoay xem mô hình 3D thật trước khi nhận nuôi nhé!',
   },
   {
     id: 'creatures',
@@ -360,7 +377,7 @@ export type ToolId =
 export const MAX_TOOL_STACK = 99;
 export const MAX_WILD_FRUIT_STACK = 99;
 export const TOOL_REPAIR_COST = { wood: 2, stone: 2 } as const;
-export const PET_FOOD_PACK = { qty: 3, priceXu: 1 } as const;
+export const PET_FOOD_PACK = { qty: 3, priceXu: 6 } as const;
 
 export const TOP_PRICES: Record<TopOption, number> = {
   'explorer-vest': 0,
@@ -700,14 +717,48 @@ export const BLACKSMITH_CATALOG: ForgeItemDef[] = [
 
 export interface BlueprintDef {
   id: string;
+  furnitureId: string;
   name: string;
   productName: string;
+  priceXu: number;
   desc: string;
   recipe: { itemId: string; qty: number }[];
   color: string;
 }
 
-export const BLUEPRINT_CATALOG: BlueprintDef[] = [];
+export const BLUEPRINT_CATALOG: BlueprintDef[] = [
+  {
+    id: 'bp_jp_chabudai',
+    furnitureId: 'jp_chabudai_tatami',
+    name: 'Bản Vẽ: Bàn Trà Chabudai & Tatami',
+    productName: 'Bộ Bàn Trà Chabudai & Tatami',
+    priceXu: 120,
+    desc: 'Chiếu cói Tatami, bàn trà thấp Chabudai & bộ ấm chén matcha phong cách Nhật để trang trí trong nhà.',
+    recipe: [
+      { itemId: 'mat_bamboo', qty: 4 },
+      { itemId: 'mat_wood', qty: 6 },
+      { itemId: 'mat_stone', qty: 3 },
+      { itemId: 'mat_fossil_shell', qty: 1 },
+    ],
+    color: '#9EB87E',
+  },
+  {
+    id: 'bp_jp_hinoki_onsen',
+    furnitureId: 'jp_hinoki_shoji_onsen',
+    name: 'Bản Vẽ: Bồn Gỗ Hinoki & Bình Phong Shoji',
+    productName: 'Bồn Gỗ Hinoki & Bình Phong Shoji',
+    priceXu: 180,
+    desc: 'Bồn tắm gỗ Hinoki thơm ngát, bình phong giấy Shoji & đèn đá sân vườn thu nhỏ đặt trong nhà.',
+    recipe: [
+      { itemId: 'mat_bamboo', qty: 5 },
+      { itemId: 'mat_bamboo_shoot', qty: 3 },
+      { itemId: 'mat_wood', qty: 6 },
+      { itemId: 'mat_stone', qty: 4 },
+      { itemId: 'mat_fossil_clam', qty: 1 },
+    ],
+    color: '#DEB27A',
+  },
+];
 
 export interface RestaurantMealDef {
   id: string;
@@ -813,57 +864,52 @@ export const PET_CATALOG: PetCatalogDef[] = [
     trait: 'Vịt mẹ dẫn 4 chú vịt con vàng ươm đi thành hàng nối đuôi cực cưng',
     color: '#FFFBEB',
   },
+  {
+    id: 'pet_fly_starling',
+    name: 'Chim Sáo Mây',
+    speciesLabel: 'Chim Sáo Xanh',
+    category: 'flying',
+    priceXu: 280,
+    trait: 'Chú chim sáo lông xanh biếc lượn quanh vai bạn và hót líu lo',
+    color: '#60A5FA',
+  },
+  {
+    id: 'pet_fly_owl',
+    name: 'Cú Nhỏ Đeo Kính',
+    speciesLabel: 'Cú Trí Thức',
+    category: 'flying',
+    priceXu: 420,
+    trait: 'Chú cú tròn xoe đeo kính gọng vàng, vỗ cánh điềm tĩnh bên cạnh',
+    color: '#D6B48A',
+  },
+  {
+    id: 'pet_fly_butterfly',
+    name: 'Bướm Tinh Linh',
+    speciesLabel: 'Bướm Tiên Đảo Mây',
+    category: 'flying',
+    priceXu: 480,
+    trait: 'Đôi cánh bướm tiên lấp lánh ánh ngọc trai và bụi sao vàng bay lượn yêu kiều',
+    color: '#F472B6',
+  },
+  {
+    id: 'pet_fly_firefly_dragon',
+    name: 'Rồng Đom Đóm',
+    speciesLabel: 'Rồng Tí Hon Phát Sáng',
+    category: 'flying',
+    priceXu: 650,
+    trait: 'Rồng nhỏ vảy ngọc có gai lưng, cánh gân phát sáng và đuôi lồng đèn đom đóm lung linh',
+    color: '#34D399',
+  },
+  {
+    id: 'pet_fly_hat_bee',
+    name: 'Ong Béo Đội Mũ',
+    speciesLabel: 'Ong Mật Đội Mũ Rơm',
+    category: 'flying',
+    priceXu: 360,
+    trait: 'Bé ong mũm mĩm đội chiếc mũ rơm vàng vo ve đáng yêu khắp đảo',
+    color: '#FBBF24',
+  },
 ];
-
-export interface EggTypeDef {
-  id: string;
-  eggName: string;
-  creatureName: string;
-  rarityLabel: string;
-  priceXu: number;
-  eggColor: string;
-  spotColor: string;
-  creatureColor: string;
-}
-
-export const EGG_CATALOG: EggTypeDef[] = [
-  {
-    id: 'egg_turtle',
-    eggName: 'Trứng Rùa Mây',
-    creatureName: 'Bé Rùa Mai Ngọc',
-    rarityLabel: 'Hiền hòa',
-    priceXu: 180,
-    eggColor: '#A7F3D0',
-    spotColor: '#059669',
-    creatureColor: '#34D399',
-  },
-  {
-    id: 'egg_firefly',
-    eggName: 'Trứng Đom Đóm Pha Lê',
-    creatureName: 'Linh Thú Ánh Sao',
-    rarityLabel: 'Lấp lánh',
-    priceXu: 320,
-    eggColor: '#BAE6FD',
-    spotColor: '#0284C7',
-    creatureColor: '#38BDF8',
-  },
-  {
-    id: 'egg_fox',
-    eggName: 'Trứng Cáo Lửa Mini',
-    creatureName: 'Tiểu Hồ Ly Mây',
-    rarityLabel: 'Quý hiếm',
-    priceXu: 540,
-    eggColor: '#FECDD3',
-    spotColor: '#E11D48',
-    creatureColor: '#FB7185',
-  },
-];
-
-export interface IncubatorSlot {
-  slotId: number;
-  eggTypeId: string;
-  progress: number; // 0..100
-}
 
 export interface CaughtFishEntry {
   uid: string;
@@ -942,7 +988,8 @@ export interface TownPlayerState {
   hiveStoredHoney: number;
   hiveNectarBuffer: number;
   hiveCycleElapsedSec: number;
-  incubatorSlots: IncubatorSlot[];
+  energy: number;
+  happiness: number;
   hatchedCreatures: Record<string, number>;
   ownedEggs: Record<string, OwnedEggProgress>;
   activeEggPet: { id: string; stage: 0 | 1 | 2 } | null;
@@ -971,12 +1018,17 @@ export interface TownPlayerState {
   houseLightsOn: boolean;
   openDoors: Record<string, boolean>;
   lampStates: Record<string, boolean>;
+  valleyTerraformTiles: Record<string, TerraformPathKind>;
+  valleyBridgeStyle: BridgeStyleId;
+  villagerFriendships: Record<string, VillagerFriendshipEntry>;
 }
 
 const TOWN_STATE_KEY = 'daomay_town_state_v1';
 
 export function getItemDisplayName(itemId: string): string {
   if (itemId === 'item_pet_food') return 'Bánh Thưởng Pet';
+  if (itemId === 'mat_bamboo') return 'Tre Xanh';
+  if (itemId === 'mat_bamboo_shoot') return 'Măng Tươi';
   if (itemId === EGG_ELIXIR_ITEM.id) return EGG_ELIXIR_ITEM.name;
   const tool = TOOL_CATALOG.find((t) => t.id === itemId);
   if (tool) return tool.name;
@@ -1143,7 +1195,8 @@ export function getDefaultTownPlayerState(): TownPlayerState {
     hiveStoredHoney: 0,
     hiveNectarBuffer: 0,
     hiveCycleElapsedSec: 0,
-    incubatorSlots: [],
+    energy: 88,
+    happiness: 92,
     hatchedCreatures: {},
     ownedEggs: {},
     activeEggPet: null,
@@ -1172,6 +1225,11 @@ export function getDefaultTownPlayerState(): TownPlayerState {
     houseLightsOn: true,
     openDoors: {},
     lampStates: {},
+    valleyTerraformTiles: {},
+    valleyBridgeStyle: 'classic',
+    villagerFriendships: Object.fromEntries(
+      VILLAGER_CATALOG.map((v) => [v.id, getDefaultVillagerFriendship()]),
+    ),
   };
 }
 
@@ -1208,16 +1266,38 @@ export function applyOfflineFarmProgression(
     }
   }
 
-  const nextIncubators = state.incubatorSlots.map((slot) =>
-    slot.progress < 100
-      ? { ...slot, progress: Math.min(100, slot.progress + 1.0 * deltaSec) }
-      : slot,
-  );
+  const deltaMs = deltaSec * 1000;
+
+  const cowCare = state.animalCare?.cow ?? { fed: true, sick: false };
+  let nextCowReadyAt = state.cowMilkReadyAt;
+  if (state.cowMilkReadyAt > state.farmTickAt) {
+    const remMs = state.cowMilkReadyAt - state.farmTickAt;
+    if (cowCare.sick) {
+      nextCowReadyAt = now + remMs;
+    } else if (!cowCare.fed) {
+      nextCowReadyAt = now + Math.max(0, remMs - deltaMs * ANIMAL_HUNGRY_TICK_RATE);
+    }
+  }
+
+  const sheepCare = state.animalCare?.sheep ?? { fed: true, sick: false };
+  let nextSheepReadyAt = state.sheepWoolReadyAt;
+  if (state.sheepWoolReadyAt > state.farmTickAt) {
+    const remMs = state.sheepWoolReadyAt - state.farmTickAt;
+    if (sheepCare.sick) {
+      nextSheepReadyAt = now + remMs;
+    } else if (!sheepCare.fed) {
+      nextSheepReadyAt = now + Math.max(0, remMs - deltaMs * ANIMAL_HUNGRY_TICK_RATE);
+    }
+  }
 
   let nextCoopCount = state.coopEggCount;
   let nextCoopReadyAt = state.coopEggReadyAt;
   const coopCare = state.animalCare?.coop ?? { fed: true, sick: false };
-  if (!coopCare.sick && nextCoopCount < COOP_MAX_EGGS) {
+  if (coopCare.sick) {
+    if (nextCoopReadyAt > state.farmTickAt) {
+      nextCoopReadyAt = now + (nextCoopReadyAt - state.farmTickAt);
+    }
+  } else if (nextCoopCount < COOP_MAX_EGGS) {
     const rate = coopCare.fed ? 1 : ANIMAL_HUNGRY_TICK_RATE;
     const effCooldownMs = COOP_EGG_COOLDOWN_MS / rate;
     while (now >= nextCoopReadyAt && nextCoopCount < COOP_MAX_EGGS) {
@@ -1255,7 +1335,8 @@ export function applyOfflineFarmProgression(
   return {
     ...state,
     farmPlots: plotsChanged ? nextPlots : state.farmPlots,
-    incubatorSlots: nextIncubators,
+    cowMilkReadyAt: nextCowReadyAt,
+    sheepWoolReadyAt: nextSheepReadyAt,
     coopEggCount: nextCoopCount,
     coopEggReadyAt: nextCoopReadyAt,
     nectarBushes: nextBushes.filter((b) => b.nectarLeft > 0),
@@ -1344,16 +1425,20 @@ export function loadTownPlayerState(): TownPlayerState {
 
     const rawFishBasket = Array.isArray(parsed.fishBasket) ? parsed.fishBasket : [];
     const rawBugBasket = Array.isArray(parsed.bugBasket) ? parsed.bugBasket : [];
-    const loadedFishBasket = parsed.economyUpdateV2Migrated
-      ? rawFishBasket
-      : rawFishBasket.map((f) =>
-          f && f.fishId
-            ? {
-                ...f,
-                xuValue: computeFishXuValue(getFishDef(f.fishId), f.weightKg ?? 1),
-              }
-            : f,
-        );
+    const loadedFishBasket = rawFishBasket.map((f) => {
+      if (!f || !f.fishId) return f;
+      const normId = normalizeFishId(f.fishId);
+      const fishDef = getFishDef(normId);
+      return {
+        ...f,
+        fishId: normId,
+        name: fishDef.name,
+        rarity: fishDef.rarity,
+        xuValue: parsed.economyUpdateV2Migrated
+          ? f.xuValue
+          : computeFishXuValue(fishDef, f.weightKg ?? 1),
+      };
+    });
     const loadedBugBasket = parsed.economyUpdateV2Migrated
       ? rawBugBasket
       : rawBugBasket.map((b) =>
@@ -1378,9 +1463,15 @@ export function loadTownPlayerState(): TownPlayerState {
       }
     }
 
-    const mergedFishRecords: Record<string, number> = parsed.critterBookZeroMigrationV1
-      ? { ...(parsed.fishRecords ?? {}) }
-      : {};
+    const mergedFishRecords: Record<string, number> = {};
+    if (parsed.critterBookZeroMigrationV1 && parsed.fishRecords) {
+      for (const [rawId, kg] of Object.entries(parsed.fishRecords)) {
+        const normId = normalizeFishId(rawId);
+        if (typeof kg === 'number') {
+          mergedFishRecords[normId] = Math.max(mergedFishRecords[normId] ?? 0, kg);
+        }
+      }
+    }
     for (const f of loadedFishBasket) {
       if (f && f.fishId && typeof f.weightKg === 'number') {
         mergedFishRecords[f.fishId] = Math.max(mergedFishRecords[f.fishId] ?? 0, f.weightKg);
@@ -1395,9 +1486,15 @@ export function loadTownPlayerState(): TownPlayerState {
       }
     }
 
-    const mergedFishCatchCounts: Record<string, number> = {
-      ...(parsed.fishCatchCounts ?? {}),
-    };
+    const mergedFishCatchCounts: Record<string, number> = {};
+    if (parsed.fishCatchCounts) {
+      for (const [rawId, c] of Object.entries(parsed.fishCatchCounts)) {
+        const normId = normalizeFishId(rawId);
+        if (typeof c === 'number') {
+          mergedFishCatchCounts[normId] = Math.max(mergedFishCatchCounts[normId] ?? 0, c);
+        }
+      }
+    }
     for (const [id, c] of Object.entries(fishBasketCounts)) {
       mergedFishCatchCounts[id] = Math.max(mergedFishCatchCounts[id] ?? 0, c);
     }
@@ -1617,12 +1714,20 @@ export function loadTownPlayerState(): TownPlayerState {
       ...def,
       ...parsed,
       inventory: mergedInventory,
-      craftedProducts: {},
+      craftedProducts: { ...(parsed.craftedProducts ?? {}) },
       dishInventory: { ...(parsed.dishInventory ?? {}) },
       hatchedCreatures: { ...(parsed.hatchedCreatures ?? {}) },
       ownedEggs: rawOwnedEggs,
       activeEggPet,
-      ownedBlueprints: [],
+      ownedBlueprints: Array.isArray(parsed.ownedBlueprints)
+        ? Array.from(
+            new Set(
+              parsed.ownedBlueprints.filter(
+                (id): id is string => typeof id === 'string',
+              ),
+            ),
+          )
+        : [],
       ownedTools: Array.isArray(parsed.ownedTools) ? parsed.ownedTools : [],
       toolStacks: migratedToolStacks,
       equippedToolId:
@@ -1724,7 +1829,14 @@ export function loadTownPlayerState(): TownPlayerState {
         typeof parsed.hiveCycleElapsedSec === 'number'
           ? Math.max(0, parsed.hiveCycleElapsedSec)
           : 0,
-      incubatorSlots: Array.isArray(parsed.incubatorSlots) ? parsed.incubatorSlots : [],
+      energy:
+        typeof parsed.energy === 'number' && Number.isFinite(parsed.energy)
+          ? Math.max(0, Math.min(100, Math.round(parsed.energy)))
+          : def.energy,
+      happiness:
+        typeof parsed.happiness === 'number' && Number.isFinite(parsed.happiness)
+          ? Math.max(0, Math.min(100, Math.round(parsed.happiness)))
+          : def.happiness,
       unlockedTops,
       unlockedBottoms,
       unlockedSets,
@@ -1750,6 +1862,48 @@ export function loadTownPlayerState(): TownPlayerState {
         parsed.lampStates && typeof parsed.lampStates === 'object'
           ? { ...parsed.lampStates }
           : {},
+      valleyTerraformTiles: (() => {
+        const clean: Record<string, TerraformPathKind> = {};
+        if (parsed.valleyTerraformTiles && typeof parsed.valleyTerraformTiles === 'object') {
+          for (const [k, v] of Object.entries(parsed.valleyTerraformTiles)) {
+            if (isTerraformPathKind(v)) {
+              clean[k] = v;
+            }
+          }
+        }
+        return clean;
+      })(),
+      valleyBridgeStyle: isBridgeStyleId(parsed.valleyBridgeStyle)
+        ? parsed.valleyBridgeStyle
+        : 'classic',
+      villagerFriendships: (() => {
+        const out: Record<string, VillagerFriendshipEntry> = {};
+        for (const v of VILLAGER_CATALOG) {
+          const raw =
+            parsed.villagerFriendships && typeof parsed.villagerFriendships === 'object'
+              ? parsed.villagerFriendships[v.id]
+              : undefined;
+          const base = getDefaultVillagerFriendship();
+          out[v.id] =
+            raw && typeof raw === 'object'
+              ? {
+                  points:
+                    typeof raw.points === 'number' && Number.isFinite(raw.points)
+                      ? Math.max(0, Math.min(100, Math.round(raw.points)))
+                      : base.points,
+                  lastTalkDate:
+                    typeof raw.lastTalkDate === 'string' ? raw.lastTalkDate : null,
+                  lastGiftDate:
+                    typeof raw.lastGiftDate === 'string' ? raw.lastGiftDate : null,
+                  giftsGivenCount:
+                    typeof raw.giftsGivenCount === 'number' && Number.isFinite(raw.giftsGivenCount)
+                      ? Math.max(0, Math.floor(raw.giftsGivenCount))
+                      : 0,
+                }
+              : base;
+        }
+        return out;
+      })(),
     };
 
     const progressed = applyOfflineFarmProgression(hydrated, Date.now());

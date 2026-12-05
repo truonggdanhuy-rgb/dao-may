@@ -7141,6 +7141,288 @@ export function buildFurnitureMesh(item: FurnitureCatalogItem): THREE.Group {
     case 'insect_display_large': {
       return buildDisplayFurnitureMesh(item);
     }
+
+    case 'jp_chabudai_tatami': {
+      // Traditional Japanese Tatami woven mat with dark indigo brocade border, low Chabudai table, 2 Zabuton cushions & matcha tea set
+      const tatamiGreenMat = clayMat(item.color || '#9EB87E', 0.88);
+      const brocadeMat = clayMat('#2B3A4E', 0.72);
+      const keyakiWoodMat = clayMat(item.accentColor || '#8B5A33', 0.42);
+      const darkWoodMat = clayMat('#5C3920', 0.48);
+      const zabutonRedMat = clayMat('#C84B42', 0.78);
+      const zabutonTealMat = clayMat('#3B7A75', 0.78);
+      const ceramicMat = clayMat('#F4EFE4', 0.32);
+      const matchaMat = clayMat('#4C9A52', 0.35);
+      const bambooMat = clayMat('#64AE59', 0.62);
+
+      // Large Tatami woven mat (2.04 x 1.74)
+      const tatamiBase = new THREE.Mesh(
+        new RoundedBoxGeometry(2.04, 0.048, 1.74, 2, 0.014),
+        tatamiGreenMat,
+      );
+      tatamiBase.position.y = 0.024;
+      g.add(tatamiBase);
+
+      // Indigo brocade edge trims along left & right sides + subtle seam line
+      [-0.985, 0.985].forEach((bx) => {
+        const trim = new THREE.Mesh(
+          new THREE.BoxGeometry(0.07, 0.052, 1.745),
+          brocadeMat,
+        );
+        trim.position.set(bx, 0.026, 0);
+        g.add(trim);
+      });
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.052, 0.025), brocadeMat);
+      seam.position.set(0, 0.026, 0);
+      g.add(seam);
+
+      // 2 Plump Zabuton floor cushions (back at z=-0.55 for sitting + front at z=+0.56)
+      [
+        { z: -0.55, mat: zabutonRedMat },
+        { z: 0.56, mat: zabutonTealMat },
+      ].forEach(({ z, mat }) => {
+        const cushion = new THREE.Mesh(
+          new RoundedBoxGeometry(0.56, 0.095, 0.52, 3, 0.036),
+          mat,
+        );
+        cushion.position.set(0, 0.095, z);
+        const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.026, 7, 6), clayMat('#F7E8C8', 0.65));
+        tuft.scale.set(1, 0.45, 1);
+        tuft.position.set(0, 0.142, z);
+        g.add(cushion, tuft);
+      });
+
+      // Low rounded wooden Chabudai tea table centered at (0, 0)
+      const tableTop = new THREE.Mesh(
+        new RoundedBoxGeometry(0.96, 0.06, 0.68, 3, 0.024),
+        keyakiWoodMat,
+      );
+      tableTop.position.set(0, 0.41, 0);
+      const apron = new THREE.Mesh(
+        new RoundedBoxGeometry(0.82, 0.045, 0.54, 2, 0.015),
+        darkWoodMat,
+      );
+      apron.position.set(0, 0.365, 0);
+      g.add(tableTop, apron);
+
+      [
+        [-0.36, -0.22],
+        [0.36, -0.22],
+        [-0.36, 0.22],
+        [0.36, 0.22],
+      ].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.024, 0.34, 8), darkWoodMat);
+        leg.position.set(lx, 0.21, lz);
+        g.add(leg);
+      });
+
+      // Bamboo serving tray + Japanese cast-iron / ceramic teapot + 2 matcha cups + wagashi plate
+      const tray = new THREE.Mesh(
+        new RoundedBoxGeometry(0.48, 0.024, 0.32, 2, 0.008),
+        bambooMat,
+      );
+      tray.position.set(-0.04, 0.452, 0);
+      const potBody = new THREE.Mesh(new THREE.SphereGeometry(0.082, 11, 9), clayMat('#2E3840', 0.38, 0.25));
+      potBody.scale.set(1.08, 0.82, 1.08);
+      potBody.position.set(-0.12, 0.515, -0.02);
+      const potLid = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 0.02, 10), clayMat('#3F4C57', 0.38));
+      potLid.position.set(-0.12, 0.58, -0.02);
+      const potHandle = new THREE.Mesh(
+        new THREE.TorusGeometry(0.075, 0.01, 6, 14, Math.PI),
+        darkWoodMat,
+      );
+      potHandle.position.set(-0.12, 0.56, -0.02);
+      g.add(tray, potBody, potLid, potHandle);
+
+      [
+        [0.08, -0.07],
+        [0.1, 0.08],
+      ].forEach(([cx, cz]) => {
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.028, 0.056, 10), ceramicMat);
+        cup.position.set(cx, 0.492, cz);
+        const tea = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.031, 0.008, 10), matchaMat);
+        tea.position.set(cx, 0.518, cz);
+        g.add(cup, tea);
+      });
+
+      const sweetPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.07, 0.018, 12), ceramicMat);
+      sweetPlate.position.set(0.28, 0.45, 0.05);
+      const mochiPink = new THREE.Mesh(new THREE.SphereGeometry(0.032, 9, 7), clayMat('#F4A8B8', 0.55));
+      mochiPink.scale.set(1.1, 0.72, 1.1);
+      mochiPink.position.set(0.26, 0.475, 0.03);
+      const mochiMatcha = new THREE.Mesh(new THREE.SphereGeometry(0.03, 9, 7), matchaMat);
+      mochiMatcha.scale.set(1.1, 0.72, 1.1);
+      mochiMatcha.position.set(0.31, 0.474, 0.08);
+      g.add(sweetPlate, mochiPink, mochiMatcha);
+      break;
+    }
+
+    case 'jp_hinoki_shoji_onsen': {
+      // Hinoki cedar Japanese soaking tub + Bamboo spout + Washi Shoji lattice screen + Bath stool & wooden bucket
+      const hinokiMat = clayMat(item.color || '#DEB27A', 0.58);
+      const hinokiDarkMat = clayMat('#B8844A', 0.62);
+      const brassMat = clayMat('#D6A649', 0.34, 0.55);
+      const shojiFrameMat = clayMat('#6D472B', 0.56);
+      const shojiPaperMat = new THREE.MeshStandardMaterial({
+        color: '#FFF9EC',
+        emissive: '#FFE5B4',
+        emissiveIntensity: 0.24,
+        roughness: 0.72,
+      });
+      const bambooMat = clayMat('#52A850', 0.58);
+      const bambooNodeMat = clayMat('#8FD984', 0.55);
+
+      // Decorative Washi Shoji lattice screen along back (-Z)
+      [-0.58, 0.0, 0.58].forEach((px, pIdx) => {
+        const panel = new THREE.Group();
+        panel.position.set(px, 0, -0.54 + (pIdx === 1 ? -0.03 : 0.02));
+        panel.rotation.y = pIdx === 0 ? 0.16 : pIdx === 2 ? -0.16 : 0;
+
+        const paper = new THREE.Mesh(new THREE.BoxGeometry(0.54, 1.48, 0.022), shojiPaperMat);
+        paper.position.y = 0.76;
+        panel.add(paper);
+
+        const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.055, 0.04), shojiFrameMat);
+        topBar.position.y = 1.5;
+        const botBar = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.14, 0.04), shojiFrameMat);
+        botBar.position.y = 0.07;
+        panel.add(topBar, botBar);
+
+        [-0.27, 0.27].forEach((sx) => {
+          const vPost = new THREE.Mesh(new THREE.BoxGeometry(0.038, 1.52, 0.042), shojiFrameMat);
+          vPost.position.set(sx, 0.76, 0);
+          panel.add(vPost);
+        });
+        // Fine Shoji kumiko wooden lattice grid
+        [-0.09, 0.09].forEach((gx) => {
+          const vGrid = new THREE.Mesh(new THREE.BoxGeometry(0.016, 1.32, 0.03), shojiFrameMat);
+          vGrid.position.set(gx, 0.8, 0);
+          panel.add(vGrid);
+        });
+        [0.42, 0.72, 1.02, 1.32].forEach((gy) => {
+          const hGrid = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.016, 0.03), shojiFrameMat);
+          hGrid.position.set(0, gy, 0);
+          panel.add(hGrid);
+        });
+        g.add(panel);
+      });
+
+      // Hinoki cedar tub centered around (-0.2, 0) matching houseStage bathtub seat anchor!
+      const tubGrp = new THREE.Group();
+      tubGrp.position.set(-0.2, 0, 0.08);
+      g.add(tubGrp);
+
+      const tubFloor = new THREE.Mesh(
+        new RoundedBoxGeometry(1.42, 0.09, 0.96, 2, 0.03),
+        hinokiDarkMat,
+      );
+      tubFloor.position.set(0, 0.045, 0);
+      tubGrp.add(tubFloor);
+
+      // 4 Hinoki plank walls
+      const fWall = new THREE.Mesh(new RoundedBoxGeometry(1.48, 0.56, 0.1, 2, 0.03), hinokiMat);
+      fWall.position.set(0, 0.31, 0.44);
+      const bWall = fWall.clone();
+      bWall.position.z = -0.44;
+      const lWall = new THREE.Mesh(new RoundedBoxGeometry(0.11, 0.56, 0.98, 2, 0.03), hinokiMat);
+      lWall.position.set(-0.69, 0.31, 0);
+      const rWall = lWall.clone();
+      rWall.position.x = 0.69;
+      tubGrp.add(fWall, bWall, lWall, rWall);
+
+      // Brass/copper tightening hoops framing the wooden tub
+      [0.18, 0.44].forEach((hy) => {
+        const hFront = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.028, 0.02), brassMat);
+        hFront.position.set(0, hy, 0.495);
+        const hBack = hFront.clone();
+        hBack.position.z = -0.495;
+        const hLeft = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.028, 1.0), brassMat);
+        hLeft.position.set(-0.75, hy, 0);
+        const hRight = hLeft.clone();
+        hRight.position.x = 0.75;
+        tubGrp.add(hFront, hBack, hLeft, hRight);
+      });
+
+      // Bamboo water spout at +X rim end
+      const spoutPost = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.052, 0.88, 9), bambooMat);
+      spoutPost.position.set(0.68, 0.44, 0);
+      const spoutArm = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.038, 0.34, 8), bambooMat);
+      spoutArm.rotation.z = Math.PI * 0.42;
+      spoutArm.position.set(0.55, 0.82, 0);
+      const spoutNode = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.01, 5, 10), bambooNodeMat);
+      spoutNode.rotation.x = Math.PI / 2;
+      spoutNode.position.set(0.68, 0.66, 0);
+      tubGrp.add(spoutPost, spoutArm, spoutNode);
+
+      // Translucent turquoise hot spring water + flowing stream + ripple (driven by houseStage bathtubControllers!)
+      const hinokiWaterMat = new THREE.MeshStandardMaterial({
+        color: item.accentColor || '#48C4D8',
+        emissive: '#1EA6BD',
+        emissiveIntensity: 0.18,
+        roughness: 0.12,
+        transparent: true,
+        opacity: 0.74,
+        depthWrite: false,
+      });
+      const tubWater = new THREE.Mesh(
+        new RoundedBoxGeometry(1.26, 0.06, 0.76, 2, 0.02),
+        hinokiWaterMat,
+      );
+      tubWater.position.set(0, 0.3, 0);
+      tubWater.renderOrder = 3;
+
+      const streamMat = new THREE.MeshStandardMaterial({
+        color: '#BCEEFF',
+        emissive: '#8CE2FF',
+        emissiveIntensity: 0.25,
+        roughness: 0.08,
+        transparent: true,
+        opacity: 0.76,
+        depthWrite: false,
+      });
+      const tubStream = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.018, 0.025, 0.56, 8),
+        streamMat,
+      );
+      tubStream.position.set(0.41, 0.54, 0);
+      tubStream.renderOrder = 4;
+
+      const rippleMat = new THREE.MeshBasicMaterial({
+        color: '#E6FAFF',
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const tubRipple = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.095, 18), rippleMat);
+      tubRipple.rotation.x = -Math.PI / 2;
+      tubRipple.position.set(0.41, 0.34, 0);
+      tubRipple.renderOrder = 4;
+      tubGrp.add(tubWater, tubStream, tubRipple);
+
+      g.userData.tubWaterMesh = tubWater;
+      g.userData.tubStreamMesh = tubStream;
+      g.userData.tubRippleMesh = tubRipple;
+
+      // Cedar bath stool + wooden bath bucket & folded white towel beside tub (+X)
+      const bathStoolTop = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.05, 0.22, 2, 0.016), hinokiMat);
+      bathStoolTop.position.set(0.76, 0.2, 0.36);
+      [-0.11, 0.11].forEach((sx) => {
+        const sLeg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.18, 0.18), hinokiDarkMat);
+        sLeg.position.set(0.76 + sx, 0.09, 0.36);
+        g.add(sLeg);
+      });
+      const okeBucket = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.14, 12), hinokiMat);
+      okeBucket.position.set(0.76, 0.295, 0.36);
+      const okeBand = new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.11, 0.022, 12), brassMat);
+      okeBand.position.set(0.76, 0.28, 0.36);
+      const onsenTowel = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.04, 0.16, 2, 0.012), clayMat('#FFFDF8', 0.7));
+      onsenTowel.position.set(-0.76, 0.61, 0.44);
+      g.add(bathStoolTop, okeBucket, okeBand, onsenTowel);
+
+      g.userData.lampShadeMat = shojiPaperMat;
+      g.userData.lampLightLocalPos = [0, 1.05, -0.35];
+      break;
+    }
   }
 
   return g;

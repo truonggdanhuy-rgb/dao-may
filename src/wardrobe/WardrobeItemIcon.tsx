@@ -416,6 +416,108 @@ export const PetCatalogIcon: React.FC<{
     );
   }
 
+  if (petId === 'pet_fly_starling') {
+    return (
+      <svg viewBox="0 0 36 36" className={className}>
+        <path d="M5 17Q12 10 17 16L13 21Z" fill="#60A5FA" stroke="#2563EB" strokeWidth="0.9" strokeLinejoin="round" />
+        <ellipse cx="19" cy="20" rx="8.5" ry="6.8" fill="#3B82F6" stroke="#1D4ED8" strokeWidth="0.9" />
+        <ellipse cx="21" cy="22" rx="5.2" ry="4.2" fill="#F8FAFC" />
+        <circle cx="22.5" cy="14" r="5.2" fill="#3B82F6" stroke="#1D4ED8" strokeWidth="0.9" />
+        <path d="M27 13.5L32 15L27 16.5Z" fill="#FBBF24" stroke="#D97706" strokeWidth="0.7" />
+        <circle cx="24" cy="13.2" r="1.2" fill="#1F1613" />
+        <circle cx="23.7" cy="12.8" r="0.4" fill="#FFFFFF" />
+        <path d="M18 9L21 6.5L22 9.5Z" fill="#60A5FA" />
+      </svg>
+    );
+  }
+
+  if (petId === 'pet_fly_owl') {
+    return (
+      <svg viewBox="0 0 36 36" className={className}>
+        <ellipse cx="18" cy="20" rx="10" ry="10.5" fill="#B88B61" stroke="#78502D" strokeWidth="1" />
+        <ellipse cx="18" cy="23.5" rx="6.5" ry="6.2" fill="#FDF4E3" />
+        <path d="M10 10L13 13.5L15 11Z" fill="#8F6543" />
+        <path d="M26 10L23 13.5L21 11Z" fill="#8F6543" />
+        <circle cx="14" cy="15.5" r="3.8" fill="#FDF4E3" stroke="#F59E0B" strokeWidth="1.2" />
+        <circle cx="22" cy="15.5" r="3.8" fill="#FDF4E3" stroke="#F59E0B" strokeWidth="1.2" />
+        <line x1="17.8" y1="15.5" x2="18.2" y2="15.5" stroke="#F59E0B" strokeWidth="1.3" />
+        <circle cx="14" cy="15.5" r="1.3" fill="#1F1613" />
+        <circle cx="22" cy="15.5" r="1.3" fill="#1F1613" />
+        <path d="M16.5 18L18 20.5L19.5 18Z" fill="#FB923C" />
+      </svg>
+    );
+  }
+
+  if (petId === 'pet_fly_butterfly') {
+    return (
+      <svg viewBox="0 0 36 36" className={className}>
+        {/* Graceful swallowtail upper forewings */}
+        <path d="M17 17C12 8 3 7 4.5 14.5C5.5 19.5 12 20.5 17 18.5Z" fill="#F472B6" stroke="#BE185D" strokeWidth="0.85" strokeLinejoin="round" />
+        <path d="M19 17C24 8 33 7 31.5 14.5C30.5 19.5 24 20.5 19 18.5Z" fill="#F472B6" stroke="#BE185D" strokeWidth="0.85" strokeLinejoin="round" />
+        {/* Swallowtail lower hindwings */}
+        <path d="M17 19C12 20 6 22.5 8 27.5C9.5 30.5 11.5 27.5 12.2 31.5C14.5 28 16.5 24 17.5 20.5Z" fill="#67E8F9" stroke="#0E7490" strokeWidth="0.8" strokeLinejoin="round" />
+        <path d="M19 19C24 20 30 22.5 28 27.5C26.5 30.5 24.5 27.5 23.8 31.5C21.5 28 19.5 24 18.5 20.5Z" fill="#67E8F9" stroke="#0E7490" strokeWidth="0.8" strokeLinejoin="round" />
+        {/* Wing veins & luminous spots */}
+        <path d="M15.5 16.5L8 12.5M15 17.8L8.5 16.5M20.5 16.5L28 12.5M21 17.8L27.5 16.5" stroke="#FBCFE8" strokeWidth="0.7" strokeLinecap="round" />
+        <circle cx="9.2" cy="13.2" r="1.5" fill="#FEF08A" />
+        <circle cx="26.8" cy="13.2" r="1.5" fill="#FEF08A" />
+        <circle cx="11.5" cy="24.2" r="1.2" fill="#FFFBEB" />
+        <circle cx="24.5" cy="24.2" r="1.2" fill="#FFFBEB" />
+        {/* Cute fuzzy body & fairy head */}
+        <ellipse cx="18" cy="21" rx="2.3" ry="6.2" fill="#FFF1F2" stroke="#DB2777" strokeWidth="0.7" />
+        <circle cx="18" cy="14" r="3" fill="#FFF1F2" stroke="#DB2777" strokeWidth="0.75" />
+        <circle cx="16.9" cy="13.8" r="0.65" fill="#1F1613" />
+        <circle cx="19.1" cy="13.8" r="0.65" fill="#1F1613" />
+        <path d="M16.8 11.2Q14 6.5 11.5 7.5M19.2 11.2Q22 6.5 24.5 7.5" fill="none" stroke="#BE185D" strokeWidth="0.95" strokeLinecap="round" />
+        <circle cx="11.3" cy="7.5" r="1.1" fill="#FDE047" />
+        <circle cx="24.7" cy="7.5" r="1.1" fill="#FDE047" />
+      </svg>
+    );
+  }
+
+  if (petId === 'pet_fly_firefly_dragon') {
+    return (
+      <svg viewBox="0 0 36 36" className={className}>
+        {/* Ribbed translucent dragon wing */}
+        <path d="M16 17C11 9 4.5 9.5 4 15.5L8 16.5L9.5 19.5L13 18.5L15 21Z" fill="#6EE7B7" stroke="#047857" strokeWidth="0.85" strokeLinejoin="round" />
+        <path d="M15.5 17L7 13.5M15 18L9.5 18" stroke="#065F46" strokeWidth="0.65" strokeLinecap="round" />
+        {/* Curved tail with glowing firefly lantern calyx */}
+        <path d="M24.5 24Q30 26 30.8 20.5" fill="none" stroke="#10B981" strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="31" cy="18.2" r="3.4" fill="#D9F99D" opacity="0.55" />
+        <circle cx="31" cy="18.2" r="2.3" fill="#BEF264" stroke="#65A30D" strokeWidth="0.75" />
+        {/* Dorsal spine spikes & belly scutes */}
+        <path d="M14.5 18.5L12.5 17L14.5 20.5L12.8 21.5" fill="none" stroke="#FDE68A" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+        <ellipse cx="19.2" cy="22.5" rx="6.6" ry="5" fill="#10B981" stroke="#047857" strokeWidth="0.9" />
+        <ellipse cx="20.4" cy="23.5" rx="4.2" ry="3.2" fill="#D1FAE5" />
+        {/* Cute sculpted dragon head + swept horns */}
+        <circle cx="19.5" cy="14" r="5" fill="#10B981" stroke="#047857" strokeWidth="0.9" />
+        <ellipse cx="22.6" cy="15.2" rx="3.2" ry="2.2" fill="#10B981" stroke="#047857" strokeWidth="0.8" />
+        <path d="M16.2 9.8Q14 6 16.5 6.8L18 9.2Z" fill="#FDE68A" stroke="#CA8A04" strokeWidth="0.55" />
+        <path d="M21.8 9.8Q24 6 21.5 6.8L20 9.2Z" fill="#FDE68A" stroke="#CA8A04" strokeWidth="0.55" />
+        <circle cx="18.2" cy="13.4" r="1.2" fill="#1F1613" />
+        <circle cx="21.9" cy="13.4" r="1.2" fill="#1F1613" />
+        <circle cx="17.8" cy="13" r="0.45" fill="#FFFFFF" />
+        <circle cx="21.5" cy="13" r="0.45" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+
+  if (petId === 'pet_fly_hat_bee') {
+    return (
+      <svg viewBox="0 0 36 36" className={className}>
+        <ellipse cx="12" cy="12" rx="4.5" ry="3" fill="#E0F2FE" stroke="#7DD3FC" strokeWidth="0.9" />
+        <ellipse cx="24" cy="12" rx="4.5" ry="3" fill="#E0F2FE" stroke="#7DD3FC" strokeWidth="0.9" />
+        <ellipse cx="18" cy="22" rx="9" ry="7.8" fill="#FACC15" stroke="#CA8A04" strokeWidth="1" />
+        <path d="M10.5 21.5H25.5M11.5 25.5H24.5" stroke="#3B2314" strokeWidth="2.2" strokeLinecap="round" />
+        <ellipse cx="18" cy="13.5" rx="9" ry="2.2" fill="#FDE68A" stroke="#CA8A04" strokeWidth="0.8" />
+        <rect x="13" y="8.5" width="10" height="4.8" rx="2" fill="#FDE68A" stroke="#CA8A04" strokeWidth="0.8" />
+        <rect x="13" y="11.2" width="10" height="1.6" fill="#EF4444" />
+        <circle cx="15.2" cy="18.2" r="1.2" fill="#1F1613" />
+        <circle cx="20.8" cy="18.2" r="1.2" fill="#1F1613" />
+      </svg>
+    );
+  }
+
   return (
     <svg viewBox="0 0 36 36" className={className}>
       <circle cx="9.5" cy="11" r="6" fill={color} stroke="#D5C8B5" strokeWidth="1" />

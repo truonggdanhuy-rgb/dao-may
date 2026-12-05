@@ -65,6 +65,8 @@ const GATHER_IDS = new Set([
   'mat_diamond',
   'mat_fossil_shell',
   'mat_fossil_clam',
+  'mat_bamboo',
+  'mat_bamboo_shoot',
   'item_egg_elixir',
 ]);
 

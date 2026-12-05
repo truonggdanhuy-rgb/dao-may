@@ -40,6 +40,13 @@ import {
   rollBugWeight,
 } from '../features/bugs/bugCatalog';
 import type { NetCatchEvalResult } from '../features/bugs/bugManager';
+import {
+  BridgeStyleId,
+  TerraformPathKind,
+  decodeTerraformKey,
+  encodeTerraformKey,
+} from '../features/terraforming/terraformingCatalog';
+import { buildStyledArchedBridge } from './villagerHouses';
 
 export interface ValleyInteractAnchor {
   x: number;
@@ -105,6 +112,17 @@ export interface ValleyStage {
   syncNectarBushes: (
     bushes: NectarBushEntry[],
     preview?: { active: boolean; x: number; z: number; valid: boolean } | null,
+  ) => void;
+  getTerrainRayMesh: () => THREE.Object3D;
+  snapTerraformCell: (
+    x: number,
+    z: number,
+  ) => { gx: number; gz: number; key: string; valid: boolean };
+  getBridgeRayTargets: () => THREE.Object3D[];
+  syncTerraforming: (
+    tiles: Record<string, TerraformPathKind>,
+    bridgeStyle: BridgeStyleId,
+    preview?: { active: boolean; gx: number; gz: number; valid: boolean } | null,
   ) => void;
   evaluateValleyNetCatch: (
     px: number,
@@ -378,9 +396,11 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
   terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(tCols, 3));
   terrainGeo.setIndex(tIdx);
   terrainGeo.computeVertexNormals();
-  group.add(
-    new THREE.Mesh(terrainGeo, createToonMaterial('#FFFFFF', { vertexColors: true })),
+  const terrainMesh = new THREE.Mesh(
+    terrainGeo,
+    createToonMaterial('#FFFFFF', { vertexColors: true }),
   );
+  group.add(terrainMesh);
 
   // ---------------------------------------------------------------------------
   // 2. VALLEY BROOK & ARCHED BRIDGE
@@ -441,59 +461,33 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
   brookMesh.renderOrder = 3;
   group.add(brookMesh);
 
-  const bridgeGroup = new THREE.Group();
-  const plankWoodMat = createToonMaterial('#C5874F');
-  const plankAltMat = createToonMaterial('#B67943');
-  const railWoodMat = createToonMaterial('#9C6438');
-  const postCapMat = createToonMaterial('#EAD09B');
+  let currentBridgeStyle: BridgeStyleId = 'classic';
+  let bridgeGroup = new THREE.Group();
+  let bridgeRayTargets: THREE.Object3D[] = [];
+  const rebuildValleyBridge = (style: BridgeStyleId) => {
+    if (bridgeGroup.parent) {
+      group.remove(bridgeGroup);
+      disposeObjTree(bridgeGroup);
+    }
+    const built = buildStyledArchedBridge({
+      centerX: VALLEY_BRIDGE_X,
+      centerZ: VALLEY_BRIDGE_Z,
+      halfLen: VALLEY_BRIDGE_HALF_LEN,
+      halfWidth: VALLEY_BRIDGE_HALF_WIDTH,
+      baseY: 0.03,
+      archLift: 0.42,
+      plankCount: 13,
+      style,
+    });
+    bridgeGroup = built.group;
+    bridgeRayTargets = built.rayTargets;
+    currentBridgeStyle = style;
+    group.add(bridgeGroup);
+  };
+  rebuildValleyBridge('classic');
 
-  for (let i = 0; i < 13; i++) {
-    const u = i / 12;
-    const px = THREE.MathUtils.lerp(
-      VALLEY_BRIDGE_X - VALLEY_BRIDGE_HALF_LEN + 0.14,
-      VALLEY_BRIDGE_X + VALLEY_BRIDGE_HALF_LEN - 0.14,
-      u,
-    );
-    const t = (px - VALLEY_BRIDGE_X) / VALLEY_BRIDGE_HALF_LEN;
-    const py = 0.03 + Math.cos(t * (Math.PI / 2)) * 0.42;
-    const slope =
-      (-Math.sin(t * (Math.PI / 2)) * (Math.PI / 2) * 0.42) / VALLEY_BRIDGE_HALF_LEN;
-    const plank = new THREE.Mesh(
-      new THREE.BoxGeometry(0.24, 0.09, VALLEY_BRIDGE_HALF_WIDTH * 2 + 0.08),
-      i % 2 === 0 ? plankWoodMat : plankAltMat,
-    );
-    plank.position.set(px, py - 0.04, VALLEY_BRIDGE_Z);
-    plank.rotation.z = Math.atan(slope);
-    bridgeGroup.add(plank);
-  }
-  for (const sideSign of [-1, 1]) {
-    const sideZ = VALLEY_BRIDGE_Z + sideSign * (VALLEY_BRIDGE_HALF_WIDTH + 0.04);
-    const railPts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 10; i++) {
-      const t = -1 + (i / 10) * 2;
-      const bx = VALLEY_BRIDGE_X + t * VALLEY_BRIDGE_HALF_LEN;
-      const by = 0.03 + Math.cos(t * (Math.PI / 2)) * 0.42;
-      railPts.push(new THREE.Vector3(bx, by + 0.58, sideZ));
-    }
-    const handrail = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(railPts), 14, 0.05, 8, false),
-      railWoodMat,
-    );
-    bridgeGroup.add(handrail);
-    for (const pt of [-0.95, 0, 0.95]) {
-      const px = VALLEY_BRIDGE_X + pt * VALLEY_BRIDGE_HALF_LEN;
-      const py = 0.03 + Math.cos(pt * (Math.PI / 2)) * 0.42;
-      const post = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.06, 0.07, 0.72, 8),
-        railWoodMat,
-      );
-      post.position.set(px, py + 0.34, sideZ);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), postCapMat);
-      cap.position.set(px, py + 0.7, sideZ);
-      bridgeGroup.add(post, cap);
-    }
-  }
-  group.add(bridgeGroup);
+  const plankWoodMat = createToonMaterial('#C5874F');
+  const railWoodMat = createToonMaterial('#9C6438');
 
   // ---------------------------------------------------------------------------
   // 3. HOT AIR BALLOON RETURN PAD (Set generously clear of bridge west ramp!)
@@ -2656,6 +2650,273 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     }
   };
 
+  // ---------------------------------------------------------------------------
+  // TERRAFORMING ZONE: Instanced Slope-Hugged Paths (Đất, Đá Cuội, Hoa Anh Đào)
+  // ---------------------------------------------------------------------------
+  const MAX_TERRA_TILES = 360;
+  const dirtPadGeo = new THREE.CylinderGeometry(0.47, 0.5, 0.044, 10);
+  dirtPadGeo.translate(0, 0.015, 0);
+  const dirtEdgePebbleParts: THREE.BufferGeometry[] = [];
+  for (let p = 0; p < 5; p++) {
+    const a = (p / 5) * Math.PI * 2 + 0.2;
+    const peb = new THREE.DodecahedronGeometry(0.075 + (p % 2) * 0.02, 0);
+    peb.scale(1.1, 0.45, 0.95);
+    peb.translate(Math.cos(a) * 0.38, 0.03, Math.sin(a) * 0.38);
+    dirtEdgePebbleParts.push(peb);
+  }
+  const dirtPebbleGeo = mergeClean(dirtEdgePebbleParts);
+  const dirtPadInst = new THREE.InstancedMesh(
+    dirtPadGeo,
+    createToonMaterial('#FFFFFF'),
+    MAX_TERRA_TILES,
+  );
+  const dirtPebbleInst = new THREE.InstancedMesh(
+    dirtPebbleGeo,
+    createToonMaterial('#B58B5B'),
+    MAX_TERRA_TILES,
+  );
+
+  const cobbleBaseGeo = new THREE.CylinderGeometry(0.46, 0.49, 0.036, 10);
+  cobbleBaseGeo.translate(0, 0.012, 0);
+  const cobbleStoneParts: THREE.BufferGeometry[] = [];
+  const cobbleOffsets: [number, number, number][] = [
+    [0, 0, 0.19],
+    [-0.22, -0.14, 0.14],
+    [0.21, -0.16, 0.15],
+    [-0.18, 0.2, 0.15],
+    [0.2, 0.18, 0.14],
+    [-0.02, -0.27, 0.12],
+    [0.04, 0.28, 0.12],
+  ];
+  for (let c = 0; c < cobbleOffsets.length; c++) {
+    const [ox, oz, sr] = cobbleOffsets[c];
+    const st = new THREE.CylinderGeometry(sr * 0.88, sr, 0.055, 7);
+    st.translate(ox, 0.032, oz);
+    cobbleStoneParts.push(st);
+  }
+  const cobbleClusterGeo = mergeClean(cobbleStoneParts);
+  const cobbleBaseInst = new THREE.InstancedMesh(
+    cobbleBaseGeo,
+    createToonMaterial('#CBBFA8'),
+    MAX_TERRA_TILES,
+  );
+  const cobbleClusterInst = new THREE.InstancedMesh(
+    cobbleClusterGeo,
+    createToonMaterial('#FFFFFF'),
+    MAX_TERRA_TILES,
+  );
+
+  const sakuraPadGeo = new THREE.CylinderGeometry(0.47, 0.5, 0.042, 10);
+  sakuraPadGeo.translate(0, 0.015, 0);
+  const sakuraPetalParts: THREE.BufferGeometry[] = [];
+  const petalCoords: [number, number, number][] = [
+    [-0.24, -0.18, 0.058],
+    [0.22, -0.2, 0.052],
+    [-0.18, 0.22, 0.06],
+    [0.24, 0.16, 0.055],
+    [0.02, -0.02, 0.064],
+    [-0.31, 0.05, 0.046],
+    [0.08, 0.29, 0.048],
+  ];
+  for (let s = 0; s < petalCoords.length; s++) {
+    const [sx, sz, sr] = petalCoords[s];
+    const bloom = new THREE.CylinderGeometry(sr, sr * 0.72, 0.024, 5);
+    bloom.rotateY(s * 0.8);
+    bloom.translate(sx, 0.042, sz);
+    sakuraPetalParts.push(bloom);
+  }
+  const sakuraPetalGeo = mergeClean(sakuraPetalParts);
+  const sakuraPadInst = new THREE.InstancedMesh(
+    sakuraPadGeo,
+    createToonMaterial('#FFFFFF'),
+    MAX_TERRA_TILES,
+  );
+  const sakuraPetalInst = new THREE.InstancedMesh(
+    sakuraPetalGeo,
+    createToonMaterial('#FFFFFF'),
+    MAX_TERRA_TILES,
+  );
+
+  [
+    dirtPadInst,
+    dirtPebbleInst,
+    cobbleBaseInst,
+    cobbleClusterInst,
+    sakuraPadInst,
+    sakuraPetalInst,
+  ].forEach((inst) => {
+    inst.count = 0;
+    inst.frustumCulled = false;
+    group.add(inst);
+  });
+
+  const terraPreviewValidMat = new THREE.MeshBasicMaterial({
+    color: '#EC4899',
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
+  const terraPreviewInvalidMat = new THREE.MeshBasicMaterial({
+    color: '#EF4444',
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+  });
+  const terraCursorMesh = new THREE.Mesh(
+    new THREE.RingGeometry(0.38, 0.49, 20),
+    terraPreviewValidMat,
+  );
+  terraCursorMesh.rotation.x = -Math.PI / 2;
+  terraCursorMesh.visible = false;
+  terraCursorMesh.renderOrder = 6;
+  group.add(terraCursorMesh);
+
+  const isValidTerraformCell = (gx: number, gz: number): boolean => {
+    if (gx < -11 || gx > 11 || gz < -8 || gz > 8) return false;
+    if (getValleyHillHeight(gx, gz) > 1.2) return false;
+    if (getValleyWaterDist(gx, gz) < 1.55) return false;
+    if (
+      gx >= fieldMinX - 0.35 &&
+      gx <= fieldMaxX + 0.35 &&
+      gz >= fieldMinZ - 0.35 &&
+      gz <= fieldMaxZ + 0.35
+    ) {
+      return false;
+    }
+    for (const col of circleColliders) {
+      if (Math.hypot(gx - col.x, gz - col.z) < col.radius + 0.32) return false;
+    }
+    for (const box of boxColliders) {
+      const cx = THREE.MathUtils.clamp(gx, box.minX, box.maxX);
+      const cz = THREE.MathUtils.clamp(gz, box.minZ, box.maxZ);
+      if (Math.hypot(gx - cx, gz - cz) < 0.38) return false;
+    }
+    return true;
+  };
+
+  const snapTerraformCell = (x: number, z: number) => {
+    const gx = Math.round(x);
+    const gz = Math.round(z);
+    return {
+      gx,
+      gz,
+      key: encodeTerraformKey(gx, gz),
+      valid: isValidTerraformCell(gx, gz),
+    };
+  };
+
+  const terraDummy = new THREE.Object3D();
+  const terraUp = new THREE.Vector3(0, 1, 0);
+  const terraNorm = new THREE.Vector3();
+  const dirtPal = [
+    new THREE.Color('#D59B62'),
+    new THREE.Color('#CE9258'),
+    new THREE.Color('#DDA66E'),
+  ];
+  const cobblePal = [
+    new THREE.Color('#9AA4B4'),
+    new THREE.Color('#A8B2C2'),
+    new THREE.Color('#8A94A6'),
+  ];
+  const sakuraPadPal = [
+    new THREE.Color('#FDE2EE'),
+    new THREE.Color('#F9D6E6'),
+    new THREE.Color('#FFF0F5'),
+  ];
+  const sakuraBloomPal = [
+    new THREE.Color('#F472B6'),
+    new THREE.Color('#FB7185'),
+    new THREE.Color('#F9A8D4'),
+  ];
+
+  let lastTerraTilesRef: Record<string, TerraformPathKind> | null = null;
+  const syncTerraforming = (
+    tiles: Record<string, TerraformPathKind>,
+    bridgeStyle: BridgeStyleId,
+    preview?: { active: boolean; gx: number; gz: number; valid: boolean } | null,
+  ) => {
+    if (bridgeStyle !== currentBridgeStyle) {
+      rebuildValleyBridge(bridgeStyle);
+    }
+
+    if (tiles !== lastTerraTilesRef) {
+      lastTerraTilesRef = tiles;
+      let dirtCount = 0;
+      let cobbleCount = 0;
+      let sakuraCount = 0;
+
+      for (const [key, kind] of Object.entries(tiles)) {
+        const coords = decodeTerraformKey(key);
+        if (!coords) continue;
+        const [gx, gz] = coords;
+        if (!isValidTerraformCell(gx, gz)) continue;
+
+        const gy = getValleyTerrainHeight(gx, gz);
+        const hL = getValleyTerrainHeight(gx - 0.35, gz);
+        const hR = getValleyTerrainHeight(gx + 0.35, gz);
+        const hD = getValleyTerrainHeight(gx, gz - 0.35);
+        const hU = getValleyTerrainHeight(gx, gz + 0.35);
+        terraNorm.set(hL - hR, 0.7, hD - hU).normalize();
+
+        const hash = Math.abs((gx * 73856093) ^ (gz * 19349663));
+        const rotY = ((hash % 8) / 8) * Math.PI * 2;
+        terraDummy.position.set(gx, gy + 0.012, gz);
+        terraDummy.quaternion.setFromUnitVectors(terraUp, terraNorm);
+        terraDummy.rotateY(rotY);
+        terraDummy.scale.setScalar(1);
+        terraDummy.updateMatrix();
+
+        if (kind === 'dirt' && dirtCount < MAX_TERRA_TILES) {
+          dirtPadInst.setMatrixAt(dirtCount, terraDummy.matrix);
+          dirtPebbleInst.setMatrixAt(dirtCount, terraDummy.matrix);
+          dirtPadInst.setColorAt(dirtCount, dirtPal[hash % dirtPal.length]);
+          dirtCount++;
+        } else if (kind === 'cobble' && cobbleCount < MAX_TERRA_TILES) {
+          cobbleBaseInst.setMatrixAt(cobbleCount, terraDummy.matrix);
+          cobbleClusterInst.setMatrixAt(cobbleCount, terraDummy.matrix);
+          cobbleClusterInst.setColorAt(cobbleCount, cobblePal[hash % cobblePal.length]);
+          cobbleCount++;
+        } else if (kind === 'sakura' && sakuraCount < MAX_TERRA_TILES) {
+          sakuraPadInst.setMatrixAt(sakuraCount, terraDummy.matrix);
+          sakuraPetalInst.setMatrixAt(sakuraCount, terraDummy.matrix);
+          sakuraPadInst.setColorAt(sakuraCount, sakuraPadPal[hash % sakuraPadPal.length]);
+          sakuraPetalInst.setColorAt(sakuraCount, sakuraBloomPal[(hash + 1) % sakuraBloomPal.length]);
+          sakuraCount++;
+        }
+      }
+
+      dirtPadInst.count = dirtCount;
+      dirtPebbleInst.count = dirtCount;
+      cobbleBaseInst.count = cobbleCount;
+      cobbleClusterInst.count = cobbleCount;
+      sakuraPadInst.count = sakuraCount;
+      sakuraPetalInst.count = sakuraCount;
+
+      [
+        dirtPadInst,
+        dirtPebbleInst,
+        cobbleBaseInst,
+        cobbleClusterInst,
+        sakuraPadInst,
+        sakuraPetalInst,
+      ].forEach((inst) => {
+        inst.instanceMatrix.needsUpdate = true;
+        if (inst.instanceColor) inst.instanceColor.needsUpdate = true;
+      });
+    }
+
+    if (preview?.active) {
+      const py = getValleyTerrainHeight(preview.gx, preview.gz);
+      terraCursorMesh.position.set(preview.gx, py + 0.055, preview.gz);
+      terraCursorMesh.material = preview.valid
+        ? terraPreviewValidMat
+        : terraPreviewInvalidMat;
+      terraCursorMesh.visible = true;
+    } else {
+      terraCursorMesh.visible = false;
+    }
+  };
+
   const farmerGy = getValleyTerrainHeight(farmerX, farmerZ);
 
   return {
@@ -2764,6 +3025,10 @@ export function createValleyStage(scene: THREE.Scene): ValleyStage {
     getHiveWorldCenter: () => ({ x: hiveX, y: hiveGy, z: hiveZ }),
     getNectarBushRayTargets: () => nectarBushRayTargets,
     syncNectarBushes,
+    getTerrainRayMesh: () => terrainMesh,
+    snapTerraformCell,
+    getBridgeRayTargets: () => bridgeRayTargets,
+    syncTerraforming,
     evaluateValleyNetCatch,
     clampCameraPosition: (camPos: THREE.Vector3, activeGroundY: number) => {
       const minY = Math.max(
